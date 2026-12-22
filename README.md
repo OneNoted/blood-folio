@@ -90,3 +90,7 @@ All commands can open .xlsx files. Use a fresh destination. Folio preserves supp
 Open a CSV or TSV file wherever you would use a workbook path. To populate an existing model, use `mise run run -- paste examples/press.folio Rates!B2 prices.csv result.xlsx`. Automatic import keeps formulas literal. See the [table and selection guide](docs/releases/v0.4.0.md) for other modes.
 
 Use `view FILE RANGE` for sparse JSON data, `inspect FILE RANGE` for statistics, or the [worker protocol](docs/worker.md) to keep edits, recalculation state and undo history in memory. Run `mise run protocol` for a pipe and table integration test.
+
+## Lookups and conditional summaries
+
+Run `mise run dispatch` or `mise run editor -- examples/dispatch.folio` for an eight-stop delivery manifest. The [lookup guide](docs/releases/v0.6.0.md) covers exact and approximate matches, INDEX, conditional totals, wildcards, logic and reference functions. Run `mise run queries` for the Python comparison.
