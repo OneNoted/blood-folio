@@ -30,6 +30,23 @@ fn name_roots(book: Book, key: str) -> Vec<u64> {
     roots
 }
 
+pub fn name_users(book: Book, name: str) -> str fails { Invalid } {
+    valid_name(name)?
+    let order: Vec<OrderedCell> = []
+    for i in name_roots(book,name.to_ascii_uppercase()) {
+        let c = book.cells[i]
+        order.push(OrderedCell { id: key(c.tab,c.at), slot: i })
+    }
+    order.sort_by_key(|item: OrderedCell| -> u64 { item.id })
+    let text = ""
+    for entry in order {
+        let c = book.cells[entry.slot]
+        text.push("${sheet_prefix(book.sheets[c.tab].name)}${cell_name(c.at)}\n")
+        if text.len() > 16777216 { fail Invalid { why: "usage report exceeds 16 MiB" } }
+    }
+    text
+}
+
 pub fn rebind(mut book: Book, name: str, location: str, remove: bool) fails { Invalid } {
     valid_name(name)?
     let key = name.to_ascii_uppercase()

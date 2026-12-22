@@ -20,7 +20,7 @@ fn axis_digits(text: str) -> bool {
 
 fn valid_name(name: str) fails { Invalid } {
     let code = name.to_ascii_uppercase()
-    if name.len() > 255 || !plain_name(name) || code == "R" || code == "C" || family(code) != "" {
+    if name.len() > 255 || !plain_name(name) || code == "R" || code == "C" || code == "TRUE" || code == "FALSE" {
         fail Invalid { why: "invalid or reserved workbook name '$name'" }
     }
     let is_cell = try { let _ = address(name)?; true } catch { Invalid { why } => false }

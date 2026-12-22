@@ -1,0 +1,12 @@
+namespace folio
+
+test "Usage reports distinguish names from functions and literals" {
+    let b = load("@name Sum A1\n[Status]\nA1 7\nB9 =SUM+sum\nA2 =SUM(Sum,3)\nA5 =SUM(A1)\nA4 =\"Sum\"\n[Other tab]\nA1 =SUM+Unknown")?
+    assert get(mut b,"A2")?.n == 10
+    assert command(mut b,"uses Sum")? == "Status!A2\nStatus!B9\n'Other tab'!A1\n"
+    assert command(mut b,"uses unknown")? == "'Other tab'!A1\n"
+    assert command(mut b,"uses Unused")? == ""
+    rename_name(mut b,"Sum","Total")?
+    assert command(mut b,"uses Sum")? == ""
+    assert get(mut b,"A2")?.n == 10 && source(b,"A2")? == "=SUM(Total,3)"
+}

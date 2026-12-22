@@ -25,7 +25,7 @@ test "Broken targets, missing names and cycles have distinct error values" {
 }
 
 test "Names reject ambiguous identifiers, duplicates and unresolved sheets" {
-    for spec in ["A1 B1","R2C4 C5","TRUE A1","SUM A1","2X A1","! A1","Ok Missing!A1","Ok A1\n@name OK B1"] {
+    for spec in ["A1 B1","R2C4 C5","TRUE A1","FALSE A1","2X A1","! A1","Ok Missing!A1","Ok A1\n@name OK B1"] {
         let bad = try { let _ = load("@name $spec")?; false } catch { Invalid { why } => why.starts_with("line ") }
         assert bad
     }
