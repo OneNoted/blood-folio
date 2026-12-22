@@ -35,7 +35,7 @@ fn read_rule_bound(kind: str, raw: str) -> str fails { Invalid } {
 
 fn imported_rule_spec(kind: str, low: str, high: str) -> str fails { Invalid } {
     if kind == "list" {
-        if high != "" || low.len() < 2 || !low.starts_with("\"") || !low.ends_with("\"") {
+        if (high != "" && high != "0") || low.len() < 2 || !low.starts_with("\"") || !low.ends_with("\"") {
             fail Invalid { why: "only literal Excel validation lists are supported" }
         }
         let list = low[1..low.len()-1]

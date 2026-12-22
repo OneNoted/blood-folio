@@ -20,3 +20,14 @@ test "Excel validation expands separate rectangles but rejects formula lists" {
               catch { Invalid { why } => why.contains("literal") }
     assert bad
 }
+
+test "Calc's list placeholder bound preserves literal choices and XML entities" {
+    let b = load("")?
+    let budget = ImportBudget {}
+    let xml = "<worksheet><sheetData/><dataValidations><dataValidation operator='between' sqref='B2:B20' type='list'><formula1>&quot;Gallery,Library,Café &amp; shop&quot;</formula1><formula2>0</formula2></dataValidation></dataValidations></worksheet>"
+    import_sheet(mut b,0,xml,[],[],mut budget)?
+    assert rule_spec(b.sheets[0].rules[0]) == "list Gallery,Library,Café & shop"
+    let rejected = try { let _ = imported_rule_spec("list","\"A,B\"","Other!A1")?; false }
+                   catch { Invalid { why } => true }
+    assert rejected
+}
