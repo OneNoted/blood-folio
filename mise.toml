@@ -81,3 +81,5 @@ run = "python tools/assistance.py"
 run = "python tools/search.py"
 [tasks.audit]
 run = "python tools/audit.py"
+[tasks.validation]
+run = "python tools/validation.py"

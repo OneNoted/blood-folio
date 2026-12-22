@@ -1,3 +1,4 @@
+import {ruleDialog,decorateRules} from "./rules.js"
 import {diagnose} from "./audit.js"
 import {findDialog} from "./find.js"
 import {formulaTools} from "./formulas.js"
@@ -106,6 +107,12 @@ async function review(tab) {
 }
 
 async function arrange(op) {
+  if (op === "validation") {
+    const request = await ruleDialog(range().name,view.rules)
+    if (request) await edit(request.op,request.spec,request.target)
+    focus()
+    return
+  }
   if (op === "audit") return review(op)
   if (op === "names") return manageNames()
   const title = current().name
@@ -209,6 +216,11 @@ async function refresh(tabName=view ? current().name : "", anchor=start) {
   $("prev").disabled = view.window.top === 1
   $("next").disabled = view.window.bottom === ROWS
   grid.draw(view)
+  decorateRules(view,grid,(p,value) => action(async () => {
+    if (editing) await commit()
+    await edit("choose",value,address(p))
+    await navigate(view.window.tab,p)
+  }))
   tabs()
   mark()
   $("state").textContent = "Ready · "+view.recalculated+" recalculated"
@@ -486,6 +498,7 @@ sheet.onkeydown = e => {
 
 sheet.onpointerdown = e => {
   if (!view || busy || e.button!==0) return
+  if (e.target.closest(".dropdown")) return
   const handle = e.target.closest(".resize")
   if (handle) {
     e.preventDefault()

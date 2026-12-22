@@ -70,6 +70,7 @@
       <span class="divider"></span>
       <select id="structure" aria-label="Change workbook structure">
         <option value="">Arrange</option>
+        <option value="validation">Validate inputs…</option>
         <option value="audit">Review workbook…</option>
         <option value="names">Named ranges…</option>
         <optgroup label="Rows and columns">
@@ -124,6 +125,34 @@
     <span class="spacer"></span>
     <button id="help" data-icon="keyboard">Shortcuts</button>
   </footer>
+  <dialog id="validation">
+    <form>
+      <div class="dialog-title"><span id="rule-target"></span><button type="button" data-close data-icon="x" title="Close"></button></div>
+      <label>Allowed values
+        <select id="rule-kind">
+          <option value="list">Dropdown list</option>
+          <option value="integer">Whole number</option>
+          <option value="decimal">Decimal</option>
+          <option value="date">Date</option>
+          <option value="length">Text length</option>
+        </select>
+      </label>
+      <div id="choice-input">
+        <label>Choices, separated by commas<input id="choices" autocomplete="off" placeholder="Gallery,Library,Café"></label>
+      </div>
+      <div id="bounds">
+        <label>Minimum<input id="minimum"></label><label>Maximum<input id="maximum"></label>
+      </div>
+      <p>Blank cells are allowed. Review existing values with Audit. Choose a rule below to edit its full range.</p>
+      <div id="rule-list"></div>
+      <div class="actions">
+        <button id="use-selection" type="button"></button>
+        <button id="drop-rule" type="button">Remove</button>
+        <span class="spacer"></span>
+        <button id="save-rule" class="primary">Apply</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="diagnostics">
     <div class="dialog-title"><span id="diagnostic-title"></span><button data-close data-icon="x" title="Close"></button></div>
     <div class="chart-options">
