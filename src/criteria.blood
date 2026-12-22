@@ -1,0 +1,65 @@
+namespace folio
+
+struct Criterion {
+    op: str = "="
+    target: Value
+    wildcard: bool = false
+}
+
+fn criterion(value: Value) -> Criterion {
+    if value.tag == "blank" { return Criterion { target: number(0.0) } }
+    if value.tag != "text" { return Criterion { target: value.clone() } }
+    let raw = value.text
+    let op = "="
+    let start: u64 = 0
+    for test_op in [">=","<=","<>",">","<","="] {
+        if raw.starts_with(test_op) {
+            start = test_op.len()
+            op = test_op.clone()
+            break
+        }
+    }
+    let text = raw[start..raw.len()]
+    let typed = typed_input(text)
+    if typed.tag == "number" || typed.tag == "boolean" {
+        return Criterion { op: op, target: typed }
+    }
+    let wildcard = (op == "=" || op == "<>") && has_glob(text)
+    Criterion { op: op, target: string_value(text.to_ascii_uppercase()), wildcard: wildcard }
+}
+
+fn matches_criterion(c: Criterion, value: Value, mut work: u64) -> bool fails { Invalid } {
+    if structural_error(value) { fail Invalid { why: value.text.clone() } }
+    let invert = c.op == "<>"
+    if c.target.tag == "text" && c.target.text == "" && (c.op == "=" || invert) {
+        let empty = value.tag == "blank" || (value.tag == "text" && value.text == "")
+        return empty != invert
+    }
+    if value.tag == "error" {
+        return (c.target.tag == "text" && c.target.text == value.text) != invert && (c.op == "=" || invert)
+    }
+    if value.tag == "text" && c.target.tag == "number" && (c.op == "=" || invert) {
+        let n = numeric(value)
+        return (n.tag == "number" && n.n == c.target.n) != invert
+    }
+    if value.tag != c.target.tag { return invert }
+    if c.wildcard { return glob(c.target.text,value.text,mut work)? != invert }
+    relation(c.op,compare(value,c.target)).n != 0.0
+}
+
+fn conditional(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
+    if node.args.len() != 2 { return error("#VALUE!") }
+    let region = try { argument_rect(book,owner,node.args[0])? } catch { Invalid { why } => return error(why) }
+    if extent(region) > 100000 { return error("#LIMIT!") }
+    let test = evaluate(mut book,owner,node.args[1],depth)
+    if test.tag == "error" { return test }
+    let c = criterion(test)
+    let total: u64 = 0
+    let work: u64 = 0
+    for i in 0..extent(region) {
+        let value = region_value(mut book,region,i,depth)
+        let found = try { matches_criterion(c,value,mut work)? } catch { Invalid { why } => return error(why) }
+        if found { total += 1 }
+    }
+    number(total.to_f64())
+}

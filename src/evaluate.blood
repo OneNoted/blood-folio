@@ -30,6 +30,7 @@ fn reference_value(mut book: Book, owner: u64, region: Area, depth: u64) -> Valu
 fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     let kind = family(node.name)
     if kind == "aggregate" { return aggregate(mut book,owner,node,depth) }
+    if kind == "conditional" { return conditional(mut book,owner,node,depth) }
     if kind == "logical" { return logical_fold(mut book,owner,node,depth) }
     if kind == "predicate" { return predicate(mut book,owner,node,depth) }
     if kind == "round" { return round_value(mut book,owner,node,depth) }

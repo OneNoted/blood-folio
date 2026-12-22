@@ -1,0 +1,48 @@
+namespace folio
+
+fn next_scalar(s: str, i: u64) -> u64 {
+    let c = s.byte(i)
+    if c < 128 { return i+1 }
+    if c < 224 { return i+2 }
+    if c < 240 { return i+3 }
+    i+4
+}
+
+fn has_glob(pattern: str) -> bool {
+    pattern.contains("*") || pattern.contains("?") || pattern.contains("~")
+}
+
+fn glob(pattern: str, value: str, mut work: u64) -> bool fails { Invalid } {
+    let text = value.to_ascii_uppercase()
+    let p: u64 = 0
+    let i: u64 = 0
+    let retry: u64 = 0
+    let start: u64 = 0
+    while i < text.len() {
+        work += 1
+        if work > 1000000 { fail Invalid { why: "#LIMIT!" } }
+        if p < pattern.len() {
+            let code = pattern.byte(p)
+            if code == '*' {
+                p += 1
+                retry = p
+                start = i
+                continue
+            }
+            if code == '?' { p += 1; i = next_scalar(text,i); continue }
+            if code == '~' && p+1 < pattern.len() {
+                let next = pattern.byte(p+1)
+                if next == '*' || next == '?' || next == '~' { p += 1 }
+            }
+            let end = next_scalar(pattern,p)
+            let after = next_scalar(text,i)
+            if text[i..after] == pattern[p..end] { p = end; i = after; continue }
+        }
+        if retry == 0 { return false }
+        start = next_scalar(text,start)
+        i = start
+        p = retry
+    }
+    while p < pattern.len() && pattern.byte(p) == '*' { p += 1 }
+    p == pattern.len()
+}
