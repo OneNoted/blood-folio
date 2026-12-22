@@ -1,0 +1,68 @@
+namespace folio
+
+fn imported_tone(value: str) -> str {
+    let rgb = value.to_ascii_uppercase()
+    let colors = palette()
+    for i in 0..colors.len() {
+        let color = colors[i]
+        if rgb == color || rgb == "FF$color" { return tone_names()[i+1] }
+    }
+    "plain"
+}
+
+fn imported_format(id: str, custom: Map<str,str>) -> str {
+    if custom.lookup(id) is .Some(code) {
+        if code == MONEY_CODE || code == "\$#,##0.00" { return "money" }
+        if code == "0.00%" { return "percent" }
+        if code == "#,##0.00" { return "decimal" }
+        if code == "#,##0" { return "integer" }
+        return "general"
+    }
+    if id == "3" { return "integer" }
+    if id == "4" { return "decimal" }
+    if id == "10" { return "percent" }
+    "general"
+}
+
+fn read_styles(s: str) -> Vec<Style> fails { Invalid } {
+    let reader = xml_reader(s)
+    let custom = Map.new<str,str>()
+    let fills: Vec<str> = []
+    let styles: Vec<Style> = []
+    let solid = false
+    loop {
+        let e = next_xml(mut reader)?
+        if e.kind == "eof" { break }
+        if e.kind != "start" { continue }
+        let path = reader.path
+        if path == "/styleSheet/numFmts/numFmt" {
+            if custom.len() >= 65536 { fail Invalid { why: "too many number formats" } }
+            custom.insert(attr(e,"numFmtId"),attr(e,"formatCode"))
+        } else if path == "/styleSheet/fills/fill" {
+            if fills.len() >= 65536 { fail Invalid { why: "too many fill styles" } }
+            fills.push("plain")
+            solid = false
+        } else if path == "/styleSheet/fills/fill/patternFill" {
+            solid = attr(e,"patternType") == "solid"
+        } else if path == "/styleSheet/fills/fill/patternFill/fgColor" && solid {
+            fills[fills.len()-1] = imported_tone(attr(e,"rgb"))
+        } else if path == "/styleSheet/cellXfs/xf" {
+            if styles.len() >= 65536 { fail Invalid { why: "too many cell formats" } }
+            let fill = std.text.parse_u64(attr(e,"fillId")) ?? 0u64
+            let tone = if fill < fills.len() { fills[fill].clone() } else { "plain" }
+            let format = imported_format(attr(e,"numFmtId"),custom)
+            styles.push(Style { tone: tone, format: format })
+        }
+    }
+    if reader.root != "styleSheet" { fail Invalid { why: "invalid stylesheet" } }
+    styles
+}
+
+fn read_cell_style(event: XmlEvent, styles: Vec<Style>) -> Style fails { Invalid } {
+    let raw = attr(event,"s")
+    if raw == "" { return Style {} }
+    let i = std.text.parse_u64(raw) ?? fail Invalid { why: "invalid style index '$raw'" }
+    if i == 0 && styles.len() == 0 { return Style {} }
+    if i >= styles.len() { fail Invalid { why: "style index $i out of bounds" } }
+    styles[i].clone()
+}

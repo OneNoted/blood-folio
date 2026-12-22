@@ -14,3 +14,22 @@ test "XLSX style records have matching format and fill indices" {
     assert sheet.contains("<c r=\"B1\" s=\"20\"/>")
     assert sheet.contains("<c r=\"A2\" s=\"14\" t=\"n\"><f>12+1</f><v>13</v>")
 }
+
+test "Every tone and number format survives workbook exchange" {
+    let b = load("F1@header: \"\"")?
+    let row: u64 = 0
+    for tone in tone_names() {
+        for format in format_names() {
+            row += 1
+            let _ = set_cell(mut b,"A$row","=2+3")?
+            style_range(mut b,"A$row","$tone.$format")?
+        }
+    }
+    let copy = read_xlsx(xlsx(mut b)?)?
+    assert save(copy)? == save(b)?
+}
+
+test "Unknown custom formats fall back to general without interpreting literals" {
+    let s = read_styles("<styleSheet><numFmts><numFmt numFmtId='164' formatCode='0.00 kg'/></numFmts><cellXfs><xf numFmtId='164'/><xf numFmtId='10'/></cellXfs></styleSheet>")?
+    assert s[0].format == "general" && s[1].format == "percent"
+}

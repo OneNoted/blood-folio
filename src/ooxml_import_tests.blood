@@ -3,7 +3,7 @@ namespace folio
 fn import_row(row: str) -> Book fails { Invalid } {
     let b = load("")?
     let budget = ImportBudget {}
-    import_sheet(mut b,0,"<worksheet><sheetData><row>$row</row></sheetData></worksheet>",["007","TRUE"],mut budget)?
+    import_sheet(mut b,0,"<worksheet><sheetData><row>$row</row></sheetData></worksheet>",["007","TRUE"],[],mut budget)?
     b
 }
 

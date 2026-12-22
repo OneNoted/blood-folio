@@ -3,6 +3,7 @@ namespace folio
 struct Catalog {
     worksheets: Map<str,str> = Map.new<str,str>()
     strings: str = ""
+    styles: str = ""
 }
 
 fn sheet_path(target: str) -> str fails { Invalid } {
@@ -40,6 +41,9 @@ fn read_catalog(s: str) -> Catalog fails { Invalid } {
         } else if kind == "$OFFICE_RELS/sharedStrings" {
             if catalog.strings != "" { fail Invalid { why: "multiple shared string tables" } }
             catalog.strings = sheet_path(attr(e,"Target"))?
+        } else if kind == "$OFFICE_RELS/styles" {
+            if catalog.styles != "" { fail Invalid { why: "multiple stylesheets" } }
+            catalog.styles = sheet_path(attr(e,"Target"))?
         } else if kind.ends_with("/externalLink") {
             fail Invalid { why: "external workbook links are unsupported" }
         }

@@ -2,6 +2,7 @@ namespace folio
 
 struct InputCell {
     kind: str = ""
+    style: Style = Style {}
     value: str = ""
     literal: str = ""
     expression: str = ""
@@ -77,10 +78,11 @@ fn input_formula(book: Book, tab: u64, at: Address, cell: InputCell, mut groups:
 fn import_cell(mut book: Book, tab: u64, at: Address, cell: InputCell, strings: Vec<str>, mut groups: Map<u64,SharedFormula>, mut budget: ImportBudget) fails { Invalid } {
     let raw = if cell.mode != "" { input_formula(book,tab,at,cell,mut groups)? }
               else { input_value(cell,strings)? }
-    if raw == "" { return }
+    if raw == "" && style_suffix(cell.style) == "" { return }
     budget.bytes += raw.len()
     if budget.bytes > 16777216 { fail Invalid { why: "expanded workbook exceeds 16 MiB" } }
     let parsed = parse_cell(tab,at,raw)?
+    parsed.style = cell.style.clone()
     budget.nodes += parsed.tree.nodes.len()
     if budget.nodes > 500000 { fail Invalid { why: "expanded workbook exceeds 500000 formula nodes" } }
     insert_cell(mut book,parsed)?
