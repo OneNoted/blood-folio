@@ -1,0 +1,51 @@
+namespace folio
+
+struct Search {
+    kind: str
+    needle: str
+    sensitive: bool = false
+    whole: bool = false
+    scoped: bool
+    limits: Rect
+}
+
+fn search_query(book: Book, query: str, mode: str, location: str) -> Search fails { Invalid } {
+    if query == "" || query.len() > 32768 { fail Invalid { why: "expected 1 to 32768 search bytes" } }
+    let parts = mode.split("+")
+    let kind = parts[0]
+    if kind != "text" && kind != "formula" && kind != "value" && kind != "label" {
+        fail Invalid { why: "search in text, formula, value or label" }
+    }
+    let s = Search {
+        kind: kind
+        needle: query.clone()
+        scoped: location != ""
+        limits: region_for(book,location)?
+    }
+    for i in 1..parts.len() {
+        if parts[i] == "case" { s.sensitive = true }
+        else if parts[i] == "whole" { s.whole = true }
+        else { fail Invalid { why: "unknown search option '${parts[i]}'" } }
+    }
+    if !s.sensitive { s.needle = text_case(query,true) }
+    s
+}
+
+fn search_subject(mut book: Book, i: u64, s: Search) -> str {
+    let c = book.cells[i]
+    if c.input == "" { return "" }
+    if s.scoped && (c.tab != s.limits.tab || !in_rect(s.limits,c.at)) { return "" }
+    if s.kind == "formula" { return if c.input.starts_with("=") { c.input.clone() } else { "" } }
+    if s.kind == "text" { return if c.tree.nodes.len() == 0 && c.result.tag == "text" { c.result.text.clone() } else { "" } }
+    let value = cell_value(mut book,c.tab,c.at,0)
+    if s.kind == "value" { return display(value) }
+    formatted(value,c.style)
+}
+
+fn search_parts(s: Search, subject: str) -> Vec<str> {
+    if subject == "" { return [] }
+    let text = if s.sensitive { subject.clone() } else { text_case(subject,true) }
+    if s.whole && text != s.needle { return [] }
+    if !text.contains(s.needle) { return [] }
+    text.split(s.needle)
+}

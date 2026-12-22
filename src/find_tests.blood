@@ -1,0 +1,24 @@
+namespace folio
+
+test "Literal search groups nonoverlapping hits by location and source type" {
+    let b = load("@name Scope Data!A2:C7\n[Data]\nC7 ÅÅÅ\nA2 åå\nB3 =\"åå\"\nD2@money 3.5\n[Other page]\nXFD1048576 ÅÅ")?
+    let s = find_cells(mut b,"åå","text","",0)?
+    assert s.cells == 3 && s.occurrences == 3 && s.hits[0].address == "Data!A2"
+    assert s.hits[2].address == "'Other page'!XFD1048576"
+    assert find_cells(mut b,"ÅÅ","text+case+whole","",0)?.cells == 1
+    assert find_cells(mut b,"ÅÅ","formula","Scope",0)?.cells == 1
+    assert find_cells(mut b,"ÅÅ","value","Scope",0)?.cells == 3
+    assert find_cells(mut b,"\$3.50","label","",0)?.cells == 1
+    assert find_cells(mut b,"3.5","value+whole","",0)?.cells == 1
+}
+
+test "Find paginates without cutting a multibyte excerpt or losing totals" {
+    let text = ""
+    for i in 1..56 { text.push("A$i =REPT(\"🐙\",100)&\"needleNEEDLE\"\n") }
+    let b = load(text)?
+    let first = find_cells(mut b,"needle","value","",0)?
+    assert first.hits.len() == 50 && first.cells == 55 && first.occurrences == 110
+    let next = find_cells(mut b,"needle","value","",50)?
+    assert next.hits.len() == 5 && next.hits[0].address == "Sheet1!A51"
+    assert next.hits[0].excerpt.starts_with("…🐙") && next.hits[0].excerpt.ends_with("needleNEEDLE")
+}
