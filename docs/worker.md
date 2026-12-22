@@ -10,6 +10,8 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 | --- | --- | --- | --- |
 | view | range or empty | | JSON view including current revision |
 | inspect | range | | JSON selection statistics |
+| find | mode | query, range, offset | JSON result page |
+| propose, replace | mode | query, range, replacement | JSON revision and report |
 | functions | search term or empty | | JSON function directory |
 | assist | UTF-16 cursor position | formula draft | JSON suggestions and argument context |
 | preview | cell | proposed input | JSON result and impact |
@@ -43,3 +45,5 @@ Views include a `names` array with `name` and `reference` strings. A deleted tar
 Inspection reports a `distribution` with lower and upper quartiles, median, sample deviation and histogram bins. Each bin includes values up to and including `high`, excluding entries already counted in earlier bins. Two-column selections include a `fit` with paired row count, slope, intercept and correlation coefficient. Empty strings indicate unavailable statistics.
 
 For `assist`, supply a zero-based UTF-16 offset. A surrogate pair cannot be split. Replace the half-open interval from `start` to `end` with a suggestion’s `insert` string or the nonempty `anchor` string to cycle references. The `argument` index is one-based and 0 outside calls. Preview returns `tag`, `display`, `label`, `inputs`, `changed` and `downstream`. Discard stale preview results if the draft, caret, destination or workbook revision changed.
+
+Search payloads are one quoted TSV row of three fields. Leave the range empty to scan every tab. An offset of zero returns the first 50 matched cells. Modes are `text`, `formula`, `value` or `label`, optionally followed by `+case` and/or `+whole`. Propose never commits. Replace updates one revision for the entire batch. Only text and formula modes support these operations.

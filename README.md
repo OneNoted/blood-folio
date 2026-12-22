@@ -118,3 +118,7 @@ Run `mise run calibration` for a printing-time estimate. Open `mise run editor -
 ## Formula tools
 
 Use **ƒx** in the editor or `mise run run -- functions regression` to search by purpose. Press F4 over a reference to cycle anchors and F9 to preview a draft. The [formula editing guide](docs/releases/v0.12.0.md) covers suggestions, keyboard use and dependency impact. Run `mise run assistance` for worker-level verification.
+
+## Find and replace
+
+Press Ctrl F in the grid or try `mise run run -- find examples/dispatch.folio Dock`. The [search guide](docs/releases/v0.13.0.md) covers previews, scoped replacement and simultaneous dictionary mapping. Run `mise run search` to verify the workflow with CSV and XLSX.
