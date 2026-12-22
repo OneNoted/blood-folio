@@ -1,0 +1,47 @@
+namespace folio
+
+pub struct Value {
+    tag: str = "blank"
+    n: f64 = 0.0
+    text: str = ""
+}
+
+fn error(code: str) -> Value { Value { tag: "error", text: code.clone() } }
+
+fn number(n: f64) -> Value {
+    if !n.is_finite() { return error("#NUM!") }
+    Value { tag: "number", n: n }
+}
+
+fn boolean(b: bool) -> Value {
+    Value { tag: "boolean", n: if b { 1.0 } else { 0.0 } }
+}
+
+fn string_value(s: str) -> Value {
+    if s.len() > 32768 { return error("#VALUE!") }
+    Value { tag: "text", text: s.clone() }
+}
+
+pub fn display(value: Value) -> str {
+    if value.tag == "number" {
+        if value.n == 0.0 { return "0" }
+        return value.n.to_string()
+    }
+    if value.tag == "boolean" { return if value.n == 0.0 { "FALSE" } else { "TRUE" } }
+    value.text.clone()
+}
+
+fn typed_input(text: str) -> Value {
+    if text == "" { return Value {} }
+    if text.starts_with("'") { return string_value(text[1..text.len()]) }
+    let capital = text.to_ascii_uppercase()
+    if capital == "TRUE" || capital == "FALSE" { return boolean(capital == "TRUE") }
+    if text.starts_with("#") && (error_end(text,0) ?? 0u64) == text.len() { return error(text) }
+    if text.ends_with("%") {
+        let n = try { std.num.parse_f64(text[0..text.len()-1])? }
+                catch { _ => return string_value(text) }
+        return number(n/100.0)
+    }
+    let n = try { std.num.parse_f64(text)? } catch { _ => return string_value(text) }
+    number(n)
+}

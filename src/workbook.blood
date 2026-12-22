@@ -1,0 +1,87 @@
+namespace folio
+
+const CLEAN: u64 = 0
+const DIRTY: u64 = 1
+const VISITING: u64 = 2
+
+pub struct Cell {
+    tab: u64
+    at: Address
+    input: str
+    tree: Formula = Formula {}
+    result: Value = Value {}
+    state: u64 = CLEAN
+}
+
+pub struct Sheet {
+    name: str
+    columns: u64 = 0
+    rows: u64 = 0
+}
+
+pub struct Book {
+    sheets: Vec<Sheet> = []
+    cells: Vec<Cell> = []
+    tabs: Map<str,u64> = Map.new<str,u64>()
+    index: Map<u64,u64> = Map.new<u64,u64>()
+}
+
+fn key(tab: u64, at: Address) -> u64 {
+    (tab*MAX_ROW+at.row-1)*MAX_COLUMN+at.column-1
+}
+
+pub fn add_sheet(mut book: Book, name: str) -> u64 fails { Invalid } {
+    validate_sheet(name)?
+    let tag = name.to_ascii_uppercase()
+    if book.tabs.lookup(tag) is .Some(_) { fail Invalid { why: "duplicate sheet '$name'" } }
+    let i = book.sheets.len()
+    if i >= 256 { fail Invalid { why: "workbook exceeds 256 sheets" } }
+    book.tabs.insert(tag,i)
+    book.sheets.push(Sheet { name: name.clone() })
+    i
+}
+
+fn sheet_index(book: Book, tab: str, current: u64) -> u64 fails { Invalid } {
+    if tab == "" && current < book.sheets.len() { return current }
+    book.tabs.lookup(tab.to_ascii_uppercase()) ?? fail Invalid { why: "unknown sheet '$tab'" }
+}
+
+fn parse_cell(tab: u64, at: Address, input: str) -> Cell fails { Invalid } {
+    if input.len() > 32768 { fail Invalid { why: "cell input exceeds 32768 bytes" } }
+    if at.column == 0 || at.row == 0 || at.column > MAX_COLUMN || at.row > MAX_ROW {
+        fail Invalid { why: "cell outside grid" }
+    }
+    let cell = Cell { tab: tab, at: at, input: input.clone() }
+    cell.at.fixed_row = false
+    cell.at.fixed_column = false
+    if input.starts_with("=") {
+        cell.tree = formula(input)?
+        cell.state = DIRTY
+    } else { cell.result = typed_input(input) }
+    cell
+}
+
+fn insert_cell(mut book: Book, cell: Cell) fails { Invalid } {
+    let tab = cell.tab
+    if tab >= book.sheets.len() { fail Invalid { why: "invalid sheet index" } }
+    let id = key(tab,cell.at)
+    if book.index.lookup(id) is .Some(_) { fail Invalid { why: "duplicate cell ${cell_name(cell.at)}" } }
+    if book.cells.len() >= 100000 { fail Invalid { why: "workbook exceeds 100000 cells" } }
+    if cell.at.column > book.sheets[tab].columns { book.sheets[tab].columns = cell.at.column }
+    if cell.at.row > book.sheets[tab].rows { book.sheets[tab].rows = cell.at.row }
+    book.index.insert(id,book.cells.len())
+    book.cells.push(cell.clone())
+}
+
+fn single_cell(text: str) -> Area fails { Invalid } {
+    let a = area(text)?
+    if a.range { fail Invalid { why: "expected a single cell, got '$text'" } }
+    a
+}
+
+pub fn source(book: Book, reference: str) -> str fails { Invalid } {
+    let a = single_cell(reference)?
+    let tab = sheet_index(book,a.tab,0)?
+    if book.index.lookup(key(tab,a.start)) is .Some(i) { return book.cells[i].input.clone() }
+    ""
+}

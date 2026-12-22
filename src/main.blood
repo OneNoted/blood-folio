@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS"
+    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -12,8 +12,13 @@ fn offset(s: str) -> i64 fails { Invalid } {
     if negative { -n.to_i64() } else { n.to_i64() }
 }
 
-fn dispatch(args: Vec<str>) needs { std.sys.Stdio } fails { Invalid } {
+fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     if args.len() == 1 && args[0] == "--help" { std.sys.Stdio.println(usage()); return }
+    if args.len() == 3 && args[0] == "source" {
+        let book = load(std.sys.Fs.read_text(args[1])?)?
+        std.sys.Stdio.println(source(book,args[2])?)
+        return
+    }
     if args.len() == 4 && args[0] == "copy" {
         std.sys.Stdio.println(copy_formula(args[1],offset(args[2])?,offset(args[3])?)?)
         return
@@ -26,8 +31,11 @@ fn dispatch(args: Vec<str>) needs { std.sys.Stdio } fails { Invalid } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.os.Libc } {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.os.Libc } {
         try { dispatch(std.os.args())?; 0u8 }
-        catch { Invalid { why } => { std.sys.Stdio.eprintln(why); 2u8 } }
+        catch {
+            Invalid { why } => { std.sys.Stdio.eprintln(why); 2u8 },
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: $kind"); 1u8 },
+        }
     }
 }

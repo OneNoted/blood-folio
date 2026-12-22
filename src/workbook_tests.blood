@@ -1,0 +1,24 @@
+namespace folio
+
+test "Workbook rows are sparse and preserve formula input" {
+    let b = load("[Prices]\na1 15%\nXFD1048576 '0042\n[Sales q1]\nA1 =Prices!A1 * 200")?
+    assert b.cells.len() == 3 && b.sheets.len() == 2 && b.sheets[0].columns == MAX_COLUMN
+    assert b.cells[0].result.n == 0.15 && b.cells[1].result.tag == "text"
+    assert source(b,"'Sales Q1'!A1")? == "=Prices!A1 * 200" && source(b,"C4")? == ""
+    assert b.cells[2].state == DIRTY
+}
+
+test "Literal inputs distinguish text, numeric exponent, boolean and error" {
+    let b = load("A1 12e2\nB2 true\nC3 '#N/A\nD4 #N/A\nF1 North west")?
+    assert b.sheets[0].name == "Sheet1" && display(b.cells[0].result) == "1200"
+    assert display(b.cells[1].result) == "TRUE"
+    assert b.cells[2].result.tag == "text" && b.cells[3].result.tag == "error"
+    assert display(b.cells[4].result) == "North west"
+}
+
+test "Workbook input failures identify their line" {
+    for s in ["[a]\n[A]","A2 1\nA2 2","[a]\nB1 =1+","[a]\n[unfinished","[a]\nA0 no"] {
+        let reason = try { let _ = load(s)?; "" } catch { Invalid { why } => why }
+        assert reason.starts_with("line 2:")
+    }
+}
