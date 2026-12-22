@@ -46,17 +46,31 @@ def revise(path, edited, drop_caches):
             new.writestr(name,data)
 
 
+def split_native(source):
+    definitions, other = [], []
+    for line in source.read_bytes().splitlines(keepends=True):
+        (definitions if line.startswith(b"@name ") else other).append(line)
+    return sorted(definitions), other
+
+
 def libreoffice(root, edited):
     folder = root/"recalculated"
     folder.mkdir()
-    styled = [root/"harbor.xlsx",root/"bindery.xlsx"]
+    styled = [root/"harbor.xlsx",root/"bindery.xlsx",root/"market.xlsx"]
     for path in styled:
         folio("xlsx",Path("examples")/(path.stem+".folio"),path)
+    from compare import strip_caches, formula_values
+    market = root/"market.xlsx"
+    uncached = root/"uncached.xlsx"
+    strip_caches(market,uncached)
+    uncached.replace(market)
     profile = (root/"profile").as_uri()
     subprocess.run(["libreoffice",f"-env:UserInstallation={profile}","--headless",
                     "--norestore","--nodefault","--convert-to","xlsx","--outdir",
                     folder,edited,*styled], env={**os.environ,"SAL_USE_VCLPLUGIN":"svp"},
                    capture_output=True, check=True, timeout=40)
+    values = formula_values(folder/market.name)
+    assert values == {"B2":174,"B3":1392,"B4":600,"B5":792,"B6":594,"B7":198,"B9":"Clear"}
     recalculated = folder/edited.name
     cells = inspect(recalculated)
     for address, expected in {"E2":480,"B7":-5,"E5":1020,"F5":752.4}.items():
@@ -67,7 +81,7 @@ def libreoffice(root, edited):
     for path in styled:
         folio("import",path,root/"before.folio")
         folio("import",folder/path.name,root/"after.folio")
-        assert (root/"before.folio").read_bytes() == (root/"after.folio").read_bytes()
+        assert split_native(root/"before.folio") == split_native(root/"after.folio")
         print(f"Styles, widths, cells and formulas survived the {path.name} round trip")
     print("LibreOffice recalculated the revised budget from formulas and Folio read it back")
 

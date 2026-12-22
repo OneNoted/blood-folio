@@ -1,0 +1,55 @@
+@name Tickets 'Door count'!B2:B6
+@name Entry Settings!B2
+@name Rent Settings!B3
+@name Team Settings!B4
+@name Split Settings!B5
+@name Payout Summary!B6
+[Summary]
+@width A 26
+@width B 16
+A1@header Saturday market
+B1@header Settlement
+A2 Tickets sold
+B2@integer =SUM(Tickets)
+A3 Gross revenue
+B3@money =B2*Entry
+A4 Space and crew
+B4@money =Rent+Team
+A5 Net revenue
+B5@money =B3-B4
+A6@total Artist pool
+B6@total.money =ROUND(MAX(B5,0)*Split,2)
+A7 Market reserve
+B7@money =B5-Payout
+A9@note Capacity check
+B9@note =IF(MAX(Tickets)>50,"Review","Clear")
+
+[Door count]
+@width A 20
+@width B 12
+A1@header Session
+B1@header Admissions
+A2 Morning
+B2@input 37
+A3 Midday
+B3@input 45
+A4 Afternoon
+B4@input 32
+A5 Evening
+B5@input 39
+A6 Last entry
+B6@input 21
+
+[Settings]
+@width A 20
+@width B 12
+A1@header Assumption
+B1@header Amount
+A2 Admission
+B2@input.money 8
+A3 Hall rental
+B3@input.money 375
+A4 Crew
+B4@input.money 225
+A5 Artist share
+B5@input.percent 0.75

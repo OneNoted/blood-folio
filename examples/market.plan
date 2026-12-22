@@ -1,0 +1,10 @@
+expect Payout 594
+uses Tickets
+set Entry 9
+insert-rows 'Door count'!A4
+set 'Door count'!A4 Matinee
+set 'Door count'!B4 32
+rename-name Tickets Admissions
+expect Payout 940.5
+names
+csv A1:B9
