@@ -1,0 +1,38 @@
+namespace folio
+
+test "A batch has one revision and undo restores the entire input set" {
+    let s = session(load("A1 7\nA2 8\nB1 =SUM(A1:A2)\nC1 =4+3")?)?
+    assert recalculate(mut s.book) == 2
+    revise(mut s,0,"table","A1","1\n2")?
+    assert s.revision == 1 && recalculate(mut s.book) == 1
+    assert get(mut s.book,"B1")?.n == 3
+    revise(mut s,1,"undo","","")?
+    assert get(mut s.book,"B1")?.n == 15
+    revise(mut s,2,"redo","","")?
+    assert s.revision == 3 && get(mut s.book,"B1")?.n == 3
+}
+
+test "Failed, stale and unchanged edits preserve the redo branch" {
+    let s = session(load("A1 1")?)?
+    revise(mut s,0,"set","A1","2")?
+    revise(mut s,1,"undo","","")?
+    let stale = try { revise(mut s,1,"set","A1","7")?; false } catch { Invalid { why } => why.contains("stale") }
+    let bad = try { revise(mut s,2,"table","A1","7\t=(")?; false } catch { Invalid { why } => why.contains("B1") }
+    revise(mut s,2,"set","A1","1")?
+    assert stale && bad && s.revision == 2 && s.redo.entries.len() == 1
+    revise(mut s,2,"sheet","","Copy")?
+    assert s.redo.entries.len() == 0 && s.book.sheets.len() == 2
+    revise(mut s,3,"undo","","")?
+    assert s.book.sheets.len() == 1 && get(mut s.book,"A1")?.n == 1
+}
+
+test "Sparse clear spans the grid and the history drops oldest snapshots" {
+    let s = session(load("A1 =XFD1048576+1\nXFD1048576 99")?)?
+    revise(mut s,0,"clear","A1:XFD1048576","")?
+    assert s.snapshot == "[Sheet1]\n"
+    revise(mut s,1,"undo","","")?
+    assert get(mut s.book,"A1")?.n == 100
+    let history = History {}
+    for i in 0..70 { remember(mut history,"n$i") }
+    assert history.entries.len() == 64 && history.entries[0] == "n6" && history.bytes == 188
+}

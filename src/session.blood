@@ -1,0 +1,77 @@
+namespace folio
+
+struct History {
+    entries: Vec<str> = []
+    bytes: u64 = 0
+}
+
+pub struct Session {
+    book: Book
+    snapshot: str
+    revision: u64 = 0
+    undo: History = History {}
+    redo: History = History {}
+}
+
+pub fn session(book: Book) -> Session fails { Invalid } {
+    let source = save(book)?
+    Session { book: book.clone(), snapshot: source }
+}
+
+fn remember(mut history: History, source: str) {
+    history.entries.push(source.clone())
+    history.bytes += source.len()
+    while history.bytes > 16777216 || history.entries.len() > 64 {
+        let first = history.entries.remove(0)
+        history.bytes -= first.len()
+    }
+}
+
+fn restore(mut state: Session, mut back: History, mut forward: History) fails { Invalid } {
+    if back.entries.len() == 0 { fail Invalid { why: "no earlier state in this direction" } }
+    let source = back.entries[back.entries.len()-1].clone()
+    let book = load(source)?
+    let _ = back.entries.pop()
+    back.bytes -= source.len()
+    remember(mut forward,state.snapshot)
+    state.snapshot = source
+    state.book = move book
+    state.revision += 1
+}
+
+fn check_revision(state: Session, expected: u64) fails { Invalid } {
+    if state.revision != expected { fail Invalid { why: "stale edit at revision $expected, current revision ${state.revision}" } }
+}
+
+fn commit_edit(mut state: Session, move book: Book) fails { Invalid } {
+    let snapshot = save(book)?
+    if snapshot == state.snapshot { return }
+    remember(mut state.undo,state.snapshot)
+    state.redo = History {}
+    state.snapshot = snapshot
+    state.book = move book
+    state.revision += 1
+}
+
+pub fn revise(mut state: Session, expected: u64, op: str, location: str, text: str) fails { Invalid } {
+    check_revision(state,expected)?
+    if op == "undo" || op == "redo" {
+        let undo = state.undo.clone()
+        let redo = state.redo.clone()
+        if op == "undo" { restore(mut state,mut undo,mut redo)? }
+        else { restore(mut state,mut redo,mut undo)? }
+        state.undo = move undo
+        state.redo = move redo
+        return
+    }
+    let b = state.book.clone()
+    if op == "set" { let _ = set_cell(mut b,location,text)? }
+    else if op == "sheet" { let _ = add_sheet(mut b,text)? }
+    else if op == "clear" { let _ = clear_range(mut b,location)? }
+    else if op == "paste" || op == "fill" { let _ = fill(mut b,text,location,op == "paste")? }
+    else if op == "table" || op == "literal" {
+        let mode = if op == "table" { "formulas" } else { "auto" }
+        let _ = paste_table(mut b,location,parse_table(text,9)?,mode)?
+    } else { fail Invalid { why: "unknown edit '$op'" } }
+    commit_edit(mut state,move b)?
+}
