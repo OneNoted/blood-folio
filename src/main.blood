@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL"
+    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -14,6 +14,16 @@ fn offset(s: str) -> i64 fails { Invalid } {
 
 fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     if args.len() == 1 && args[0] == "--help" { std.sys.Stdio.println(usage()); return }
+    if (args.len() == 3 || args.len() == 4) && args[0] == "run" {
+        let book = load(std.sys.Fs.read_text(args[1])?)?
+        let text = script(mut book,std.sys.Fs.read_text(args[2])?)?
+        if args.len() == 4 {
+            let saved = save(book)?
+            std.sys.Fs.write(args[3],saved.view_of())?
+        }
+        std.sys.Stdio.write_out(text.view_of())?
+        return
+    }
     if args.len() == 3 && (args[0] == "inputs" || args[0] == "dependents") {
         let book = load(std.sys.Fs.read_text(args[1])?)?
         let text = connections(mut book,args[2],args[0] == "inputs")?

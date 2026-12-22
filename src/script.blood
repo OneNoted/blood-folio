@@ -1,0 +1,62 @@
+namespace folio
+
+struct Fields {
+    head: str
+    tail: str
+}
+
+fn fields(text: str) -> Fields fails { Invalid } {
+    let i: u64 = 0
+    if text.starts_with("'") { i = quoted_end(text,0)? }
+    while i < text.len() && !blank(text.byte(i)) { i += 1 }
+    Fields { head: text[0..i], tail: text[i..text.len()].trim() }
+}
+
+pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
+    let cmd = fields(line.trim())?
+    let op = cmd.head
+    let arg = cmd.tail
+    if op == "" { return "" }
+    if op == "recalc" {
+        let n = recalculate(mut book)
+        if arg != "" {
+            let expected = std.text.parse_u64(arg) ?? fail Invalid { why: "expected a recalculation count" }
+            if expected != n { fail Invalid { why: "expected $expected recalculations, got $n" } }
+        }
+        return "recalculated $n\n"
+    }
+    if op == "sheet" { let _ = add_sheet(mut book,arg)?; return "" }
+    if op == "csv" { return csv(mut book,arg)? }
+    if arg == "" { fail Invalid { why: "expected a cell after $op" } }
+    if op == "get" { return "${display(get(mut book,arg)?)}\n" }
+    if op == "source" { return "${source(book,arg)?}\n" }
+    if op == "inputs" || op == "dependents" { return connections(mut book,arg,op == "inputs")? }
+    if op == "clear" { let _ = set_cell(mut book,arg,"")?; return "" }
+    let parts = fields(arg)?
+    if op == "set" {
+        if parts.tail == "" { fail Invalid { why: "expected cell input after ${parts.head}" } }
+        let _ = set_cell(mut book,parts.head,parts.tail)?
+        return ""
+    }
+    if op == "expect" {
+        let actual = display(get(mut book,parts.head)?)
+        if actual != parts.tail { fail Invalid { why: "${parts.head}: expected '${parts.tail}', got '$actual'" } }
+        return ""
+    }
+    fail Invalid { why: "unknown operation '$op'" }
+}
+
+pub fn script(mut book: Book, text: str) -> str fails { Invalid } {
+    if text.len() > 4194304 { fail Invalid { why: "script exceeds 4 MiB" } }
+    let result = ""
+    let n: u64 = 0
+    for row in text.split("\n") {
+        n += 1
+        try {
+            let out = command(mut book,row)?
+            if result.len()+out.len() > 16777216 { fail Invalid { why: "script output exceeds 16 MiB" } }
+            result.push(out)
+        } catch { Invalid { why } => fail Invalid { why: "script line $n: $why" } }
+    }
+    result
+}

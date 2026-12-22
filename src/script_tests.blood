@@ -1,0 +1,27 @@
+namespace folio
+
+test "Script checks cache work and preserves empty sheets after reload" {
+    let b = load("[View]\nB1 =A1*2\nA1 7\n[Second sheet]\nA2 =View!B1")?
+    let log = script(mut b,"recalc 2\nset View!A1 9\nget 'Second sheet'!A2\nrecalc 0\nexpect B1 18\nsheet Empty")?
+    assert log == "recalculated 2\n18\nrecalculated 0\n"
+    let text = save(b)?
+    assert text.starts_with("[View]\nA1 9\nB1 =A1*2") && text.ends_with("[Empty]\n")
+    let again = load(text)?
+    assert get(mut again,"'Second sheet'!A2")?.n == 18 && save(again)? == text
+}
+
+test "Escaped rows preserve tabs, backslashes, trailing spaces and Unicode" {
+    let b = load("")?
+    let value = "  Älg\n\"Tab\"\t\\trail  "
+    let _ = set_cell(mut b,"AA9",value)?
+    let saved = save(b)?
+    assert saved.contains("AA9: \"")
+    let reloaded = load(saved)?
+    assert source(reloaded,"AA9")? == value
+}
+
+test "Script failures include command line number and assertion details" {
+    let b = load("A1 7")?
+    let reason = try { let _ = script(mut b,"get A1\nexpect A1 9")?; "" } catch { Invalid { why } => why }
+    assert reason == "script line 2: A1: expected '9', got '7'"
+}

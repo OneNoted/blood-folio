@@ -1,0 +1,72 @@
+namespace folio
+
+fn decode_input(raw: str) -> str fails { Invalid } {
+    if raw.len() < 2 || !raw.starts_with("\"") || !raw.ends_with("\"") {
+        fail Invalid { why: "expected a double-quoted input" }
+    }
+    let i: u64 = 1
+    let start = i
+    let out = ""
+    while i < raw.len()-1 {
+        let c = raw.byte(i)
+        if c == 34 { fail Invalid { why: "unescaped quote in cell input" } }
+        if c != 92 { i += 1; continue }
+        out.push(raw[start..i])
+        i += 1
+        if i >= raw.len()-1 { fail Invalid { why: "unfinished cell escape" } }
+        let b = raw.byte(i)
+        if b == 'n' { out.push("\n") }
+        else if b == 'r' { out.push("\r") }
+        else if b == 't' { out.push("\t") }
+        else if b == 34 || b == 92 { out.push(raw[i..i+1]) }
+        else { fail Invalid { why: "unknown cell escape" } }
+        i += 1
+        start = i
+    }
+    out.push(raw[start..i])
+    out
+}
+
+fn encode_input(text: str) -> str {
+    if text.trim() == text && !text.contains("\r") && !text.contains("\n") && !text.contains("\t") {
+        return " $text"
+    }
+    let body = text.replace("\\","\\\\").replace("\"","\\\"").replace("\r","\\r").replace("\n","\\n").replace("\t","\\t")
+    ": \"$body\""
+}
+
+@derive(Copy)
+struct OrderedCell {
+    id: u64
+    slot: u64
+}
+
+fn cell_order(book: Book) -> Vec<OrderedCell> {
+    let order: Vec<OrderedCell> = []
+    for i in 0..book.cells.len() {
+        let cell = book.cells[i]
+        if cell.input == "" { continue }
+        order.push(OrderedCell { id: key(cell.tab,cell.at), slot: i })
+    }
+    order.sort_by_key(|item: OrderedCell| -> u64 { item.id })
+    order
+}
+
+pub fn save(book: Book) -> str fails { Invalid } {
+    let text = ""
+    let order = cell_order(book)
+    let pos: u64 = 0
+    for tab in 0..book.sheets.len() {
+        if tab > 0 { text.push("\n") }
+        text.push("[${book.sheets[tab].name}]\n")
+        while pos < order.len() {
+            let cell = book.cells[order[pos].slot]
+            if cell.tab != tab { break }
+            text.push("${cell_name(cell.at)}${encode_input(cell.input)}\n")
+            pos += 1
+            if text.len() > 16777216 { fail Invalid { why: "saved workbook exceeds 16 MiB" } }
+        }
+    }
+    if text.len() > 16777216 { fail Invalid { why: "saved workbook exceeds 16 MiB" } }
+    text
+}

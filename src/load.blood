@@ -10,8 +10,11 @@ fn load_row(mut book: Book, row: str) fails { Invalid } {
     let i: u64 = 0
     while i < row.len() && !blank(row.byte(i)) { i += 1 }
     if i == row.len() { fail Invalid { why: "expected an A1 address and input separated by whitespace" } }
-    let at = address(row[0..i])?
+    let quoted = i > 0 && row.byte(i-1) == 58
+    let end = if quoted { i-1 } else { i }
+    let at = address(row[0..end])?
     let input = row[i..row.len()].trim()
+    if quoted { input = decode_input(input)? }
     let cell = parse_cell(book.sheets.len()-1,at,input)?
     insert_cell(mut book,cell)?
 }
