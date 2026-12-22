@@ -1,0 +1,15 @@
+duplicate Dispatch Priority
+sort Priority!A2:G9 -G A
+expect Priority!A2 Museum
+expect Priority!A3 Waterfront
+insert-rows Priority!A4
+set Priority!A4 Annex
+set Priority!B4 Hill
+set Priority!C4 Rush
+set Priority!D4 4
+fill Priority!E3:G3 Priority!E4:G4
+expect Priority!G4 19
+expect Priority!G11 128
+expect Dispatch!G10 109
+rename Priority Rush queue
+csv 'Rush queue'!A1:G11

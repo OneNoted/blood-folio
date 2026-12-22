@@ -56,3 +56,6 @@ run = "transfusion run -- csv examples/dispatch.folio"
 
 [tasks.structure]
 run = "python tools/structure.py"
+
+[tasks.priority]
+run = "transfusion run -- run examples/dispatch.folio examples/priority.plan"
