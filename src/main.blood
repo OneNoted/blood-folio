@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio worker [FILE]"
+    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio worker [FILE]"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -18,6 +18,12 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         let book = if args.len() == 2 { read_book(args[1])? } else { load("")? }
         let state = session(book)?
         worker(mut state)?
+        return
+    }
+    if args.len() == 2 && args[0] == "names" {
+        let book = read_book(args[1])?
+        let text = name_list(book)
+        std.sys.Stdio.write_out(text.view_of())?
         return
     }
     if args.len() == 3 && (args[0] == "view" || args[0] == "inspect") {

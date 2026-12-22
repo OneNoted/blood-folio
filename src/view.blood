@@ -14,6 +14,7 @@ pub struct GridView {
     undo: u64
     redo: u64
     sheets: Vec<Sheet>
+    names: Vec<NameInfo>
     window: Rect
     cells: Vec<DisplayCell> = []
     recalculated: u64 = 0
@@ -27,6 +28,7 @@ pub fn grid_view(mut state: Session, selection: str) -> GridView fails { Invalid
         undo: state.undo.entries.len()
         redo: state.redo.entries.len()
         sheets: state.book.sheets.clone()
+        names: names(state.book)
         window: r
     }
     let before = state.book.recalculations

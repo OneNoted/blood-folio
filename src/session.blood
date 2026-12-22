@@ -70,6 +70,7 @@ pub fn revise(mut state: Session, expected: u64, op: str, location: str, text: s
     else if op == "clear" { let _ = clear_range(mut b,location)? }
     else if axis_operation(op) { reshape(mut b,op,location)? }
     else if tab_operation(op) { change_sheet(mut b,op,location,text)? }
+    else if op == "define" || op == "undefine" { rebind(mut b,location,text,op == "undefine")? }
     else if op == "sort" { sort_range(mut b,location,text)? }
     else if op == "width" { resize_columns(mut b,location,text)? }
     else if op == "style" { style_range(mut b,location,text)? }
