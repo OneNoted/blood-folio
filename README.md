@@ -126,3 +126,7 @@ Press Ctrl F in the grid or try `mise run run -- find examples/dispatch.folio Do
 ## Diagnose formulas
 
 Open `mise run editor -- examples/checklist.folio` for a broken estimate. Choose **Arrange → Review workbook**, or select a cell to inspect Trace, Impact and Audit in Details. The [diagnostics guide](docs/releases/v0.14.0.md) covers live cycles, static graph paths and the repair script. Run `mise run audit` to verify the workflow.
+
+## Validate inputs
+
+Open `mise run editor -- examples/intake.folio` and choose a destination in column B. Use **Arrange → Validate inputs** to set ranges, or list them with `mise run run -- rules examples/intake.folio`. The [validation guide](docs/releases/v0.15.0.md) covers batch acceptance, audits and Excel restrictions. Run `mise run validation` to test native and XLSX forms.

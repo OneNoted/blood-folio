@@ -20,6 +20,9 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 | assist | UTF-16 cursor position | formula draft | JSON suggestions and argument context |
 | preview | cell | proposed input | JSON result and impact |
 | set | cell | UTF-8 input | revision |
+| validate | range | validation specification | revision |
+| unvalidate | exact rule target | | revision |
+| choose | list cell | exact option text | revision |
 | clear | range | | revision |
 | style | range | tone, format, tone.format or reset | revision |
 | width | range | character count from 4 to 80, or 0 | revision |
@@ -53,3 +56,5 @@ For `assist`, supply a zero-based UTF-16 offset. A surrogate pair cannot be spli
 Search payloads are one quoted TSV row of three fields. Leave the range empty to scan every tab. An offset of zero returns the first 50 matched cells. Modes are `text`, `formula`, `value` or `label`, optionally followed by `+case` and/or `+whole`. Propose never commits. Replace updates one revision for the entire batch. Only text and formula modes support these operations.
 
 Audit and impact offsets count matching cells, starting from zero. Trace records evaluated steps and the first closed cycle reached from a cold workbook copy. Impact follows all static references, including inactive branches. A path from a cell to itself requires a nonempty feedback path. An unreachable target gives an empty array.
+
+A view includes the current sheet’s `rules` array. Each rule has an unqualified `address`, its `kind`, a canonical `spec` and a list of `choices`. To store a dropdown option literally, send `choose` with that exact spelling. Reuse the full target address to change or remove a rule.
