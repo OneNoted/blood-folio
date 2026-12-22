@@ -98,3 +98,7 @@ Run `mise run dispatch` or `mise run editor -- examples/dispatch.folio` for an e
 ## Arrange rows, columns and sheets
 
 Use the Arrange menu or run `mise run priority` for a scripted copy, sort, insertion and rename. The [structural editing guide](docs/releases/v0.7.0.md) explains how references move and when edits fail. Run `mise run structure` to check against independent row and column models.
+
+## Schedules
+
+Try `mise run editor -- examples/bindery.folio` or `mise run schedule` to see holiday-aware deadlines. Use `label FILE CELL` for formatted results and `get` for numeric serials. The [calendar guide](docs/releases/v0.8.0.md) covers date and time entry, month boundaries and business days. `mise run dates` checks 280 expressions against Python.
