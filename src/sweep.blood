@@ -1,0 +1,67 @@
+namespace folio
+
+pub struct Series {
+    input: str
+    first: f64
+    last: f64
+    count: u64
+}
+
+pub struct Sensitivity {
+    target: str
+    row_input: str
+    column_input: str = ""
+    rows: Vec<f64> = []
+    columns: Vec<f64> = []
+    results: Vec<Vec<Outcome>> = []
+}
+
+fn linear_points(series: Series) -> Vec<f64> fails { Invalid } {
+    if series.count < 2 || series.count > 101 { fail Invalid { why: "expected 2 through 101 samples" } }
+    let delta = series.last-series.first
+    if !delta.is_finite() || delta == 0.0 { fail Invalid { why: "expected distinct finite bounds" } }
+    let points: Vec<f64> = [series.first]
+    let step = delta/(series.count-1).to_f64()
+    for i in 1..series.count-1 {
+        let value = series.first+step*i.to_f64()
+        if value == points[i-1] || value == series.last { fail Invalid { why: "sample spacing below numeric precision" } }
+        points.push(value)
+    }
+    points.push(series.last)
+    points
+}
+
+pub fn sweep(original: Book, target: str, axes: Vec<Series>) -> Sensitivity fails { Invalid } {
+    if axes.len() < 1 || axes.len() > 2 { fail Invalid { why: "expected one or two scenario inputs" } }
+    let output = scenario_cell(original,target,true)?
+    let row = scenario_cell(original,axes[0].input,false)?
+    let column = row
+    let report = Sensitivity {
+        target: qualified(original,output.tab,output.at)
+        row_input: qualified(original,row.tab,row.at)
+        rows: linear_points(axes[0])?
+    }
+    let width: u64 = 1
+    if axes.len() == 2 {
+        column = scenario_cell(original,axes[1].input,false)?
+        if key(column.tab,column.at) == key(row.tab,row.at) {
+            fail Invalid { why: "expected two distinct input cells" }
+        }
+        report.column_input = qualified(original,column.tab,column.at)
+        report.columns = linear_points(axes[1])?
+        width = report.columns.len()
+        if width*report.rows.len() > 1024 { fail Invalid { why: "scenario grid exceeds 1024 combinations" } }
+    }
+    let book = original.clone()
+    for x in report.rows {
+        let results: Vec<Outcome> = []
+        let first = scenario_input(book,row,x)?
+        for j in 0..width {
+            let cells = [first.clone()]
+            if axes.len() == 2 { cells.push(scenario_input(book,column,report.columns[j])?) }
+            results.push(scenario_result(mut book,output,cells)?)
+        }
+        report.results.push(move results)
+    }
+    report
+}

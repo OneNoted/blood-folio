@@ -1,0 +1,57 @@
+namespace folio
+
+@derive(Copy)
+struct Coordinate {
+    tab: u64
+    at: Address
+}
+
+fn scenario_cell(book: Book, name: str, output: bool) -> Coordinate fails { Invalid } {
+    let a = single_cell(book,name)?
+    let tab = sheet_index(book,a.tab,0)?
+    let slot = book.index.lookup(key(tab,a.start))
+    if output {
+        let i = slot ?? fail Invalid { why: "expected a formula at $name" }
+        if book.cells[i].tree.nodes.len() == 0 { fail Invalid { why: "expected a formula at $name" } }
+    } else if slot is .Some(i) {
+        let cell = book.cells[i]
+        if cell.tree.nodes.len() != 0 || (cell.input != "" && cell.result.tag != "number") {
+            fail Invalid { why: "expected a numeric or empty input at $name" }
+        }
+    }
+    let at = a.start
+    at.fixed_row = false
+    at.fixed_column = false
+    Coordinate { tab: tab, at: at }
+}
+
+fn scenario_input(book: Book, ref: Coordinate, x: f64) -> Cell fails { Invalid } {
+    if !x.is_finite() { fail Invalid { why: "expected finite scenario value" } }
+    let v = number(x)
+    let issue = validation_warning(book.sheets[ref.tab],ref.at,v)
+    if issue != "" {
+        fail Invalid { why: "${qualified(book,ref.tab,ref.at)} at $x: $issue" }
+    }
+    Cell { tab: ref.tab, at: ref.at, input: x.to_string(), result: move v }
+}
+
+pub struct Outcome {
+    tag: str
+    n: f64
+    result: str
+    label: str
+}
+
+fn scenario_result(mut book: Book, output: Coordinate, cells: Vec<Cell>) -> Outcome fails { Invalid } {
+    ensure_graph(mut book)?
+    let changes = plan_changes(book,cells)?
+    let _ = commit_changes(mut book,cells,changes)?
+    let slot = book.index.lookup(key(output.tab,output.at)) ?? fail Invalid { why: "missing target" }
+    let value = cell_value(mut book,output.tab,output.at,0)
+    Outcome {
+        tag: value.tag.clone()
+        n: value.n
+        result: excerpt(display(value),"")
+        label: excerpt(formatted(value,book.cells[slot].style),"")
+    }
+}
