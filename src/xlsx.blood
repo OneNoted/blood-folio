@@ -1,0 +1,55 @@
+namespace folio
+
+const OFFICE_RELS: str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+const PACKAGE_RELS: str = "http://schemas.openxmlformats.org/package/2006/relationships"
+const CONTENT_NS: str = "http://schemas.openxmlformats.org/package/2006/content-types"
+
+fn relationship(id: u64, kind: str, target: str) -> str {
+    "<Relationship Id=\"rId$id\" Type=\"$OFFICE_RELS/$kind\" Target=\"$target\"/>"
+}
+
+fn relationship_xml(body: str) -> str {
+    "$XML_HEADER<Relationships xmlns=\"$PACKAGE_RELS\">$body</Relationships>"
+}
+
+fn part_type(path: str, kind: str) -> str {
+    "<Override PartName=\"/$path\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.$kind+xml\"/>"
+}
+
+fn add_catalog(mut writer: PackageWriter, book: Book) fails { Invalid } {
+    let name = "xl/workbook.xml"
+    let root = relationship_xml(relationship(1,"officeDocument",name))
+    let links = ""
+    let types = "$XML_HEADER<Types xmlns=\"$CONTENT_NS\">"
+    types.push("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
+    types.push("<Default Extension=\"xml\" ContentType=\"application/xml\"/>")
+    types.push(part_type(name,"sheet.main"))
+    let workbook = "$XML_HEADER<workbook xmlns=\"$SHEET_NS\" xmlns:r=\"$OFFICE_RELS\"><sheets>"
+    for tab in 0..book.sheets.len() {
+        let id = tab+1
+        let title = excel_sheet_name(book.sheets[tab].name)?
+        let target = "worksheets/sheet$id.xml"
+        links.push(relationship(id,"worksheet",target))
+        types.push(part_type("xl/$target","worksheet"))
+        workbook.push("<sheet name=\"$title\" sheetId=\"$id\" r:id=\"rId$id\"/>")
+    }
+    workbook.push("</sheets><calcPr calcId=\"0\" calcMode=\"auto\" fullCalcOnLoad=\"1\"/></workbook>")
+    types.push("</Types>")
+    add_part(mut writer,"[Content_Types].xml",types)?
+    add_part(mut writer,"_rels/.rels",root)?
+    add_part(mut writer,name,workbook)?
+    add_part(mut writer,"xl/_rels/workbook.xml.rels",relationship_xml(links))?
+}
+
+pub fn xlsx(mut book: Book) -> Vec<u8> fails { Invalid } {
+    if book.sheets.len() == 0 { fail Invalid { why: "expected a workbook with sheets" } }
+    let writer = PackageWriter {}
+    add_catalog(mut writer,book)?
+    let order = cell_order(book)
+    let pos: u64 = 0
+    for tab in 0..book.sheets.len() {
+        let body = excel_worksheet(mut book,tab,order,mut pos)?
+        add_part(mut writer,"xl/worksheets/sheet${tab+1}.xml",body)?
+    }
+    writer.archive.to_bytes()
+}

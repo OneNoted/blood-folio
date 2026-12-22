@@ -1,0 +1,24 @@
+namespace folio
+
+test "Workbook packages every visible sheet in declaration order" {
+    let b = load("[É & Q]\nA1 =Last!B2\n[Empty]\n[Last]\nB2 67")?
+    let bytes = xlsx(mut b)?
+    assert bytes == xlsx(mut b)?
+    let parts = open_package(bytes)?
+    assert parts.items.len() == 7
+    assert read_part(parts,"_rels/.rels")?.contains("officeDocument\" Target=\"xl/workbook.xml")
+    assert read_part(parts,"[Content_Types].xml")?.contains("/xl/worksheets/sheet3.xml")
+    assert read_part(parts,"xl/workbook.xml")?.contains("É &amp; Q")
+    assert read_part(parts,"xl/_rels/workbook.xml.rels")?.contains("rId3")
+    assert read_part(parts,"xl/worksheets/sheet1.xml")?.contains("<f>Last!B2</f><v>67</v>")
+    assert read_part(parts,"xl/worksheets/sheet2.xml")?.contains("<sheetData></sheetData>")
+    assert read_part(parts,"xl/worksheets/sheet3.xml")?.contains("<v>67</v>")
+}
+
+test "Export recalculates modified cells" {
+    let b = load("A1 12\nA2 =A1*2")?
+    let _ = xlsx(mut b)?
+    let _ = set_cell(mut b,"A1","4")?
+    let parts = open_package(xlsx(mut b)?)?
+    assert read_part(parts,"xl/worksheets/sheet1.xml")?.contains("<v>8</v>")
+}
