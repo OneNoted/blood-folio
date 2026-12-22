@@ -1,0 +1,22 @@
+namespace folio
+
+test "XLSX preserves validation data and still enforces bounds after import" {
+    let b = load("[Sheet1]\n@validate A1:B1 list A&B,Z<Y,East Hall\n@validate C1 integer 0 5\n@validate D1 decimal -3.2 7.5\n[Other]\n@validate E1 date 2028-01-01 2028-12-31\n@validate F1 length 2 7\nE1 =DATE(2028,1,1)")?
+    let copy = read_xlsx(xlsx(mut b)?)?
+    assert save(copy)? == save(b)?
+    let failed = try { let _ = set_cell(mut copy,"Other!F1","X")?; false }
+                 catch { Invalid { why } => why.contains("length") }
+    assert failed
+}
+
+test "Excel validation expands separate rectangles but rejects formula lists" {
+    let b = load("")?
+    let budget = ImportBudget {}
+    let start = "<worksheet><sheetData/><dataValidations><dataValidation type='list' sqref='A1 B2:B7'><formula1>"
+    let end = "</formula1></dataValidation></dataValidations></worksheet>"
+    import_sheet(mut b,0,"$start\"Red,Blue\"$end",[],[],mut budget)?
+    assert b.sheets[0].rules.len() == 2
+    let bad = try { import_sheet(mut b,0,"$start'Names'!A1:A4$end",[],[],mut budget)?; false }
+              catch { Invalid { why } => why.contains("literal") }
+    assert bad
+}

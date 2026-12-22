@@ -73,6 +73,6 @@ fn excel_worksheet(mut book: Book, tab: u64, order: Vec<OrderedCell>, mut pos: u
         pos += 1
     }
     if row > 0 { text.push("</row>") }
-    text.push("</sheetData></worksheet>")
+    text.push("</sheetData>${excel_validations(book.sheets[tab])?}</worksheet>")
     text
 }
