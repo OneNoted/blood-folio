@@ -1,0 +1,53 @@
+namespace folio
+
+@derive(Copy)
+struct AxisEdit {
+    rows: bool
+    insert: bool
+    first: u64
+    count: u64
+}
+
+fn axis_limit(edit: AxisEdit) -> u64 {
+    if edit.rows { MAX_ROW } else { MAX_COLUMN }
+}
+
+fn coordinate(at: Address, rows: bool) -> u64 {
+    if rows { at.row } else { at.column }
+}
+
+fn with_coordinate(at: Address, rows: bool, value: u64) -> Address {
+    let result = at
+    if rows { result.row = value } else { result.column = value }
+    result
+}
+
+fn axis_position(edit: AxisEdit, value: u64) -> u64 {
+    if value < edit.first { return value }
+    if edit.insert { return value+edit.count }
+    if value < edit.first+edit.count { return 0 }
+    value-edit.count
+}
+
+fn axis_region(edit: AxisEdit, original: Area) -> Area fails { Invalid } {
+    let a = coordinate(original.start,edit.rows)
+    let b = coordinate(original.stop,edit.rows)
+    let low = axis_position(edit,if a <= b { a } else { b })
+    let high = axis_position(edit,if a <= b { b } else { a })
+    if high > axis_limit(edit) || (low == 0 && high == 0) { fail Invalid { why: "#REF!" } }
+    if low == 0 { low = edit.first }
+    if high == 0 { high = edit.first-1 }
+    let next = original.clone()
+    next.start = with_coordinate(original.start,edit.rows,if a <= b { low } else { high })
+    next.stop = with_coordinate(original.stop,edit.rows,if a <= b { high } else { low })
+    next
+}
+
+pub fn adjust(reference: str, rows: bool, insert: bool, first: u64, count: u64) -> str fails { Invalid } {
+    let edit = AxisEdit { rows: rows, insert: insert, first: first, count: count }
+    let limit = axis_limit(edit)
+    if first < 1 || first > limit || count < 1 || count > limit-first+1 {
+        fail Invalid { why: "invalid structural edit interval" }
+    }
+    translate(axis_region(edit,area(reference)?)?,0,0)?
+}
