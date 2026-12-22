@@ -2,7 +2,7 @@ namespace folio
 
 const ODS_ROOT: str = "/office:document-content/office:body/office:spreadsheet"
 
-fn expand_ods_cell(mut book: Book, cell: Cell, rows: u64, columns: u64, mut budget: ImportBudget) fails { Invalid } {
+fn expand_ods_cell(mut book: Book, cell: Cell, rows: u64, columns: u64, defaults: OdsDefaults, styles: OdsStyles, implicit: bool, mut budget: ImportBudget) fails { Invalid } {
     if !stored(cell) { return }
     let count = rows*columns
     if count > 1 && cell.tree.nodes.len() != 0 { fail Invalid { why: "repeated formula cells are unsupported" } }
@@ -16,12 +16,17 @@ fn expand_ods_cell(mut book: Book, cell: Cell, rows: u64, columns: u64, mut budg
         next.at.row = cell.at.row+y
         for x in 0..columns {
             next.at.column = cell.at.column+x
+            if implicit {
+                next.style = cell.style.clone()
+                let name = if defaults.row != "" { defaults.row.clone() } else { defaults.cells.lookup(next.at.column) ?? "" }
+                odf_assign_style(mut next,styles,name)
+            }
             insert_cell(mut book,next)?
         }
     }
 }
 
-fn ods_row(mut book: Book, tab: u64, row: u64, repeat: u64, mut reader: XmlReader, mut budget: ImportBudget) fails { Invalid } {
+fn ods_row(mut book: Book, tab: u64, row: u64, repeat: u64, mut reader: XmlReader, defaults: OdsDefaults, styles: OdsStyles, mut budget: ImportBudget) fails { Invalid } {
     let column: u64 = 1
     loop {
         let e = next_xml(mut reader)?
@@ -34,24 +39,29 @@ fn ods_row(mut book: Book, tab: u64, row: u64, repeat: u64, mut reader: XmlReade
         let at = Address { row: row, column: column }
         try {
             let item = ods_input(mut reader,e,tab,at)?
-            expand_ods_cell(mut book,item,repeat,count,mut budget)?
+            let style = attr(e,"table:style-name")
+            if style != "" { odf_assign_style(mut item,styles,style) }
+            expand_ods_cell(mut book,item,repeat,count,defaults,styles,style == "",mut budget)?
         } catch { Invalid { why } => fail Invalid { why: "${cell_name(at)}: $why" } }
         column += count
     }
 }
 
-fn ods_table(mut book: Book, name: str, mut reader: XmlReader, mut budget: ImportBudget) fails { Invalid } {
+fn ods_table(mut book: Book, name: str, mut reader: XmlReader, styles: OdsStyles, mut budget: ImportBudget) fails { Invalid } {
     let tab = add_sheet(mut book,name)?
     let row: u64 = 1
+    let defaults = OdsDefaults {}
     loop {
         let e = next_xml(mut reader)?
         if e.kind == "end" && e.value == "table:table" { break }
         if e.kind == "eof" { fail Invalid { why: "incomplete ODS table" } }
         if e.kind != "start" { continue }
+        if e.value == "table:table-column" { odf_defaults(mut book.sheets[tab],mut defaults,styles,e)? }
         if e.value == "table:table-row" {
             let count = odf_count(e,"table:number-rows-repeated",MAX_ROW)?
             if row+count-1 > MAX_ROW { fail Invalid { why: "row count exceeds grid height" } }
-            ods_row(mut book,tab,row,count,mut reader,mut budget)?
+            defaults.row = attr(e,"table:default-cell-style-name")
+            ods_row(mut book,tab,row,count,mut reader,defaults,styles,mut budget)?
             row += count
         } else if e.value == "table:named-expressions" || e.value == "table:table" || e.value == "table:table-source" {
             fail Invalid { why: "unsupported table feature '${e.value}'" }
@@ -71,6 +81,19 @@ fn ods_definition(mut book: Book, e: XmlEvent) fails { Invalid } {
 }
 
 fn ods_document(text: str) -> Book fails { Invalid } {
+    ods_content(text,"")?
+}
+
+fn ods_content(text: str, shared: str) -> Book fails { Invalid } {
+    let styles = OdsStyles {}
+    if shared != "" {
+        let source = xml_reader(shared)
+        loop {
+            let item = next_xml(mut source)?
+            if item.kind == "eof" { break }
+            if item.kind == "start" { read_odf_style(mut styles,mut source,item)? }
+        }
+    }
     let reader = xml_reader(text)
     let book = Book {}
     let budget = ImportBudget {}
@@ -78,9 +101,12 @@ fn ods_document(text: str) -> Book fails { Invalid } {
         let e = next_xml(mut reader)?
         if e.kind == "eof" { break }
         if e.kind != "start" { continue }
+        if reader.path.starts_with("/office:document-content/office:automatic-styles/") {
+            read_odf_style(mut styles,mut reader,e)?
+        }
         if reader.path == "$ODS_ROOT/table:table" {
             let name = attr(e,"table:name")
-            try { ods_table(mut book,name,mut reader,mut budget)? }
+            try { ods_table(mut book,name,mut reader,styles,mut budget)? }
             catch { Invalid { why } => fail Invalid { why: "sheet '$name': $why" } }
         } else if reader.path == "$ODS_ROOT/table:named-expressions/table:named-range" {
             ods_definition(mut book,e)?
@@ -96,5 +122,6 @@ fn ods_document(text: str) -> Book fails { Invalid } {
 pub fn read_ods(bytes: Vec<u8>) -> Book fails { Invalid } {
     let archive = open_package(bytes)?
     if read_part(archive,"mimetype")? != ODS_TYPE { fail Invalid { why: "expected an ODS spreadsheet package" } }
-    ods_document(read_part(archive,"content.xml")?)?
+    let shared = if archive.find("styles.xml").is_some() { read_part(archive,"styles.xml")? } else { "" }
+    ods_content(read_part(archive,"content.xml")?,shared)?
 }

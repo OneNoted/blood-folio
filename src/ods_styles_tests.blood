@@ -10,3 +10,11 @@ test "Only referenced ODS styles and custom widths are emitted" {
     assert doc.contains("number:date-style") && !doc.contains("number:time-style")
     assert doc.contains("table:style-name=\"cell37\"/>")
 }
+
+test "Formatting a blank input and cells with explicit widths survives ODS exchange" {
+    let b = load("@width A 18\n@width C 10\nA1@header Test\nB2@money 37\nD4@input.percent 10%")?
+    style_range(mut b,"C4","input.date")?
+    let back = read_ods(ods(mut b)?)?
+    assert save(back)? == save(b)?.replace("10%","0.1")
+    assert width_chars("2.54cm") == 12 && width_chars("90pt") == 15
+}

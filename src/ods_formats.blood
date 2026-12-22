@@ -1,0 +1,106 @@
+namespace folio
+
+struct OdsStyles {
+    tones: Map<str,str> = Map.new<str,str>()
+    codes: Map<str,str> = Map.new<str,str>()
+    formats: Map<str,str> = Map.new<str,str>()
+    widths: Map<str,u64> = Map.new<str,u64>()
+    count: u64 = 0
+}
+
+struct OdsDefaults {
+    column: u64 = 1
+    cells: Map<u64,str> = Map.new<u64,str>()
+    row: str = ""
+}
+
+fn width_chars(s: str) -> u64 {
+    if s.len() < 3 { return 0 }
+    let amount = std.num.parse_f64(s[0..s.len()-2]) ?? return 0
+    if !amount.is_finite() || amount <= 0.0 { return 0 }
+    let unit = s[s.len()-2..s.len()]
+    let scale = 0.0
+    if unit == "in" { scale = 12.0 }
+    if unit == "pt" { scale = 12.0/72.0 }
+    if unit == "cm" { scale = 12.0/2.54 }
+    if unit == "mm" { scale = 12.0/25.4 }
+    if unit == "px" { scale = 12.0/96.0 }
+    let n = (amount*scale).round()
+    if n < 4.0 || n > 80.0 { return 0 }
+    n.to_u64()
+}
+
+fn ods_format(mut reader: XmlReader, first: XmlEvent) -> str fails { Invalid } {
+    let level = reader.stack.len()
+    let kind = first.value
+    let format = "general"
+    if kind == "number:date-style" { format = "date" }
+    if kind == "number:time-style" { format = "time" }
+    if kind == "number:percentage-style" { format = "percent" }
+    loop {
+        let e = next_xml(mut reader)?
+        if e.kind == "end" && reader.stack.len() < level { break }
+        if e.kind == "text" && kind == "number:currency-style" && e.value == "\$" { format = "money" }
+        if e.kind != "start" { continue }
+        if e.value == "number:hours" && format == "date" { format = "datetime" }
+        if e.value == "number:number" && kind == "number:number-style" {
+            let places = attr(e,"number:decimal-places")
+            if places == "0" { format = "integer" }
+            if places == "2" { format = "decimal" }
+        }
+    }
+    format
+}
+
+fn read_odf_style(mut styles: OdsStyles, mut reader: XmlReader, e: XmlEvent) fails { Invalid } {
+    let name = attr(e,"style:name")
+    if name == "" { return }
+    if name.len() > 256 || styles.count >= 4096 { fail Invalid { why: "ODS style catalog exceeds limits" } }
+    styles.count += 1
+    if e.value.starts_with("number:") && e.value.ends_with("-style") {
+        styles.formats.insert(name,ods_format(mut reader,e)?)
+    } else if e.value == "style:style" {
+        let kind = attr(e,"style:family")
+        if kind != "table-cell" && kind != "table-column" { return }
+        let code = attr(e,"style:data-style-name")
+        if code != "" { styles.codes.insert(name,code) }
+        let level = reader.stack.len()
+        loop {
+            let item = next_xml(mut reader)?
+            if item.kind == "end" && reader.stack.len() < level { break }
+            if item.kind != "start" { continue }
+            if item.value == "style:table-column-properties" {
+                styles.widths.insert(name,width_chars(attr(item,"style:column-width")))
+            } else if item.value == "style:table-cell-properties" {
+                let rgb = attr(item,"fo:background-color").to_ascii_uppercase()
+                let colors = palette()
+                for i in 0..colors.len() {
+                    if rgb == "#${colors[i]}" { styles.tones.insert(name,tone_names()[i+1]) }
+                }
+            }
+        }
+    }
+}
+
+fn odf_defaults(mut sheet: Sheet, mut defaults: OdsDefaults, styles: OdsStyles, e: XmlEvent) fails { Invalid } {
+    let count = odf_count(e,"table:number-columns-repeated",MAX_COLUMN)?
+    let end = defaults.column+count
+    if end > MAX_COLUMN+1 { fail Invalid { why: "column definitions exceed grid" } }
+    let chars = styles.widths.lookup(attr(e,"table:style-name")) ?? 0u64
+    if chars > 0 && sheet.widths.len()+count <= 256 {
+        for col in defaults.column..end { sheet.widths.push(Width { column: col, chars: chars }) }
+    }
+    let name = attr(e,"table:default-cell-style-name")
+    if name != "" && name != "Default" {
+        if name.len() > 256 { fail Invalid { why: "invalid default cell style" } }
+        for col in defaults.column..end { defaults.cells.insert(col,name) }
+    }
+    defaults.column = end
+}
+
+fn odf_assign_style(mut cell: Cell, styles: OdsStyles, name: str) {
+    if styles.tones.lookup(name) is .Some(tone) { cell.style.tone = tone.clone() }
+    let code = styles.codes.lookup(name) ?? return
+    let format = styles.formats.lookup(code) ?? return
+    if format != "general" { cell.style.format = format.clone() }
+}
