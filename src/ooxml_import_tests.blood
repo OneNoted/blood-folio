@@ -1,0 +1,29 @@
+namespace folio
+
+fn import_row(row: str) -> Book fails { Invalid } {
+    let b = load("")?
+    let budget = ImportBudget {}
+    import_sheet(mut b,0,"<worksheet><sheetData><row>$row</row></sheetData></worksheet>",["007","TRUE"],mut budget)?
+    b
+}
+
+test "Imported text stays literal including leading equal signs" {
+    let b = import_row("<c r='A1' t='s'><v>0</v></c><c r='B1' t='inlineStr'><is><r><t>=</t></r><r><t>4</t></r></is></c><c r='C1' t='b'><v>1</v></c><c r='D1' t='e'><v>#N/A</v></c>")?
+    assert source(b,"A1")? == "'007" && get(mut b,"A1")?.text == "007"
+    assert get(mut b,"B1")?.text == "=4"
+    assert display(get(mut b,"C1")?) == "TRUE" && get(mut b,"D1")?.tag == "error"
+}
+
+test "Shared formulas expand references instead of trusting caches" {
+    let b = import_row("<c r='A1'><v>4</v></c><c r='B1'><f t='shared' si='5' ref='B1:C1'>A1+\$A\$1</f><v>777</v></c><c r='C1'><f t='shared' si='5'/></c>")?
+    assert source(b,"C1")? == "=B1+\$A\$1"
+    assert get(mut b,"C1")?.n == 12
+}
+
+test "Invalid values and unsupported formulas identify the cell" {
+    for s in ["t='s'><v>2</v>","t='b'><v>7</v>","><v>oops</v>","><f t='array'>A1</f>","><f t='shared' si='3'/>","><f/>"] {
+        let bad = try { let _ = import_row("<c r='B7' $s</c>")?; false }
+                  catch { Invalid { why } => why.contains("Sheet1!B7") }
+        assert bad
+    }
+}
