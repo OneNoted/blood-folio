@@ -90,7 +90,7 @@ fn evaluate(mut book: Book, owner: u64, index: u64, depth: u64) -> Value {
 }
 
 pub fn get(mut book: Book, reference: str) -> Value fails { Invalid } {
-    let a = single_cell(reference)?
+    let a = single_cell(book,reference)?
     let tab = sheet_index(book,a.tab,0)?
     cell_value(mut book,tab,a.start,0)
 }

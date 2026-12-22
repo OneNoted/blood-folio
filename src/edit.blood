@@ -60,7 +60,7 @@ fn resize_sheet(mut book: Book, tab: u64) {
 }
 
 pub fn set_cell(mut book: Book, reference: str, input: str) -> u64 fails { Invalid } {
-    let a = single_cell(reference)?
+    let a = single_cell(book,reference)?
     let tab = sheet_index(book,a.tab,0)?
     let value = input.clone()
     if book.index.lookup(key(tab,a.start)) is .Some(i) { value = calendar_input(book.cells[i].style.format,input)? }
@@ -80,7 +80,7 @@ pub fn recalculate(mut book: Book) -> u64 {
 }
 
 pub fn clear_range(mut book: Book, location: str) -> u64 fails { Invalid } {
-    let region = rectangle(book,area(location)?,0)?
+    let region = rectangle(book,book_area(book,location)?,0)?
     let changes: Vec<Cell> = []
     for cell in book.cells {
         if cell.tab != region.tab || cell.input == "" || !in_rect(region,cell.at) { continue }

@@ -23,3 +23,17 @@ test "Names survive undo and a failed replacement leaves view state unchanged" {
     revise(mut s,2,"undo","","")?
     assert get(mut s.book,"A1")?.n == 15
 }
+
+test "Editing and inspection commands accept named locations without rewriting formulas" {
+    let b = load("@name Price Data!A2\n@name Totals Data!B1:B3\n@name Total Data!C1\n[Data]\nB1 =Price+1\nC1 =SUM(Totals)")?
+    let _ = script(mut b,"set price 5\nfill B1 Totals\nexpect Total 18\nstyle Totals money\nwidth Totals 17")?
+    assert source(b,"Total")? == "=SUM(Totals)" && source(b,"Price")? == "5"
+    assert csv(mut b,"Totals")? == "6\r\n6\r\n6\r\n"
+    assert connections(mut b,"Total",true)? == "Data!B1:B3\n"
+    assert b.sheets[0].widths[0].chars == 17
+    let bad = try { let _ = set_cell(mut b,"Totals","oops")?; false } catch { Invalid { why } => why.contains("single cell") }
+    assert bad && get(mut b,"Total")?.n == 18
+    let _ = script(mut b,"clear Totals\nexpect Total 0\ndelete-rows Price")?
+    let broken = try { let _ = get(mut b,"Price")?; false } catch { Invalid { why } => why.contains("broken target") }
+    assert broken
+}

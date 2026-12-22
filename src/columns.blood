@@ -22,7 +22,7 @@ fn column_width(mut sheet: Sheet, first: u64, last: u64, size: u64) fails { Inva
 }
 
 fn resize_columns(mut book: Book, location: str, text: str) fails { Invalid } {
-    let r = rectangle(book,area(location)?,0)?
+    let r = rectangle(book,book_area(book,location)?,0)?
     let chars = std.text.parse_u64(text) ?? fail Invalid { why: "expected integer character width" }
     column_width(mut book.sheets[r.tab],r.left,r.right,chars)?
 }

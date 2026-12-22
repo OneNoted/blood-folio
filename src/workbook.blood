@@ -96,14 +96,14 @@ fn insert_cell(mut book: Book, cell: Cell) fails { Invalid } {
     book.cells.push(cell.clone())
 }
 
-fn single_cell(text: str) -> Area fails { Invalid } {
-    let a = area(text)?
+fn single_cell(book: Book, text: str) -> Area fails { Invalid } {
+    let a = book_area(book,text)?
     if a.range { fail Invalid { why: "expected a single cell, got '$text'" } }
     a
 }
 
 pub fn source(book: Book, reference: str) -> str fails { Invalid } {
-    let a = single_cell(reference)?
+    let a = single_cell(book,reference)?
     let tab = sheet_index(book,a.tab,0)?
     if book.index.lookup(key(tab,a.start)) is .Some(i) { return book.cells[i].input.clone() }
     ""

@@ -29,7 +29,7 @@ pub fn paste_table(mut book: Book, location: str, table: Table, mode: str) -> u6
     if mode != "auto" && mode != "text" && mode != "formulas" {
         fail Invalid { why: "expected auto, text or formulas input mode" }
     }
-    let a = single_cell(location)?
+    let a = single_cell(book,location)?
     let tab = sheet_index(book,a.tab,0)?
     let origin = a.start
     let cells: Vec<Cell> = []

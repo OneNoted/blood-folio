@@ -1,7 +1,7 @@
 namespace folio
 
 pub fn style_range(mut book: Book, location: str, spec: str) fails { Invalid } {
-    let region = rectangle(book,area(location)?,0)?
+    let region = rectangle(book,book_area(book,location)?,0)?
     let base = apply_style(Style {},spec)?
     let additions: Vec<Cell> = []
     if style_suffix(base) != "" {

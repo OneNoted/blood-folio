@@ -74,7 +74,7 @@ fn destination_rows(mut book: Book, region: Rect, fields: Vec<SortField>) -> Vec
 }
 
 pub fn sort_range(mut book: Book, location: str, spec: str) fails { Invalid } {
-    let r = rectangle(book,area(location)?,0)?
+    let r = rectangle(book,book_area(book,location)?,0)?
     if extent(r) > 100000 { fail Invalid { why: "sort exceeds 100000 cells" } }
     let fields = sort_spec(spec,r)?
     let rows = destination_rows(mut book,r,fields)?

@@ -25,7 +25,15 @@ fn rectangle(book: Book, region: Area, current: u64) -> Rect fails { Invalid } {
 fn extent(r: Rect) -> u64 { (r.right-r.left+1)*(r.bottom-r.top+1) }
 
 fn region_for(book: Book, text: str) -> Rect fails { Invalid } {
-    if text != "" { return rectangle(book,area(text)?,0)? }
+    if text != "" { return rectangle(book,book_area(book,text)?,0)? }
     let s = book.sheets[0]
     Rect { tab: 0, top: 1, left: 1, bottom: s.rows, right: s.columns }
+}
+
+fn book_area(book: Book, location: str) -> Area fails { Invalid } {
+    if book.bindings.lookup(location.to_ascii_uppercase()) is .Some(i) {
+        if book.names[i].broken { fail Invalid { why: "workbook name '$location' has a broken target" } }
+        return book.names[i].target.clone()
+    }
+    area(location)?
 }

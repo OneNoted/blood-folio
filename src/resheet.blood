@@ -51,7 +51,7 @@ fn rebuild_cell(mut next: Book, prior: Cell, tab: u64, at: Address, input: str) 
 }
 
 pub fn reshape(mut book: Book, op: str, location: str) fails { Invalid } {
-    let r = rectangle(book,area(location)?,0)?
+    let r = rectangle(book,book_area(book,location)?,0)?
     let edit = interval_edit(op,r)?
     let next = Book {}
     for i in 0..book.sheets.len() {

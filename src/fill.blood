@@ -25,8 +25,8 @@ fn copy_input(book: Book, tab: u64, origin: Address, at: Address) -> str fails {
 }
 
 pub fn fill(mut book: Book, from: str, to: str, paste: bool) -> u64 fails { Invalid } {
-    let src = rectangle(book,area(from)?,0)?
-    let dest = tile_destination(src,rectangle(book,area(to)?,0)?,paste)?
+    let src = rectangle(book,book_area(book,from)?,0)?
+    let dest = tile_destination(src,rectangle(book,book_area(book,to)?,0)?,paste)?
     let cells: Vec<Cell> = []
     let bytes: u64 = 0
     let nodes: u64 = 0

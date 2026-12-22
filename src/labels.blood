@@ -13,7 +13,7 @@ fn calendar_input(format: str, input: str) -> str fails { Invalid } {
 }
 
 pub fn label(mut book: Book, location: str) -> str fails { Invalid } {
-    let a = single_cell(location)?
+    let a = single_cell(book,location)?
     let tab = sheet_index(book,a.tab,0)?
     let slot = book.index.lookup(key(tab,a.start)) ?? return ""
     let v = cell_value(mut book,tab,a.start,0)

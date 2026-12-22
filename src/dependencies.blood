@@ -114,7 +114,7 @@ fn range_name(book: Book, r: Rect) -> str {
 }
 
 pub fn connections(mut book: Book, location: str, inputs: bool) -> str fails { Invalid } {
-    let a = single_cell(location)?
+    let a = single_cell(book,location)?
     let tab = sheet_index(book,a.tab,0)?
     let text = ""
     if inputs {
