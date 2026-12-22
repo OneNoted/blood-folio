@@ -1,0 +1,167 @@
+[Editions]
+@width A 24
+@width B 10
+@width C 8
+@width D 9
+@width E 14
+@width F 14
+@width G 14
+@width H 12
+A1@header Edition
+B1@header Printed
+C1@header Inks
+D1@header Sold
+E1@header Cost
+F1@header Sales
+G1@header Net
+H1@header Margin
+
+A2 Night ferry
+B2 180
+C2 3
+D2@input 155
+E2@money =ROUND(B2*(Rates!$B$2+C2*Rates!$B$3)+C2*Rates!$B$4,2)
+F2@money =ROUND(D2*Rates!$B$5,2)
+G2@money =ROUND(F2-E2,2)
+H2@percent =IFERROR(G2/F2,0)
+
+A3 Harbor wall
+B3 140
+C3 2
+D3@input 114
+E3@money =ROUND(B3*(Rates!$B$2+C3*Rates!$B$3)+C3*Rates!$B$4,2)
+F3@money =ROUND(D3*Rates!$B$5,2)
+G3@money =ROUND(F3-E3,2)
+H3@percent =IFERROR(G3/F3,0)
+
+A4 First light
+B4 90
+C4 4
+D4@input 50
+E4@money =ROUND(B4*(Rates!$B$2+C4*Rates!$B$3)+C4*Rates!$B$4,2)
+F4@money =ROUND(D4*Rates!$B$5,2)
+G4@money =ROUND(F4-E4,2)
+H4@percent =IFERROR(G4/F4,0)
+
+A5 Blue hour
+B5 160
+C5 2
+D5@input 147
+E5@money =ROUND(B5*(Rates!$B$2+C5*Rates!$B$3)+C5*Rates!$B$4,2)
+F5@money =ROUND(D5*Rates!$B$5,2)
+G5@money =ROUND(F5-E5,2)
+H5@percent =IFERROR(G5/F5,0)
+
+A6 Shoreline
+B6 100
+C6 2
+D6@input 71
+E6@money =ROUND(B6*(Rates!$B$2+C6*Rates!$B$3)+C6*Rates!$B$4,2)
+F6@money =ROUND(D6*Rates!$B$5,2)
+G6@money =ROUND(F6-E6,2)
+H6@percent =IFERROR(G6/F6,0)
+
+A7 Semaphore
+B7 130
+C7 3
+D7@input 76
+E7@money =ROUND(B7*(Rates!$B$2+C7*Rates!$B$3)+C7*Rates!$B$4,2)
+F7@money =ROUND(D7*Rates!$B$5,2)
+G7@money =ROUND(F7-E7,2)
+H7@percent =IFERROR(G7/F7,0)
+
+A8 Green buoy
+B8 110
+C8 1
+D8@input 93
+E8@money =ROUND(B8*(Rates!$B$2+C8*Rates!$B$3)+C8*Rates!$B$4,2)
+F8@money =ROUND(D8*Rates!$B$5,2)
+G8@money =ROUND(F8-E8,2)
+H8@percent =IFERROR(G8/F8,0)
+
+A9 Breakwater
+B9 150
+C9 2
+D9@input 108
+E9@money =ROUND(B9*(Rates!$B$2+C9*Rates!$B$3)+C9*Rates!$B$4,2)
+F9@money =ROUND(D9*Rates!$B$5,2)
+G9@money =ROUND(F9-E9,2)
+H9@percent =IFERROR(G9/F9,0)
+
+A10 North jetty
+B10 120
+C10 4
+D10@input 115
+E10@money =ROUND(B10*(Rates!$B$2+C10*Rates!$B$3)+C10*Rates!$B$4,2)
+F10@money =ROUND(D10*Rates!$B$5,2)
+G10@money =ROUND(F10-E10,2)
+H10@percent =IFERROR(G10/F10,0)
+
+A11 Last crossing
+B11 100
+C11 3
+D11@input 24
+E11@money =ROUND(B11*(Rates!$B$2+C11*Rates!$B$3)+C11*Rates!$B$4,2)
+F11@money =ROUND(D11*Rates!$B$5,2)
+G11@money =ROUND(F11-E11,2)
+H11@percent =IFERROR(G11/F11,0)
+
+A12 Tideline
+B12 90
+C12 2
+D12@input 82
+E12@money =ROUND(B12*(Rates!$B$2+C12*Rates!$B$3)+C12*Rates!$B$4,2)
+F12@money =ROUND(D12*Rates!$B$5,2)
+G12@money =ROUND(F12-E12,2)
+H12@percent =IFERROR(G12/F12,0)
+
+A13 Lightship
+B13 150
+C13 3
+D13@input 138
+E13@money =ROUND(B13*(Rates!$B$2+C13*Rates!$B$3)+C13*Rates!$B$4,2)
+F13@money =ROUND(D13*Rates!$B$5,2)
+G13@money =ROUND(F13-E13,2)
+H13@percent =IFERROR(G13/F13,0)
+
+A14@total All editions
+B14@total.integer =SUM(B2:B13)
+C14@total: ""
+D14@total.integer =SUM(D2:D13)
+E14@total.money =ROUND(SUM(E2:E13),2)
+F14@total.money =ROUND(SUM(F2:F13),2)
+G14@total.money =ROUND(SUM(G2:G13),2)
+H14@total.percent =IFERROR(G14/F14,0)
+
+A16@note On the shelf
+B16@note.integer =B14-D14
+A17@note Sheets left
+B17@note.integer =Rates!B6-B14
+A18@note Reorder
+B18@note =IF(B17<Rates!B7,"Yes","No")
+
+[Rates]
+@width A 25
+@width B 15
+@width C 46
+A1@header Print settings
+B1@header Rate
+C1@header Basis
+A2 Paper
+B2@input.money 0.4
+C2 One sheet for every printed copy
+A3 Ink
+B3@input.money 0.12
+C3 Each ink requires one pass per sheet
+A4 Master
+B4@input.money 9
+C4 One per ink per edition
+A5 Sale price
+B5@input.money 4.5
+C5 Retail price per sold copy
+A6 Paper on hand
+B6@input.integer 1800
+C6 Sheet count before this batch
+A7 Safety stock
+B7@input.integer 300
+C7 Reorder when fewer sheets remain
