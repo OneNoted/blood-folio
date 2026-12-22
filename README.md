@@ -110,3 +110,7 @@ Run `mise run market` or open `mise run editor -- examples/market.folio` and typ
 ## Cleaning imported records
 
 Try `mise run crates` to turn a mixed CSV manifest into packing labels. The [text guide](docs/releases/v0.10.0.md) covers Unicode positions, case mapping, cleanup, joins, replacement, search and export. Use `mise run strings` to check 250 expressions against Python.
+
+## Statistics and charts
+
+Run `mise run calibration` for a printing-time estimate. Open `mise run editor -- examples/calibration.folio` and select A2:B13 to explore the fitted line. See the [statistics guide](docs/releases/v0.11.0.md) for histogram bins, paired observations and workbook formulas. Run `mise run statistics` for independent comparisons.

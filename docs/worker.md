@@ -36,3 +36,5 @@ All operations except view require the current revision. An unchanged edit keeps
 Run `mise run protocol` for executable framing examples in [tools/protocol.py](../tools/protocol.py).
 
 Views include a `names` array with `name` and `reference` strings. A deleted target has reference `#REF!`. Resolve locations on other tabs with qualified ranges when defining names.
+
+Inspection reports a `distribution` with lower and upper quartiles, median, sample deviation and histogram bins. Each bin includes values up to and including `high`, excluding entries already counted in earlier bins. Two-column selections include a `fit` with paired row count, slope, intercept and correlation coefficient. Empty strings indicate unavailable statistics.
