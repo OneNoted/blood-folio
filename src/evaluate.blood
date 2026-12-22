@@ -29,6 +29,9 @@ fn reference_value(mut book: Book, owner: u64, region: Area, depth: u64) -> Valu
 
 fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     let kind = family(node.name)
+    if kind == "text" {
+        return try { text_function(mut book,owner,node,depth)? } catch { Invalid { why } => error(why) }
+    }
     if kind == "aggregate" { return aggregate(mut book,owner,node,depth) }
     if kind == "conditional" { return conditional(mut book,owner,node,depth) }
     if kind == "product" { return sum_product(mut book,owner,node,depth) }

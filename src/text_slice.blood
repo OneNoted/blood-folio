@@ -1,0 +1,44 @@
+namespace folio
+
+fn scalar_count(text: str, end: u64) -> u64 {
+    let count: u64 = 0
+    let pos: u64 = 0
+    while pos < end {
+        pos = next_scalar(text,pos)
+        count += 1
+    }
+    count
+}
+
+fn skip_scalars(text: str, start: u64, count: u64) -> u64 {
+    let pos = start
+    for _ in 0..count {
+        if pos >= text.len() { break }
+        pos = next_scalar(text,pos)
+    }
+    pos
+}
+
+fn text_count(v: Value, minimum: u64) -> u64 fails { Invalid } {
+    let count = numeric(v)
+    if count.tag == "error" { fail Invalid { why: count.text.clone() } }
+    if count.n < minimum.to_f64() { fail Invalid { why: "#VALUE!" } }
+    if count.n > 32769.0 { return 32770 }
+    count.n.to_u64()
+}
+
+fn slice_function(name: str, args: Vec<Value>) -> Value fails { Invalid } {
+    let text = display(args[0])
+    if name == "LEN" { return number(scalar_count(text,text.len()).to_f64()) }
+    let count = if args.len() > 1 { text_count(args[1],0)? } else { 1u64 }
+    if name == "LEFT" { return string_value(text[0..skip_scalars(text,0,count)]) }
+    if name == "RIGHT" {
+        let length = scalar_count(text,text.len())
+        if count >= length { return string_value(text) }
+        return string_value(text[skip_scalars(text,0,length-count)..text.len()])
+    }
+    if count == 0 { return error("#VALUE!") }
+    let start = skip_scalars(text,0,count-1)
+    let end = skip_scalars(text,start,text_count(args[2],0)?)
+    string_value(text[start..end])
+}

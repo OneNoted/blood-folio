@@ -1,0 +1,26 @@
+namespace folio
+
+@derive(Copy)
+struct TextArity {
+    minimum: u64 = 0
+    maximum: u64 = 0
+}
+
+fn text_arity(name: str) -> TextArity {
+    if name == "LEN" { return TextArity { minimum: 1, maximum: 1 } }
+    if name == "LEFT" || name == "RIGHT" { return TextArity { minimum: 1, maximum: 2 } }
+    if name == "MID" { return TextArity { minimum: 3, maximum: 3 } }
+    TextArity {}
+}
+
+fn text_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { Invalid } {
+    let arity = text_arity(node.name)
+    if node.args.len() < arity.minimum || node.args.len() > arity.maximum { return error("#VALUE!") }
+    let args: Vec<Value> = []
+    for arg in node.args {
+        let v = evaluate(mut book,owner,arg,depth)
+        if v.tag == "error" { return v }
+        args.push(move v)
+    }
+    slice_function(node.name,args)?
+}

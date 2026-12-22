@@ -1,6 +1,7 @@
 namespace folio
 
 fn family(name: str) -> str {
+    if text_arity(name).maximum != 0 { return "text" }
     if is_aggregate(name) { return "aggregate" }
     if is_conditional(name) { return "conditional" }
     if is_calendar(name) { return "calendar" }
