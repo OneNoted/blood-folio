@@ -16,6 +16,9 @@ fn reference_value(mut book: Book, owner: u64, region: Area, depth: u64) -> Valu
 
 fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     let kind = family(node.name)
+    if kind == "flows" {
+        return try { cash_flow(mut book,owner,node,depth)? } catch { Invalid { why } => error(why) }
+    }
     if kind == "annuity" {
         return try { annuity(mut book,owner,node,depth)? } catch { Invalid { why } => error(why) }
     }

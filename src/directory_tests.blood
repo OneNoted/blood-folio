@@ -1,7 +1,7 @@
 namespace folio
 
 test "Formula directory entries are sorted, reachable and executable" {
-    let b = load("A1 1\nA2 2\nA3 3\nA4 4\nB1 2\nB2 5\nB3 6\nB4 8")?
+    let b = load("A1 1\nA2 2\nA3 3\nA4 4\nB1 2\nB2 5\nB3 6\nB4 8\nD1 -100\nD2 60\nD3 70")?
     let previous = ""
     for item in directory() {
         assert compare_text(previous,item.name) < 0 && family(item.name) != ""

@@ -1,0 +1,18 @@
+namespace folio
+
+test "Net present value uses row order and discounts the first flow once" {
+    let b = load("A1 110\nB1 note\nA2 0\nB2 133.1\nC1 =NPV(10%,A1:B2,146.41)\nC2 =NPV(10%,A1,A2,B2)")?
+    assert (get(mut b,"C1")?.n-300.0).abs() < 0.000001
+    assert (get(mut b,"C2")?.n-200.0).abs() < 0.000001
+    let _ = set_cell(mut b,"A2","#N/A")?
+    assert display(get(mut b,"C2")?) == "#N/A"
+    assert agrees("NPV(-50%,10,-5,1)",8.0,0.000001)?
+}
+
+test "Modified return discounts costs and compounds receipts with distinct rates" {
+    let b = load("A1 -100\nA2 100\nA3 -121\nA4 60\nB1 =MIRR(A1:A4,10%,20%)")?
+    let expected = 1.02
+    assert (get(mut b,"B1")?.n-(expected.pow(1.0/3.0)-1.0)).abs() < 0.000001
+    assert display(calculate("MIRR(2,5%,5%)")?) == "#DIV/0!"
+    assert display(calculate("NPV(1%,B1:B100001)")?) == "#LIMIT!"
+}

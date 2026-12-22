@@ -1,0 +1,71 @@
+namespace folio
+
+fn finance_number(mut book: Book, owner: u64, arg: u64, depth: u64) -> f64 fails { Invalid } {
+    let v = numeric(evaluate(mut book,owner,arg,depth))
+    if v.tag == "error" { fail Invalid { why: v.text.clone() } }
+    v.n
+}
+
+fn read_flows(mut book: Book, owner: u64, node: Node, depth: u64, first: u64, end: u64) -> Vec<f64> fails { Invalid } {
+    let values: Vec<f64> = []
+    let visited: u64 = 0
+    for i in first..end {
+        let arg = node.args[i]
+        let n = resolved_node(book,book.cells[owner].tree.nodes[arg])
+        if n.op != "ref" {
+            values.push(finance_number(mut book,owner,arg,depth)?)
+            continue
+        }
+        let r = argument_rect(book,owner,arg)?
+        visited += extent(r)
+        if visited > 100000 { fail Invalid { why: "#LIMIT!" } }
+        for j in 0..extent(r) {
+            let item = region_value(mut book,r,j,depth)
+            if item.tag == "error" { fail Invalid { why: item.text.clone() } }
+            if item.tag == "number" { values.push(item.n) }
+        }
+    }
+    values
+}
+
+fn net_present(rate: f64, values: Vec<f64>) -> Value {
+    if rate == -1.0 { return error("#DIV/0!") }
+    if rate < -1.0 { return error("#NUM!") }
+    let balance = 0.0
+    let i = values.len()
+    while i > 0 {
+        i -= 1
+        balance = (values[i]+balance)/(1.0+rate)
+    }
+    number(balance)
+}
+
+fn modified_return(values: Vec<f64>, cost: f64, reinvest: f64) -> Value {
+    if cost <= -1.0 || reinvest <= -1.0 { return error("#NUM!") }
+    let incoming = 0.0
+    let outgoing = 0.0
+    for i in 0..values.len() {
+        let paid = values[values.len()-i-1]
+        outgoing /= 1.0+cost
+        if paid < 0.0 { outgoing -= paid }
+        incoming *= 1.0+reinvest
+        if values[i] > 0.0 { incoming += values[i] }
+    }
+    if incoming == 0.0 || outgoing == 0.0 { return error("#DIV/0!") }
+    if !incoming.is_finite() || !outgoing.is_finite() { return error("#NUM!") }
+    number(one_less_exp((incoming.ln()-outgoing.ln())/(values.len()-1).to_f64()))
+}
+
+fn cash_flow(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { Invalid } {
+    if node.name == "NPV" {
+        if node.args.len() < 2 { return error("#VALUE!") }
+        let rate = finance_number(mut book,owner,node.args[0],depth)?
+        let flows = read_flows(mut book,owner,node,depth,1,node.args.len())?
+        return net_present(rate,flows)
+    }
+    if node.args.len() != 3 { return error("#VALUE!") }
+    let values = read_flows(mut book,owner,node,depth,0,1)?
+    let cost = finance_number(mut book,owner,node.args[1],depth)?
+    let reinvest = finance_number(mut book,owner,node.args[2],depth)?
+    modified_return(values,cost,reinvest)
+}
