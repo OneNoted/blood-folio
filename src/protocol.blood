@@ -1,0 +1,53 @@
+namespace folio
+
+const MESSAGE_LIMIT: u64 = 33558528
+
+fn utf8(data: Vec<u8>) -> str fails { Invalid } {
+    std.text.from_utf8_slice(data.view_of()) ?? fail Invalid { why: "expected UTF-8 data" }
+}
+
+fn line_field(data: Vec<u8>, mut offset: u64) -> str fails { Invalid } {
+    let start = offset
+    while offset < data.len() && data[offset] != 10 {
+        if offset-start >= 1024 { fail Invalid { why: "request field exceeds 1024 bytes" } }
+        offset += 1
+    }
+    if offset == data.len() { fail Invalid { why: "incomplete request header" } }
+    let text = utf8(data.slice(start,offset))?
+    offset += 1
+    text
+}
+
+fn input_book(kind: str, data: Vec<u8>) -> Book fails { Invalid } {
+    if kind == "xlsx" { return read_xlsx(data)? }
+    if kind == "folio" { return load(utf8(data)?)? }
+    if kind == "csv" { return table_book(utf8(data)?,44,"auto")? }
+    if kind == "tsv" { return table_book(utf8(data)?,9,"auto")? }
+    fail Invalid { why: "expected folio, xlsx, csv or tsv data" }
+}
+
+pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
+    if data.len() > MESSAGE_LIMIT { fail Invalid { why: "message exceeds size limit" } }
+    let pos: u64 = 0
+    let cmd = line_field(data,mut pos)?
+    let rev = std.text.parse_u64(line_field(data,mut pos)?) ?? fail Invalid { why: "invalid revision" }
+    let where_to = line_field(data,mut pos)?
+    if cmd == "view" {
+        return std.json.encode(grid_view(mut state,where_to)?).as_bytes().to_vec()
+    }
+    check_revision(state,rev)?
+    if cmd == "inspect" {
+        return std.json.encode(inspect_range(mut state.book,where_to)?).as_bytes().to_vec()
+    }
+    if cmd == "folio" { return state.snapshot.as_bytes().to_vec() }
+    if cmd == "xlsx" { return xlsx(mut state.book)? }
+    if cmd == "csv" { return csv(mut state.book,where_to)?.as_bytes().to_vec() }
+    let body = data.slice(pos,data.len())
+    if cmd == "open" {
+        let book = input_book(where_to,body)?
+        commit_edit(mut state,move book)?
+    } else {
+        revise(mut state,rev,cmd,where_to,utf8(body)?)?
+    }
+    std.json.encode(state.revision).as_bytes().to_vec()
+}

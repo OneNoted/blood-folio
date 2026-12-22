@@ -1,0 +1,36 @@
+namespace folio
+
+fn frame_size(buffer: Vec<u8>) -> u64 fails { Invalid } {
+    if buffer.len() < 4 { fail Invalid { why: "missing frame length" } }
+    let n: u64 = 0
+    for i in 0..4 { n |= buffer[i].to_u64() << (8*i) }
+    if n > MESSAGE_LIMIT { fail Invalid { why: "frame exceeds size limit" } }
+    n
+}
+
+fn worker(mut state: Session) needs { std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let pending: Vec<u8> = []
+    loop {
+        while pending.len() < 4 {
+            if std.sys.Stdio.read_in(mut pending)? == 0 {
+                if pending.len() == 0 { return }
+                fail Invalid { why: "truncated frame header" }
+            }
+        }
+        let end = 4+frame_size(pending)?
+        while pending.len() < end {
+            if std.sys.Stdio.read_in(mut pending)? == 0 { fail Invalid { why: "truncated frame" } }
+        }
+        let data = pending.slice(4,end)
+        pending = pending.slice(end,pending.len())
+        let status = "ok"
+        let result = try { request(mut state,data)? }
+                     catch { Invalid { why } => {
+                         status = "error"
+                         why.as_bytes().to_vec()
+                     } }
+        let header = "$status ${result.len()}\n"
+        std.sys.Stdio.write_out(header.view_of())?
+        std.sys.Stdio.write_out(result.view_of())?
+    }
+}
