@@ -38,7 +38,7 @@ fn summarize(mut f: Fold, op: str, value: Value, direct: bool) {
 fn aggregate(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     let f = Fold {}
     for arg in node.args {
-        let child = book.cells[owner].tree.nodes[arg].clone()
+        let child = resolved_node(book,book.cells[owner].tree.nodes[arg])
         if child.op == "ref" {
             let r = rectangle(book,child.region,book.cells[owner].tab) ?? return error("#REF!")
             f.seen += extent(r)

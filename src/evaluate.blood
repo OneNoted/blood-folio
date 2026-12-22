@@ -72,7 +72,7 @@ fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
 
 fn evaluate(mut book: Book, owner: u64, index: u64, depth: u64) -> Value {
     if depth > 128 { return error("#LIMIT!") }
-    let node = book.cells[owner].tree.nodes[index].clone()
+    let node = resolved_node(book,book.cells[owner].tree.nodes[index])
     if node.op == "text" { return string_value(node.name) }
     if node.op == "number" { return number(std.num.parse_f64(node.name) ?? return error("#VALUE!")) }
     if node.op == "error" { return error(node.name) }

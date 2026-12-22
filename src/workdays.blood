@@ -4,7 +4,7 @@ fn holidays(mut book: Book, owner: u64, node: Node, depth: u64) -> Vec<u64> fail
     let list: Vec<u64> = []
     if node.args.len() < 3 { return list }
     let arg = node.args[2]
-    if book.cells[owner].tree.nodes[arg].op != "ref" {
+    if resolved_node(book,book.cells[owner].tree.nodes[arg]).op != "ref" {
         let d = date_argument(evaluate(mut book,owner,arg,depth))?
         if weekday(d,2)? <= 5 { list.push(d) }
         return list

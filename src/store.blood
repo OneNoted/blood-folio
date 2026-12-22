@@ -54,6 +54,7 @@ fn cell_order(book: Book) -> Vec<OrderedCell> {
 
 pub fn save(book: Book) -> str fails { Invalid } {
     let text = ""
+    for d in book.names { text.push("@name ${d.name} ${definition_text(d)}\n") }
     let order = cell_order(book)
     let pos: u64 = 0
     for tab in 0..book.sheets.len() {

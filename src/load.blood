@@ -30,14 +30,24 @@ fn load_row(mut book: Book, row: str) fails { Invalid } {
 pub fn load(text: str) -> Book fails { Invalid } {
     if text.len() > 16777216 { fail Invalid { why: "workbook source exceeds 16 MiB" } }
     let book = Book {}
+    let names: Vec<PendingName> = []
     let n: u64 = 0
     for line in text.split("\n") {
         n += 1
         let row = line.trim()
         if row == "" { continue }
+        if row.starts_with("@name ") {
+            if names.len() >= 1024 { fail Invalid { why: "line $n: workbook exceeds 1024 names" } }
+            names.push(PendingName { line: n, spec: row[6..row.len()] })
+            continue
+        }
         try { load_row(mut book,row)? }
         catch { Invalid { why } => fail Invalid { why: "line $n: $why" } }
     }
     if book.sheets.len() == 0 { let _ = add_sheet(mut book,"Sheet1")? }
+    for d in names {
+        try { load_name(mut book,d.spec)? }
+        catch { Invalid { why } => fail Invalid { why: "line ${d.line}: $why" } }
+    }
     book
 }

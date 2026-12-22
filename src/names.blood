@@ -1,0 +1,73 @@
+namespace folio
+
+pub struct Definition {
+    name: str
+    target: Area = Area {}
+    broken: bool = false
+}
+
+struct PendingName {
+    line: u64
+    spec: str
+}
+
+fn axis_digits(text: str) -> bool {
+    for i in 0..text.len() {
+        if !digit(text.byte(i)) { return false }
+    }
+    true
+}
+
+fn valid_name(name: str) fails { Invalid } {
+    let code = name.to_ascii_uppercase()
+    if name.len() > 255 || !plain_name(name) || code == "R" || code == "C" || family(code) != "" {
+        fail Invalid { why: "invalid or reserved workbook name '$name'" }
+    }
+    let is_cell = try { let _ = address(name)?; true } catch { Invalid { why } => false }
+    if is_cell { fail Invalid { why: "name '$name' conflicts with a cell" } }
+    if code.starts_with("R") {
+        let parts = code[1..code.len()].split("C")
+        if parts.len() == 2 && axis_digits(parts[0]) && axis_digits(parts[1]) {
+            fail Invalid { why: "name '$name' conflicts with an R1C1 reference" }
+        }
+    }
+}
+
+fn definition(book: Book, name: str, reference: str) -> Definition fails { Invalid } {
+    valid_name(name)?
+    if reference == "#REF!" { return Definition { name: name.clone(), broken: true } }
+    let target = area(reference)?
+    let sheet = sheet_index(book,target.tab,0)?
+    target.tab = book.sheets[sheet].name.clone()
+    target.start.fixed_column = true
+    target.start.fixed_row = true
+    target.stop.fixed_column = true
+    target.stop.fixed_row = true
+    Definition { name: name.clone(), target: target }
+}
+
+fn definition_text(d: Definition) -> str {
+    if d.broken { return "#REF!" }
+    translate(d.target,0,0) ?? "#REF!"
+}
+
+fn register_name(mut book: Book, d: Definition) fails { Invalid } {
+    if book.names.len() >= 1024 { fail Invalid { why: "workbook exceeds 1024 names" } }
+    let key = d.name.to_ascii_uppercase()
+    if book.bindings.lookup(key).is_some() { fail Invalid { why: "duplicate workbook name '${d.name}'" } }
+    book.bindings.insert(key,book.names.len())
+    book.names.push(d.clone())
+}
+
+fn load_name(mut book: Book, spec: str) fails { Invalid } {
+    let pair = fields(spec.trim())?
+    let d = definition(book,pair.head,pair.tail)?
+    register_name(mut book,d)?
+}
+
+fn resolved_node(book: Book, node: Node) -> Node {
+    if node.op != "name" || node.name == "TRUE" || node.name == "FALSE" { return node.clone() }
+    let i = book.bindings.lookup(node.name) ?? return Node { op: "error", name: "#NAME?" }
+    if book.names[i].broken { return Node { op: "error", name: "#REF!" } }
+    Node { op: "ref", region: book.names[i].target.clone() }
+}

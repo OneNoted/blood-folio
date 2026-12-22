@@ -27,6 +27,8 @@ pub struct Book {
     sheets: Vec<Sheet> = []
     cells: Vec<Cell> = []
     tabs: Map<str,u64> = Map.new<str,u64>()
+    names: Vec<Definition> = []
+    bindings: Map<str,u64> = Map.new<str,u64>()
     index: Map<u64,u64> = Map.new<u64,u64>()
 }
 

@@ -27,7 +27,7 @@ fn logical_fold(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     let seen = false
     let visited: u64 = 0
     for arg in node.args {
-        if book.cells[owner].tree.nodes[arg].op == "ref" {
+        if resolved_node(book,book.cells[owner].tree.nodes[arg]).op == "ref" {
             let r = try { argument_rect(book,owner,arg)? } catch { Invalid { why } => return error(why) }
             visited += extent(r)
             if visited > 100000 { return error("#LIMIT!") }
