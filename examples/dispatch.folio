@@ -1,0 +1,134 @@
+[Dispatch]
+@width A 18
+@width B 14
+@width C 16
+@width D 14
+@width E 15
+@width F 14
+@width G 14
+A1@header Stop
+B1@header Zone
+C1@header Service
+D1@header Parcels
+E1@header Base
+F1@header Extra
+G1@header Charge
+
+A2 Pier 8
+B2@input Dock
+C2@input Morning
+D2@input 5
+E2@money =INDEX(Tariff!$B$2:$D$4,MATCH(B2,Tariff!$A$2:$A$4,0),MATCH(C2,Tariff!$B$1:$D$1,0))
+F2@money =VLOOKUP(D2,Tariff!$A$7:$B$10,2,TRUE)
+G2@money =E2+F2
+
+A3 Central
+B3@input Old Town
+C3@input Rush
+D3@input 8
+E3@money =INDEX(Tariff!$B$2:$D$4,MATCH(B3,Tariff!$A$2:$A$4,0),MATCH(C3,Tariff!$B$1:$D$1,0))
+F3@money =VLOOKUP(D3,Tariff!$A$7:$B$10,2,TRUE)
+G3@money =E3+F3
+
+A4 Market
+B4@input Old Town
+C4@input Morning
+D4@input 2
+E4@money =INDEX(Tariff!$B$2:$D$4,MATCH(B4,Tariff!$A$2:$A$4,0),MATCH(C4,Tariff!$B$1:$D$1,0))
+F4@money =VLOOKUP(D4,Tariff!$A$7:$B$10,2,TRUE)
+G4@money =E4+F4
+
+A5 Museum
+B5@input Hill
+C5@input Rush
+D5@input 7
+E5@money =INDEX(Tariff!$B$2:$D$4,MATCH(B5,Tariff!$A$2:$A$4,0),MATCH(C5,Tariff!$B$1:$D$1,0))
+F5@money =VLOOKUP(D5,Tariff!$A$7:$B$10,2,TRUE)
+G5@money =E5+F5
+
+A6 Aquarium
+B6@input Dock
+C6@input Standard
+D6@input 1
+E6@money =INDEX(Tariff!$B$2:$D$4,MATCH(B6,Tariff!$A$2:$A$4,0),MATCH(C6,Tariff!$B$1:$D$1,0))
+F6@money =VLOOKUP(D6,Tariff!$A$7:$B$10,2,TRUE)
+G6@money =E6+F6
+
+A7 Waterfront
+B7@input Dock
+C7@input Rush
+D7@input 12
+E7@money =INDEX(Tariff!$B$2:$D$4,MATCH(B7,Tariff!$A$2:$A$4,0),MATCH(C7,Tariff!$B$1:$D$1,0))
+F7@money =VLOOKUP(D7,Tariff!$A$7:$B$10,2,TRUE)
+G7@money =E7+F7
+
+A8 Garden
+B8@input Hill
+C8@input Standard
+D8@input 3
+E8@money =INDEX(Tariff!$B$2:$D$4,MATCH(B8,Tariff!$A$2:$A$4,0),MATCH(C8,Tariff!$B$1:$D$1,0))
+F8@money =VLOOKUP(D8,Tariff!$A$7:$B$10,2,TRUE)
+G8@money =E8+F8
+
+A9 Studio
+B9@input Old Town
+C9@input Standard
+D9@input 4
+E9@money =INDEX(Tariff!$B$2:$D$4,MATCH(B9,Tariff!$A$2:$A$4,0),MATCH(C9,Tariff!$B$1:$D$1,0))
+F9@money =VLOOKUP(D9,Tariff!$A$7:$B$10,2,TRUE)
+G9@money =E9+F9
+
+A10@total All stops
+D10@total.integer =SUM(D2:D9)
+G10@total.money =SUM(G2:G9)
+
+A12@header Zone
+B12@header Jobs
+C12@header Revenue
+D12@header Rush total
+E12@header Avg. job
+A13 Dock
+B13 =COUNTIF(B$2:B$9,A13)
+C13@money =SUMIF(B$2:B$9,A13,G$2:G$9)
+D13@money =SUMIFS(G$2:G$9,B$2:B$9,A13,C$2:C$9,"Rush")
+E13@money =AVERAGEIF(B$2:B$9,A13,G$2:G$9)
+A14 Old Town
+B14 =COUNTIF(B$2:B$9,A14)
+C14@money =SUMIF(B$2:B$9,A14,G$2:G$9)
+D14@money =SUMIFS(G$2:G$9,B$2:B$9,A14,C$2:C$9,"Rush")
+E14@money =AVERAGEIF(B$2:B$9,A14,G$2:G$9)
+A15 Hill
+B15 =COUNTIF(B$2:B$9,A15)
+C15@money =SUMIF(B$2:B$9,A15,G$2:G$9)
+D15@money =SUMIFS(G$2:G$9,B$2:B$9,A15,C$2:C$9,"Rush")
+E15@money =AVERAGEIF(B$2:B$9,A15,G$2:G$9)
+
+[Tariff]
+@width A 17
+A1@header Zone
+B1@header Standard
+C1@header Morning
+D1@header Rush
+A2 Dock
+B2@input.money 6
+C2@money =B2+2
+D2@money =B2+6
+A3 Old Town
+B3@input.money 8
+C3@money =B3+2
+D3@money =B3+6
+A4 Hill
+B4@input.money 11
+C4@money =B4+2
+D4@money =B4+6
+
+A6@header Min. parcels
+B6@header Extra fee
+A7 1
+B7@input.money 0
+A8 3
+B8@input.money 2
+A9 6
+B9@input.money 4
+A10 10
+B10@input.money 9

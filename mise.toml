@@ -47,3 +47,9 @@ run = "python tools/editor.py"
 
 [tasks.browser]
 run = "node tools/editor-test.mjs"
+
+[tasks.queries]
+run = "python tools/queries.py"
+
+[tasks.dispatch]
+run = "transfusion run -- csv examples/dispatch.folio"
