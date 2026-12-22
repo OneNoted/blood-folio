@@ -1,0 +1,87 @@
+namespace folio
+
+struct Fold {
+    count: u64 = 0
+    seen: u64 = 0
+    sum: f64 = 0.0
+    low: f64 = 0.0
+    high: f64 = 0.0
+    product: f64 = 1.0
+    failure: str = ""
+}
+
+fn summarize(mut f: Fold, op: str, value: Value, direct: bool) {
+    if value.tag == "error" && (value.text == "#CYCLE!" || value.text == "#LIMIT!") {
+        f.failure = value.text.clone()
+        return
+    }
+    if op == "COUNTA" || op == "COUNTBLANK" {
+        let empty = value.tag == "blank" || (value.tag == "text" && value.text == "")
+        if op == "COUNTA" && value.tag != "blank" { f.count += 1 }
+        if op == "COUNTBLANK" && empty { f.count += 1 }
+        return
+    }
+    if value.tag == "blank" { return }
+    if !direct && (value.tag == "boolean" || value.tag == "text") { return }
+    let x = numeric(value)
+    if x.tag == "error" {
+        if op != "COUNT" { f.failure = x.text.clone() }
+        return
+    }
+    if f.count == 0 || f.low > x.n { f.low = x.n }
+    if f.count == 0 || f.high < x.n { f.high = x.n }
+    f.count += 1
+    f.sum += x.n
+    if op == "PRODUCT" { f.product *= x.n }
+}
+
+fn aggregate(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
+    let f = Fold {}
+    for arg in node.args {
+        let child = book.cells[owner].tree.nodes[arg].clone()
+        if child.op == "ref" {
+            let r = rectangle(book,child.region,book.cells[owner].tab) ?? return error("#REF!")
+            f.seen += extent(r)
+            if f.seen > 100000 { return error("#LIMIT!") }
+            for row in r.top..r.bottom+1 {
+                for col in r.left..r.right+1 {
+                    let v = cell_value(mut book,r.tab,Address { row: row, column: col },depth)
+                    summarize(mut f,node.name,v,false)
+                    if f.failure != "" { return error(f.failure) }
+                }
+            }
+        } else {
+            let v = evaluate(mut book,owner,arg,depth)
+            summarize(mut f,node.name,v,true)
+            if f.failure != "" { return error(f.failure) }
+        }
+    }
+    if node.name == "SUM" { return number(f.sum) }
+    if node.name == "MIN" { return number(f.low) }
+    if node.name == "MAX" { return number(f.high) }
+    if node.name == "PRODUCT" { return number(if f.count == 0 { 0.0 } else { f.product }) }
+    if node.name == "AVERAGE" {
+        if f.count == 0 { return error("#DIV/0!") }
+        return number(f.sum/f.count.to_f64())
+    }
+    number(f.count.to_f64())
+}
+
+fn is_aggregate(name: str) -> bool {
+    name == "SUM" || name == "MIN" || name == "MAX" || name == "AVERAGE" || name == "PRODUCT" ||
+        name == "COUNT" || name == "COUNTA" || name == "COUNTBLANK"
+}
+
+fn round_value(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
+    if node.args.len() != 2 { return error("#VALUE!") }
+    let x = numeric(evaluate(mut book,owner,node.args[0],depth))
+    if x.tag == "error" { return x }
+    let places = numeric(evaluate(mut book,owner,node.args[1],depth))
+    if places.tag == "error" { return places }
+    if places.n.abs() > 308.0 { return error("#NUM!") }
+    let ten: f64 = 10.0
+    let scale = ten.pow(places.n.trunc())
+    let scaled = x.n*scale
+    if !scaled.is_finite() { return x }
+    number(scaled.round()/scale)
+}

@@ -1,0 +1,26 @@
+namespace folio
+
+fn csv_field(text: str) -> str {
+    if !text.contains(",") && !text.contains("\"") && !text.contains("\n") && !text.contains("\r") {
+        return text.clone()
+    }
+    let escaped = text.replace("\"","\"\"")
+    "\"$escaped\""
+}
+
+pub fn csv(mut book: Book, selection: str) -> str fails { Invalid } {
+    let r = region_for(book,selection)?
+    if r.bottom == 0 || r.right == 0 { return "" }
+    if extent(r) > 100000 { fail Invalid { why: "CSV selection exceeds 100000 cells" } }
+    let result = ""
+    for row in r.top..r.bottom+1 {
+        for col in r.left..r.right+1 {
+            if col != r.left { result.push(",") }
+            let value = cell_value(mut book,r.tab,Address { column: col, row: row },0)
+            result.push(csv_field(display(value)))
+            if result.len() > 16777216 { fail Invalid { why: "CSV output exceeds 16 MiB" } }
+        }
+        result.push("\r\n")
+    }
+    result
+}

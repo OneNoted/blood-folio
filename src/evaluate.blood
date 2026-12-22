@@ -28,6 +28,8 @@ fn reference_value(mut book: Book, owner: u64, region: Area, depth: u64) -> Valu
 }
 
 fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
+    if is_aggregate(node.name) { return aggregate(mut book,owner,node,depth) }
+    if node.name == "ROUND" { return round_value(mut book,owner,node,depth) }
     let count = node.args.len()
     if node.name == "IF" {
         if count < 2 || count > 3 { return error("#VALUE!") }

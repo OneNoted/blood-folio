@@ -1,0 +1,31 @@
+namespace folio
+
+@derive(Copy)
+pub struct Rect {
+    tab: u64
+    left: u64
+    top: u64
+    right: u64
+    bottom: u64
+}
+
+fn rectangle(book: Book, region: Area, current: u64) -> Rect fails { Invalid } {
+    let tab = sheet_index(book,region.tab,current)?
+    let a = region.start
+    let b = region.stop
+    Rect {
+        tab: tab
+        left: if a.column < b.column { a.column } else { b.column }
+        right: if a.column > b.column { a.column } else { b.column }
+        top: if a.row < b.row { a.row } else { b.row }
+        bottom: if a.row > b.row { a.row } else { b.row }
+    }
+}
+
+fn extent(r: Rect) -> u64 { (r.right-r.left+1)*(r.bottom-r.top+1) }
+
+fn region_for(book: Book, text: str) -> Rect fails { Invalid } {
+    if text != "" { return rectangle(book,area(text)?,0)? }
+    let s = book.sheets[0]
+    Rect { tab: 0, top: 1, left: 1, bottom: s.rows, right: s.columns }
+}
