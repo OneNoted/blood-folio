@@ -1,0 +1,95 @@
+@name Sheets Runs!$A$2:$A$13
+@name Minutes Runs!$B$2:$B$13
+@name CostPerMinute Runs!$F$9
+@name BatchSize Runs!$F$8
+[Runs]
+@width A 12
+@width B 12
+@width C 12
+@width D 12
+@width E 22
+@width F 16
+A1@header Sheets
+B1@header Minutes
+C1@header Fitted
+D1@header Residual
+E1@header Screen print
+F1@header Calibration
+A2 40
+B2@input 19
+C2@decimal =FORECAST(A2,Minutes,Sheets)
+D2@decimal =B2-C2
+E2 Setup minutes
+F2@decimal =INTERCEPT(Minutes,Sheets)
+A3 60
+B3@input 21
+C3@decimal =FORECAST(A3,Minutes,Sheets)
+D3@decimal =B3-C3
+E3 Minutes per sheet
+F3@decimal =SLOPE(Minutes,Sheets)
+A4 80
+B4@input 24
+C4@decimal =FORECAST(A4,Minutes,Sheets)
+D4@decimal =B4-C4
+E4 R squared
+F4@percent =RSQ(Minutes,Sheets)
+A5 100
+B5@input 26
+C5@decimal =FORECAST(A5,Minutes,Sheets)
+D5@decimal =B5-C5
+E5 Std. error (min)
+F5@decimal =STEYX(Minutes,Sheets)
+A6 130
+B6@input 28
+C6@decimal =FORECAST(A6,Minutes,Sheets)
+D6@decimal =B6-C6
+A7 150
+B7@input 36
+C7@decimal =FORECAST(A7,Minutes,Sheets)
+D7@decimal =B7-C7
+E7@header Next batch
+F7@header Estimate
+A8 190
+B8@input 35
+C8@decimal =FORECAST(A8,Minutes,Sheets)
+D8@decimal =B8-C8
+E8 Sheet count
+F8@input 175
+A9 200
+B9@input 43
+C9@decimal =FORECAST(A9,Minutes,Sheets)
+D9@decimal =B9-C9
+E9 Cost per minute
+F9@input.money 1.75
+A10 220
+B10@input 40
+C10@decimal =FORECAST(A10,Minutes,Sheets)
+D10@decimal =B10-C10
+E10 Predicted minutes
+F10@decimal =FORECAST(BatchSize,Minutes,Sheets)
+A11 260
+B11@input 44
+C11@decimal =FORECAST(A11,Minutes,Sheets)
+D11@decimal =B11-C11
+E11@total Run cost
+F11@total.money =ROUND(F10*CostPerMinute,2)
+A12 290
+B12@input 50
+C12@decimal =FORECAST(A12,Minutes,Sheets)
+D12@decimal =B12-C12
+E12@note Range check
+F12@note =IF(OR(BatchSize<MIN(Sheets),BatchSize>MAX(Sheets)),"Extrapolated","In range")
+A13 310
+B13@input 51
+C13@decimal =FORECAST(A13,Minutes,Sheets)
+D13@decimal =B13-C13
+E14@header Observations
+F14@header Minutes
+E15 Median
+F15@decimal =MEDIAN(Minutes)
+E16 90th percentile
+F16@decimal =PERCENTILE(Minutes,90%)
+E17 Sample deviation
+F17@decimal =STDEV(Minutes)
+E18 Trimmed mean
+F18@decimal =TRIMMEAN(Minutes,20%)

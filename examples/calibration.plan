@@ -1,0 +1,9 @@
+expect-label F11 $62.04
+expect-label D9 4.53
+expect F12 In range
+expect F15 35.5
+csv E1:F18
+set BatchSize 350
+expect F12 Extrapolated
+expect-label F11 $98.97
+csv E8:F12
