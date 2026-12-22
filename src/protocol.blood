@@ -44,6 +44,9 @@ pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
     if cmd == "xlsx" { return xlsx(mut state.book)? }
     if cmd == "csv" { return csv(mut state.book,where_to)?.as_bytes().to_vec() }
     let body = data.slice(pos,data.len())
+    if cmd == "find" || cmd == "replace" || cmd == "propose" {
+        return search_request(mut state,cmd,where_to,utf8(body)?)?
+    }
     if cmd == "preview" {
         return std.json.encode(preview(state.book,where_to,utf8(body)?)?).as_bytes().to_vec()
     }

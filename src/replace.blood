@@ -1,9 +1,16 @@
 namespace folio
 
+pub struct ProposedEdit {
+    address: str
+    before: str
+    after: str
+}
+
 pub struct Replacement {
     changed: u64 = 0
     occurrences: u64 = 0
     downstream: u64 = 0
+    examples: Vec<ProposedEdit> = []
 }
 
 fn substituted_text(s: Search, subject: str, parts: Vec<str>, replacement: str) -> str fails { Invalid } {
@@ -49,6 +56,14 @@ pub fn replace_all(mut book: Book, query: str, replacement: str, mode: str, loca
         bytes += parsed.input.len()
         nodes += parsed.tree.nodes.len()
         if bytes > 16777216 || nodes > 500000 { fail Invalid { why: "replacement batch exceeds workbook limits" } }
+        if result.examples.len() < 5 {
+            let after = if s.kind == "formula" { parsed.input.clone() } else { parsed.result.text.clone() }
+            result.examples.push(ProposedEdit {
+                address: qualified(book,c.tab,c.at)
+                before: excerpt(subject,parts[0])
+                after: excerpt(after,parts[0])
+            })
+        }
         changes.push(move parsed)
         result.occurrences += parts.len()-1
     }
