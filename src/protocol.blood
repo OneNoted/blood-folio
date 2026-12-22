@@ -37,6 +37,7 @@ pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
     }
     check_revision(state,rev)?
     if cmd == "functions" { return std.json.encode(functions(where_to)).as_bytes().to_vec() }
+    if cmd == "profile" { return std.json.encode(profile(state.book,where_to)?).as_bytes().to_vec() }
     if cmd == "trace" { return std.json.encode(explain(state.book,where_to)?).as_bytes().to_vec() }
     if cmd == "audit" {
         let start = std.text.parse_u64(where_to) ?? fail Invalid { why: "expected result offset" }
@@ -49,6 +50,10 @@ pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
     if cmd == "xlsx" { return xlsx(mut state.book)? }
     if cmd == "csv" { return csv(mut state.book,where_to)?.as_bytes().to_vec() }
     let body = data.slice(pos,data.len())
+    if cmd == "profile-edit" {
+        let report = profile_edit(state.book,where_to,utf8(body)?)?
+        return std.json.encode(report).as_bytes().to_vec()
+    }
     if cmd == "impact" {
         let start = std.text.parse_u64(utf8(body)?) ?? fail Invalid { why: "expected result offset" }
         return std.json.encode(downstream(mut state.book,where_to,start)?).as_bytes().to_vec()

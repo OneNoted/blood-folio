@@ -28,6 +28,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if op == "sheet" { let _ = add_sheet(mut book,arg)?; return "" }
     if op == "csv" { return csv(mut book,arg)? }
     if op == "rules" { return rule_list(book)? }
+    if op == "profile" { return profile_text(profile(book,arg)?) }
     if op == "names" { return name_list(book) }
     if op == "uses" { return name_users(book,arg)? }
     if arg == "" { fail Invalid { why: "expected a cell after $op" } }
@@ -38,6 +39,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if op == "clear" { let _ = clear_range(mut book,arg)?; return "" }
     if axis_operation(op) { reshape(mut book,op,arg)?; return "" }
     let parts = fields(arg)?
+    if op == "profile-edit" { return profile_text(profile_edit(book,parts.head,parts.tail)?) }
     if op == "rename-name" { rename_name(mut book,parts.head,parts.tail)?; return "" }
     if op == "define" || op == "undefine" { rebind(mut book,parts.head,parts.tail,op == "undefine")?; return "" }
     if tab_operation(op) { change_sheet(mut book,op,tab_operand(parts.head)?,parts.tail)?; return "" }
