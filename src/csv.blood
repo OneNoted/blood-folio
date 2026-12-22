@@ -1,7 +1,7 @@
 namespace folio
 
-fn csv_field(text: str) -> str {
-    if !text.contains(",") && !text.contains("\"") && !text.contains("\n") && !text.contains("\r") {
+fn delimited_field(text: str, sep: str) -> str {
+    if !text.contains(sep) && !text.contains("\"") && !text.contains("\n") && !text.contains("\r") {
         return text.clone()
     }
     let escaped = text.replace("\"","\"\"")
@@ -17,7 +17,7 @@ pub fn csv(mut book: Book, selection: str) -> str fails { Invalid } {
         for col in r.left..r.right+1 {
             if col != r.left { result.push(",") }
             let value = cell_value(mut book,r.tab,Address { column: col, row: row },0)
-            result.push(csv_field(display(value)))
+            result.push(delimited_field(display(value),","))
             if result.len() > 16777216 { fail Invalid { why: "CSV output exceeds 16 MiB" } }
         }
         result.push("\r\n")

@@ -1,0 +1,52 @@
+namespace folio
+
+pub struct Table {
+    rows: Vec<Vec<str>> = []
+    width: u64 = 0
+}
+
+fn read_field(s: str, mut i: u64, sep: u8) -> str fails { Invalid } {
+    let start = i
+    if i < s.len() && s.byte(i) == 34 {
+        i = quoted_end(s,i)?
+        if i < s.len() && s.byte(i) != sep && s.byte(i) != 13 && s.byte(i) != 10 {
+            fail Invalid { why: "unexpected content after closing quote at byte $i" }
+        }
+        return s[start+1..i-1].replace("\"\"","\"")
+    }
+    while i < s.len() && s.byte(i) != sep && s.byte(i) != 13 && s.byte(i) != 10 {
+        if s.byte(i) == 34 { fail Invalid { why: "quote inside unquoted field at byte $i" } }
+        i += 1
+    }
+    s[start..i]
+}
+
+pub fn parse_table(s: str, sep: u8) -> Table fails { Invalid } {
+    if s.len() > 16777216 { fail Invalid { why: "table exceeds 16 MiB" } }
+    if sep != 9 && sep != 44 && sep != 59 { fail Invalid { why: "expected comma, tab or semicolon" } }
+    let i: u64 = 0
+    if s.len() >= 3 && s.byte(0) == 239 && s.byte(1) == 187 && s.byte(2) == 191 { i = 3 }
+    let table = Table {}
+    let count: u64 = 0
+    while i < s.len() {
+        let row: Vec<str> = []
+        loop {
+            let item = try { read_field(s,mut i,sep)? }
+                       catch { Invalid { why } => fail Invalid { why: "record ${table.rows.len()+1}, field ${row.len()+1}: $why" } }
+            count += 1
+            if count > 100000 { fail Invalid { why: "table exceeds 100000 fields" } }
+            if row.len() >= MAX_COLUMN { fail Invalid { why: "record ${table.rows.len()+1} exceeds 16384 fields" } }
+            if item.len() > 32768 { fail Invalid { why: "field exceeds 32768 bytes" } }
+            row.push(move item)
+            if i == s.len() { break }
+            let c = s.byte(i)
+            i += 1
+            if c == sep { continue }
+            if c == 13 && i < s.len() && s.byte(i) == 10 { i += 1 }
+            break
+        }
+        if row.len() > table.width { table.width = row.len() }
+        table.rows.push(move row)
+    }
+    table
+}
