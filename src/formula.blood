@@ -83,7 +83,7 @@ fn primary(mut p: Parser, depth: u64) -> u64 fails { Invalid } {
         let reference = try { area(t.text)? }
                         catch { Invalid { why } => {
                             if !plain_name(t.text) { fail Invalid { why: "$why at byte ${t.start}" } }
-                            return add_node(mut p,Node { op: "name", name: name })?
+                            return add_node(mut p,Node { op: "name", name: name, start: t.start, end: t.end })?
                         } }
         return add_node(mut p,Node { op: "ref", region: reference, start: t.start, end: t.end })?
     }

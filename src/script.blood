@@ -36,6 +36,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if op == "clear" { let _ = clear_range(mut book,arg)?; return "" }
     if axis_operation(op) { reshape(mut book,op,arg)?; return "" }
     let parts = fields(arg)?
+    if op == "rename-name" { rename_name(mut book,parts.head,parts.tail)?; return "" }
     if op == "define" || op == "undefine" { rebind(mut book,parts.head,parts.tail,op == "undefine")?; return "" }
     if tab_operation(op) { change_sheet(mut book,op,tab_operand(parts.head)?,parts.tail)?; return "" }
     if op == "sort" { sort_range(mut book,parts.head,parts.tail)?; return "" }
