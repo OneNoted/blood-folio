@@ -53,3 +53,19 @@ pub fn xlsx(mut book: Book) -> Vec<u8> fails { Invalid } {
     }
     writer.archive.to_bytes()
 }
+
+pub fn read_xlsx(bytes: Vec<u8>) -> Book fails { Invalid } {
+    let parts = open_package(bytes)?
+    let catalog = read_catalog(read_part(parts,"xl/_rels/workbook.xml.rels")?)?
+    let book = Book {}
+    let paths = read_sheets(mut book,catalog,read_part(parts,"xl/workbook.xml")?)?
+    let strings: Vec<str> = []
+    if catalog.strings != "" { strings = read_strings(read_part(parts,catalog.strings)?)? }
+    let budget = ImportBudget {}
+    for i in 0..paths.len() {
+        let text = read_part(parts,paths[i])?
+        try { import_sheet(mut book,i,text,strings,mut budget)? }
+        catch { Invalid { why } => fail Invalid { why: "${paths[i]}: $why" } }
+    }
+    book
+}
