@@ -138,3 +138,9 @@ Run `mise run run -- profile examples/intake.folio D2 45` to see which formulas 
 ## Model periodic cash flows
 
 Run `mise run editor -- examples/kiln.folio` for a fictional studio’s two-year kiln study. Run `mise run kiln` to check a production change and a zero-interest scenario. The [cash-flow guide](docs/releases/v0.17.0.md) covers ten functions, signs, timing, numerical limits and `mise run finance`.
+
+## What-if analysis
+
+Select a formula and choose **Arrange → What if** to vary one or two inputs or seek a particular output. Run `mise run whatif` to check the [scenario guide](docs/releases/v0.18.0.md) examples and independent numerical models.
+
+![A two-input sensitivity grid](docs/study.png)
