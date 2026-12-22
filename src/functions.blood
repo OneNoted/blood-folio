@@ -1,6 +1,7 @@
 namespace folio
 
 fn family(name: str) -> str {
+    if name == "RATE" || name == "IRR" { return "yield" }
     if name == "NPV" || name == "MIRR" { return "flows" }
     if annuity_function(name) { return "annuity" }
     if name == "TEXTJOIN" || name == "CONCAT" { return "join" }
