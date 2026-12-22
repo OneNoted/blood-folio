@@ -1,0 +1,28 @@
+namespace folio
+
+test "Stable multi-key sorting moves rows, styles and formulas together" {
+    let b = load("A1 Code\nA2@note B\nA3 a\nA4 A\nA5 a\nB2 1\nB3 2\nB4 4\nB5 2\nC2 =B2*\$D\$1\nD1 3\nD2 fixed\nD3 stays\nE2 =A2\nF2 First\nF3 Second\nF4 Third\nF5 Fourth")?
+    let _ = script(mut b,"fill C2 C2:C5\nsort A2:F5 A -B")?
+    assert source(b,"F2")? == "Third" && source(b,"F3")? == "Second" && source(b,"F4")? == "Fourth"
+    assert save(b)?.contains("A5@note B")
+    assert source(b,"C2")? == "=B2*\$D\$1" && get(mut b,"C2")?.n == 12
+    assert source(b,"C5")? == "=B5*\$D\$1" && source(b,"A1")? == "Code"
+}
+
+test "Keys use computed values, with errors before blanks and excluded columns fixed" {
+    let b = load("A1 =2+2\nA2 7\nA3 #N/A\nB1 first\nB2 second\nB3 missing\nB4 none\nC1 fixed\nC2 =A1")?
+    sort_range(mut b,"A1:B4","-A")?
+    assert source(b,"B1")? == "second" && source(b,"B2")? == "first"
+    assert source(b,"B3")? == "missing" && source(b,"B4")? == "none"
+    assert source(b,"C1")? == "fixed" && get(mut b,"C2")?.n == 7
+    let _ = set_cell(mut b,"A1","1")?
+    assert get(mut b,"C2")?.n == 1
+}
+
+test "Invalid keys and cycles cannot reorder a sheet" {
+    let s = session(load("A1 =A1\nA2 4")?)?
+    for spec in ["-A", "B A", "B -B", "A2","C", ""] {
+        let bad = try { revise(mut s,0,"sort","A1:B2",spec)?; false } catch { Invalid { why } => why != "" }
+        assert bad && s.revision == 0
+    }
+}

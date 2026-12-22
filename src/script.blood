@@ -35,6 +35,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if axis_operation(op) { reshape(mut book,op,arg)?; return "" }
     let parts = fields(arg)?
     if tab_operation(op) { change_sheet(mut book,op,tab_operand(parts.head)?,parts.tail)?; return "" }
+    if op == "sort" { sort_range(mut book,parts.head,parts.tail)?; return "" }
     if op == "width" { resize_columns(mut book,parts.head,parts.tail)?; return "" }
     if op == "style" { style_range(mut book,parts.head,parts.tail)?; return "" }
     if op == "paste" || op == "fill" {

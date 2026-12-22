@@ -1,0 +1,100 @@
+namespace folio
+
+@derive(Copy)
+struct SortField {
+    column: u64
+    descending: bool
+}
+
+struct SortRow {
+    row: u64
+    values: Vec<Value> = []
+}
+
+fn sort_spec(text: str, r: Rect) -> Vec<SortField> fails { Invalid } {
+    let keys: Vec<SortField> = []
+    for field in text.split(" ") {
+        if field == "" { continue }
+        let desc = field.starts_with("-")
+        let name = if desc || field.starts_with("+") { field[1..field.len()] } else { field.clone() }
+        let at = address("${name}1")?
+        if name.to_ascii_uppercase() != column_name(at.column) || at.column < r.left || at.column > r.right {
+            fail Invalid { why: "expected a column in the selected range, got '$name'" }
+        }
+        for key in keys {
+            if key.column == at.column { fail Invalid { why: "repeated sort key '$name'" } }
+        }
+        if keys.len() >= 8 { fail Invalid { why: "sort supports up to eight keys" } }
+        keys.push(SortField { column: at.column, descending: desc })
+    }
+    if keys.len() == 0 { fail Invalid { why: "sort requires a column key" } }
+    keys
+}
+
+fn sort_order(a: Value, b: Value, descending: bool) -> i64 {
+    if a.tag == "blank" { return if b.tag == "blank" { 0 } else { 1 } }
+    if b.tag == "blank" { return -1 }
+    if a.tag == "error" {
+        if b.tag == "error" { return compare_text(a.text,b.text) }
+        return 1
+    }
+    if b.tag == "error" { return -1 }
+    let order = compare(a,b)
+    if descending { -order } else { order }
+}
+
+fn compare_rows(a: SortRow, b: SortRow, fields: Vec<SortField>) -> std.Ordering {
+    for i in 0..fields.len() {
+        let cmp = sort_order(a.values[i],b.values[i],fields[i].descending)
+        if cmp < 0 { return std.Ordering.Less }
+        if cmp > 0 { return std.Ordering.Greater }
+    }
+    if a.row < b.row { return std.Ordering.Less }
+    if a.row > b.row { return std.Ordering.Greater }
+    std.Ordering.Equal
+}
+
+fn destination_rows(mut book: Book, region: Rect, fields: Vec<SortField>) -> Vec<u64> fails { Invalid } {
+    let rows: Vec<SortRow> = []
+    for y in region.top..region.bottom+1 {
+        let item = SortRow { row: y }
+        for key in fields {
+            let at = Address { row: y, column: key.column }
+            let v = cell_value(mut book,region.tab,at,0)
+            if structural_error(v) { fail Invalid { why: "cannot sort on ${qualified(book,region.tab,at)}: ${v.text}" } }
+            item.values.push(v)
+        }
+        rows.push(move item)
+    }
+    rows.sort_by(|a: SortRow,b: SortRow| -> std.Ordering { compare_rows(a,b,fields) })
+    let mapping: Vec<u64> = []
+    for _ in rows { mapping.push(0) }
+    for i in 0..rows.len() { mapping[rows[i].row-region.top] = region.top+i }
+    mapping
+}
+
+pub fn sort_range(mut book: Book, location: str, spec: str) fails { Invalid } {
+    let r = rectangle(book,area(location)?,0)?
+    if extent(r) > 100000 { fail Invalid { why: "sort exceeds 100000 cells" } }
+    let fields = sort_spec(spec,r)?
+    let rows = destination_rows(mut book,r,fields)?
+    let next = Book {}
+    for sheet in book.sheets {
+        let tab = add_sheet(mut next,sheet.name)?
+        next.sheets[tab].widths = sheet.widths.clone()
+    }
+    for cell in book.cells {
+        if !stored(cell) { continue }
+        let input = cell.input.clone()
+        let at = cell.at
+        if cell.tab == r.tab && in_rect(r,at) {
+            at.row = rows[at.row-r.top]
+            if at.row != cell.at.row && input.starts_with("=") {
+                input = copy_formula(input,at.row.to_i64()-cell.at.row.to_i64(),0)?
+            }
+        }
+        rebuild_cell(mut next,cell,cell.tab,at,input)?
+    }
+    ensure_graph(mut next)?
+    book = move next
+}
