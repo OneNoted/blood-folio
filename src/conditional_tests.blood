@@ -1,0 +1,26 @@
+namespace folio
+
+test "Multiple criteria align data across sheets and update caches" {
+    let b = load("[View]\nA1 =SUMIFS(D!C1:C4,D!A1:A4,\"west\",D!B1:B4,\">=2\")\nA2 =AVERAGEIFS(D!C1:C4,D!A1:A4,\"w*\",D!B1:B4,\"<>3\")\nA3 =COUNTIFS(D!A1:A4,\"w*\",D!B1:B4,\"<>3\")\n[D]\nA1 West\nA2 East\nA3 West\nA4 west\nB1 1\nB2 2\nB3 3\nB4 4\nC1 8\nC2 4\nC3 20\nC4 16")?
+    assert get(mut b,"A1")?.n == 36 && get(mut b,"A2")?.n == 12 && get(mut b,"A3")?.n == 2
+    assert set_cell(mut b,"D!B3","2")? == 3
+    assert get(mut b,"A3")?.n == 3
+    assert recalculate(mut b) == 2
+    assert set_cell(mut b,"D!C1","10")? == 2
+    let copy = read_xlsx(xlsx(mut b)?)?
+    assert get(mut copy,"A1")?.n == 36
+}
+
+test "Two-dimensional conditional aggregates inspect only included values" {
+    let b = load("A1 1\nB1 1\nA2 0\nB2 2\nC1 5\nD1 7\nC2 #N/A\nD2 skip\nE1 =SUMIF(A1:B2,1,C1:D2)\nE2 =AVERAGEIF(A1:B2,\">0\",C1:D2)\nE3 =SUMIF(A1:B2,\">0\")")?
+    assert get(mut b,"E1")?.n == 12 && get(mut b,"E2")?.n == 6 && get(mut b,"E3")?.n == 4
+    let _ = set_cell(mut b,"A2","1")?
+    assert display(get(mut b,"E1")?) == "#N/A"
+}
+
+test "Conditional aggregates reject invalid ranges, missing arguments and empty averages" {
+    for s in ["SUMIFS(A2:A3,B1,3)","COUNTIFS(A2:A3,0,B1)","SUMIF(B1:B2,0,B1:C1)","COUNTIF(A2,1,A2)","SUMIF(42,1)"] {
+        assert display(calculate(s)?) == "#VALUE!"
+    }
+    assert display(calculate("AVERAGEIF(A2:A4,1)")?) == "#DIV/0!"
+}

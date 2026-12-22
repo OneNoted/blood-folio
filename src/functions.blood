@@ -2,7 +2,7 @@ namespace folio
 
 fn family(name: str) -> str {
     if is_aggregate(name) { return "aggregate" }
-    if name == "COUNTIF" { return "conditional" }
+    if is_conditional(name) { return "conditional" }
     if name == "IF" || name == "IFERROR" || name == "TRUE" || name == "FALSE" { return "control" }
     if name == "ROUND" { return "round" }
     if name == "AND" || name == "OR" { return "logical" }
