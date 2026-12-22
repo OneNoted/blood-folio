@@ -5,6 +5,7 @@ fn family(name: str) -> str {
     if is_conditional(name) { return "conditional" }
     if is_calendar(name) { return "calendar" }
     if is_clock(name) { return "clock" }
+    if name == "NETWORKDAYS" || name == "WORKDAY" { return "business" }
     if name == "SUMPRODUCT" { return "product" }
     if name == "ROW" || name == "ROWS" || name == "COLUMN" || name == "COLUMNS" { return "axis" }
     if name == "INDEX" || name == "MATCH" || name == "VLOOKUP" || name == "HLOOKUP" || name == "CHOOSE" { return "lookup" }
