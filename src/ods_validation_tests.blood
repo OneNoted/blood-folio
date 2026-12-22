@@ -15,3 +15,21 @@ test "A rule-only workbook keeps both horizontal and vertical extents" {
     assert xml.contains("table:number-columns-repeated=\"16384\"") && xml.contains("table:number-rows-repeated=\"1048575\"")
     assert xml.contains("table:content-validation-name=\"v0-0\"")
 }
+
+test "ODS exchange reconstructs sparse rectangular rules without expanding blank bands" {
+    let b = load("@validate B2:F1048576 integer 0 4\n@validate G6:G8 list North,South & West,East;2\n@validate G9:G10 list North,South & West,East;2\nD7 4")?
+    let back = read_ods(ods(mut b)?)?
+    assert back.sheets[0].rules.len() == 3 && back.cells.len() == 1
+    assert rule_list(back)? == rule_list(b)?
+    let bad = try { let _ = set_cell(mut back,"B999999","7")?; false } catch { Invalid { why } => why.contains("integer") }
+    assert bad
+}
+
+test "ODS date and length validation reject computed or unrepresentable conditions" {
+    assert parse_condition("of:cell-content-is-date() and cell-content-is-between(46813,46843)")? == "date 2028-03-01 2028-03-31"
+    assert parse_condition("of:cell-content-text-length-is-between(3;10)")? == "length 3 10"
+    for s in ["of:cell-content-is-in-list([.A1:.A2])","of:cell-content-is-in-list(\"A,B\")","of:cell-content-is-date() and cell-content-is-between(TODAY(),40)"] {
+        let bad = try { let _ = parse_condition(s)?; false } catch { Invalid { why } => why != "" }
+        assert bad
+    }
+}

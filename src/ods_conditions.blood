@@ -1,0 +1,86 @@
+namespace folio
+
+fn ods_choice_list(options: str) -> str fails { Invalid } {
+    let list = ""
+    let i: u64 = 0
+    while i < options.len() {
+        if options.byte(i) != 34 { fail Invalid { why: "expected a literal validation choice" } }
+        let end = quoted_end(options,i)?
+        let choice = options[i+1..end-1]
+        if choice.contains(",") || choice.trim() != choice || choice == "" {
+            fail Invalid { why: "unrepresentable validation choice" }
+        }
+        if list != "" { list.push(",") }
+        list.push(choice)
+        i = end
+        if i < options.len() {
+            if options.byte(i) != ';' || i+1 == options.len() { fail Invalid { why: "invalid choice separator" } }
+            i += 1
+        }
+    }
+    let _ = parse_choices(list)?
+    "list $list"
+}
+
+fn parse_condition(s: str) -> str fails { Invalid } {
+    if !s.ends_with(")") || s.len() > 4096 { fail Invalid { why: "invalid ODS condition" } }
+    let list = "of:cell-content-is-in-list("
+    if s.starts_with(list) { return ods_choice_list(s[list.len()..s.len()-1])? }
+    for kind in ["integer","decimal","date","length"] {
+        let code = if kind == "integer" { "whole-number" } else if kind == "decimal" { "decimal-number" } else { kind.clone() }
+        let prefix = "of:cell-content-is-$code() and cell-content-is-between("
+        if kind == "length" { prefix = "of:cell-content-text-length-is-between(" }
+        if !s.starts_with(prefix) { continue }
+        let parts = s[prefix.len()..s.len()-1].replace(";",",").split(",")
+        if parts.len() != 2 { fail Invalid { why: "expected two constant bounds" } }
+        return imported_rule_spec(kind,parts[0].trim(),parts[1].trim())?
+    }
+    fail Invalid { why: "unsupported ODS validation condition" }
+}
+
+fn odf_declare(mut styles: OdsStyles, e: XmlEvent) fails { Invalid } {
+    let id = attr(e,"table:name")
+    if id == "" || id.len() > 256 || styles.validations.lookup(id).is_some() {
+        fail Invalid { why: "invalid or duplicate ODS validation name" }
+    }
+    if styles.validations.len() >= 32768 { fail Invalid { why: "too many ODS validation declarations" } }
+    styles.validations.insert(id,parse_condition(attr(e,"table:condition"))?)
+}
+
+struct RuleSpan {
+    id: str
+    left: u64
+    right: u64
+}
+
+fn span_cell(mut runs: Vec<RuleSpan>, id: str, column: u64, count: u64) fails { Invalid } {
+    if id == "" { return }
+    let n = runs.len()
+    if n > 0 && runs[n-1].id == id && runs[n-1].right+1 == column {
+        runs[n-1].right += count
+        return
+    }
+    if n == 128 || id.len() > 256 { fail Invalid { why: "too many or oversized validation names" } }
+    runs.push(RuleSpan { id: id.clone(), left: column, right: column+count-1 })
+}
+
+fn join_rule_spans(mut sheet: Sheet, mut ids: Vec<str>, styles: OdsStyles, spans: Vec<RuleSpan>, top: u64, repeat: u64) fails { Invalid } {
+    for span in spans {
+        let bottom = top+repeat-1
+        let joined = false
+        for i in 0..ids.len() {
+            if ids[i] != span.id { continue }
+            let a = sheet.rules[i].area
+            if a.stop.row+1 != top || a.start.column != span.left || a.stop.column != span.right { continue }
+            sheet.rules[i].area.stop.row = bottom
+            sheet.rules[i].area.range = true
+            joined = true
+            break
+        }
+        if joined { continue }
+        let spec = styles.validations.lookup(span.id) ?? fail Invalid { why: "missing validation '${span.id}'" }
+        let region = Rect { tab: 0, top: top, bottom: bottom, left: span.left, right: span.right }
+        register_rule(mut sheet,parse_rule(region,spec)?)?
+        ids.push(span.id.clone())
+    }
+}

@@ -26,16 +26,17 @@ fn expand_ods_cell(mut book: Book, cell: Cell, rows: u64, columns: u64, defaults
     }
 }
 
-fn ods_row(mut book: Book, tab: u64, row: u64, repeat: u64, mut reader: XmlReader, defaults: OdsDefaults, styles: OdsStyles, mut budget: ImportBudget) fails { Invalid } {
+fn ods_row(mut book: Book, tab: u64, row: u64, repeat: u64, mut reader: XmlReader, defaults: OdsDefaults, styles: OdsStyles, mut ids: Vec<str>, mut budget: ImportBudget) fails { Invalid } {
+    let spans: Vec<RuleSpan> = []
     let column: u64 = 1
     loop {
         let e = next_xml(mut reader)?
         if e.kind == "end" && e.value == "table:table-row" { break }
         if e.kind == "text" && e.value.trim() == "" { continue }
         if e.kind != "start" || e.value != "table:table-cell" { fail Invalid { why: "expected a table cell in row $row" } }
-        if attr(e,"table:content-validation-name") != "" { fail Invalid { why: "unsupported ODS validation" } }
         let count = odf_count(e,"table:number-columns-repeated",MAX_COLUMN)?
         if column+count-1 > MAX_COLUMN { fail Invalid { why: "row $row exceeds grid width" } }
+        span_cell(mut spans,attr(e,"table:content-validation-name"),column,count)?
         let at = Address { row: row, column: column }
         try {
             let item = ods_input(mut reader,e,tab,at)?
@@ -45,12 +46,14 @@ fn ods_row(mut book: Book, tab: u64, row: u64, repeat: u64, mut reader: XmlReade
         } catch { Invalid { why } => fail Invalid { why: "${cell_name(at)}: $why" } }
         column += count
     }
+    join_rule_spans(mut book.sheets[tab],mut ids,styles,spans,row,repeat)?
 }
 
 fn ods_table(mut book: Book, name: str, mut reader: XmlReader, styles: OdsStyles, mut budget: ImportBudget) fails { Invalid } {
     let tab = add_sheet(mut book,name)?
     let row: u64 = 1
     let defaults = OdsDefaults {}
+    let ids: Vec<str> = []
     loop {
         let e = next_xml(mut reader)?
         if e.kind == "end" && e.value == "table:table" { break }
@@ -61,7 +64,7 @@ fn ods_table(mut book: Book, name: str, mut reader: XmlReader, styles: OdsStyles
             let count = odf_count(e,"table:number-rows-repeated",MAX_ROW)?
             if row+count-1 > MAX_ROW { fail Invalid { why: "row count exceeds grid height" } }
             defaults.row = attr(e,"table:default-cell-style-name")
-            ods_row(mut book,tab,row,count,mut reader,defaults,styles,mut budget)?
+            ods_row(mut book,tab,row,count,mut reader,defaults,styles,mut ids,mut budget)?
             row += count
         } else if e.value == "table:named-expressions" || e.value == "table:table" || e.value == "table:table-source" {
             fail Invalid { why: "unsupported table feature '${e.value}'" }
@@ -104,6 +107,7 @@ fn ods_content(text: str, shared: str) -> Book fails { Invalid } {
         if reader.path.starts_with("/office:document-content/office:automatic-styles/") {
             read_odf_style(mut styles,mut reader,e)?
         }
+        if reader.path == "$ODS_ROOT/table:content-validations/table:content-validation" { odf_declare(mut styles,e)? }
         if reader.path == "$ODS_ROOT/table:table" {
             let name = attr(e,"table:name")
             try { ods_table(mut book,name,mut reader,styles,mut budget)? }

@@ -5,6 +5,7 @@ struct OdsStyles {
     codes: Map<str,str> = Map.new<str,str>()
     formats: Map<str,str> = Map.new<str,str>()
     widths: Map<str,u64> = Map.new<str,u64>()
+    validations: Map<str,str> = Map.new<str,str>()
     count: u64 = 0
 }
 
