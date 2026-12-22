@@ -1,0 +1,24 @@
+namespace folio
+
+test "Audit separates active errors from unresolved inactive references" {
+    let b = load("@name Removed #REF!\nA1 =IF(FALSE,Absent!A1,3)\nA2 =IFERROR(Missing+Missing,8)\nA3 =IF(TRUE,1,Unknown(7))\nA4 =Removed\nA5 =A5\nA6 #N/A\nA7 =IF(FALSE,A7,7)\nA8 =IFERROR(1/0,2)")?
+    let report = audit(mut b,0)
+    assert report.checked == 8 && report.formulas == 7
+    assert report.errors == 3 && report.warnings == 3 && report.issues.len() == 6
+    assert report.broken_names[0] == "Removed"
+    assert report.issues[0].notes[0] == "Unknown sheet 'Absent'" && report.issues[0].result == "3"
+    assert report.issues[1].notes.len() == 1 && report.issues[1].notes[0].contains("MISSING")
+    assert report.issues[2].notes[0].contains("UNKNOWN()")
+    assert report.issues[3].result == "#REF!" && report.issues[3].notes[0].contains("Removed")
+    assert report.issues[4].result == "#CYCLE!" && report.issues[5].notes[0] == "Stored error value"
+}
+
+test "Audit pagination is stable across warm caches and excludes style-only cells" {
+    let b = load("A1 =IF(FALSE,#REF!,TRUE)")?
+    let _ = fill(mut b,"A1","A1:A61",false)?
+    style_range(mut b,"B1:B4","money")?
+    let first = audit(mut b,0)
+    let rest = audit(mut b,50)
+    assert first.checked == 61 && first.warnings == 61 && first.issues.len() == 50
+    assert rest.issues[0].address == "Sheet1!A51" && rest.issues.len() == 11
+}

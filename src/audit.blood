@@ -1,0 +1,89 @@
+namespace folio
+
+pub struct Issue {
+    address: str
+    input: str
+    result: str
+    severity: str
+    notes: Vec<str>
+}
+
+pub struct Audit {
+    checked: u64 = 0
+    formulas: u64 = 0
+    errors: u64 = 0
+    warnings: u64 = 0
+    broken_names: Vec<str> = []
+    issues: Vec<Issue> = []
+}
+
+fn reference_warning(book: Book, n: Node) -> str {
+    if n.op == "ref" && n.region.tab != "" && !book.tabs.lookup(n.region.tab.to_ascii_uppercase()).is_some() {
+        return "Unknown sheet '${n.region.tab}'"
+    }
+    if n.op == "name" && n.name != "TRUE" && n.name != "FALSE" {
+        let i = book.bindings.lookup(n.name) ?? return "Undefined name '${n.name}'"
+        if book.names[i].broken { return "Broken target for '${book.names[i].name}'" }
+    }
+    if n.op == "error" && n.name == "#REF!" { return "Broken reference in expression" }
+    if n.op == "call" && family(n.name) == "" { return "Unsupported function ${n.name}()" }
+    ""
+}
+
+fn audit_notes(book: Book, tree: Formula) -> Vec<str> {
+    let notes: Vec<str> = []
+    let seen = Map.new<str,bool>()
+    for n in tree.nodes {
+        let warning = reference_warning(book,n)
+        if warning == "" || seen.lookup(warning).is_some() { continue }
+        if notes.len() == 8 { notes.push("More references need review"); break }
+        seen.insert(warning,true)
+        notes.push(excerpt(warning,""))
+    }
+    notes
+}
+
+fn diagnostic(code: str) -> str {
+    if code == "#N/A" { return "No match or a missing value" }
+    if code == "#DIV/0!" { return "Zero divisor or insufficient numeric observations" }
+    if code == "#VALUE!" { return "Check input types, dimensions and argument counts" }
+    if code == "#REF!" { return "Invalid cell, range or lookup position" }
+    if code == "#NUM!" { return "Numeric domain or representation limit" }
+    if code == "#NAME?" { return "Unresolved identifier or function" }
+    if code == "#CYCLE!" { return "Calculation reached a cycle. Trace this cell for its path" }
+    if code == "#LIMIT!" { return "Calculation exceeded a depth or work limit" }
+    "Trace this expression to inspect its inputs"
+}
+
+pub fn audit(mut book: Book, offset: u64) -> Audit {
+    let report = Audit {}
+    for d in book.names {
+        if d.broken { report.broken_names.push(d.name.clone()) }
+    }
+    for entry in cell_order(book) {
+        let c = book.cells[entry.slot]
+        if c.input == "" { continue }
+        report.checked += 1
+        let expression = c.tree.nodes.len() > 0
+        if expression { report.formulas += 1 }
+        let notes = audit_notes(book,c.tree)
+        let v = cell_value(mut book,c.tab,c.at,0)
+        let severity = "warning"
+        if v.tag == "error" {
+            report.errors += 1
+            severity = "error"
+            if !expression { notes.push("Stored error value") }
+            else { notes.push(diagnostic(v.text)) }
+        } else if notes.len() > 0 { report.warnings += 1 }
+        else { continue }
+        if report.errors+report.warnings <= offset || report.issues.len() >= 50 { continue }
+        report.issues.push(Issue {
+            address: qualified(book,c.tab,c.at)
+            input: excerpt(c.input,"")
+            result: excerpt(display(v),"")
+            severity: severity
+            notes: move notes
+        })
+    }
+    report
+}
