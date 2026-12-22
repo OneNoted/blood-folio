@@ -1,0 +1,20 @@
+recalc 15
+expect F5 624.9
+set Rates!B6 250
+recalc 2
+expect B7 -5
+expect B8 Order paper
+set Rates!B5 4
+recalc 8
+expect F5 752.4
+sheet Second
+paste A1:F4 Second!A1
+set Second!B2 45
+set Second!B3 40
+set Second!B4 60
+set Second!A5 Total
+set Second!B5 =SUM(B2:B4)
+fill Second!B5 Second!D5:F5
+recalc 28
+expect Second!B5 145
+csv Second!A1:F5

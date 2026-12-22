@@ -22,3 +22,12 @@ run = "transfusion run -- csv examples/press.folio"
 
 [tasks.oracle]
 run = "python tools/oracle.py"
+
+[tasks.scenarios]
+run = "python tools/scenarios.py"
+
+[tasks.reprint]
+run = """
+mkdir -p build
+transfusion run -- run examples/press.folio examples/reprint.plan build/reprint.folio
+"""
