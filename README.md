@@ -134,3 +134,7 @@ Open `mise run editor -- examples/intake.folio` and choose a destination in colu
 ## Measure recalculation
 
 Run `mise run run -- profile examples/intake.folio D2 45` to see which formulas would recalculate after changing the copy count. Use **Work** in workbook review for a clickable ranking. Scripts accept `profile`, `profile CELL` and `profile-edit CELL INPUT` for a tabular report. See the [profiling guide](docs/releases/v0.16.0.md) for the meaning of the counters and `mise run depth` for deep dependency tests.
+
+## Model periodic cash flows
+
+Run `mise run editor -- examples/kiln.folio` for a fictional studio’s two-year kiln study. Run `mise run kiln` to check a production change and a zero-interest scenario. The [cash-flow guide](docs/releases/v0.17.0.md) covers ten functions, signs, timing, numerical limits and `mise run finance`.
