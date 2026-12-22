@@ -1,0 +1,90 @@
+namespace folio
+
+pub struct TraceStep {
+    address: str
+    depth: u64
+    operation: str
+    tag: str
+    result: str
+}
+
+pub struct Explanation {
+    address: str
+    formula: str
+    result: Value
+    steps: Vec<TraceStep>
+    omitted: u64
+    cycle: Vec<str>
+}
+
+struct Tracing {
+    active: bool = false
+    stack: Vec<u64> = []
+    steps: Vec<TraceStep> = []
+    omitted: u64 = 0
+    cycle: Vec<str> = []
+}
+
+fn record_step(mut book: Book, tab: u64, at: Address, depth: u64, op: str, value: Value) {
+    if book.tracing.steps.len() >= 256 {
+        book.tracing.omitted += 1
+        return
+    }
+    let entry = TraceStep {
+        address: qualified(book,tab,at)
+        depth: depth
+        operation: excerpt(op,"")
+        tag: value.tag.clone()
+        result: excerpt(display(value),"")
+    }
+    book.tracing.steps.push(move entry)
+}
+
+fn record_cycle(mut book: Book, slot: u64) {
+    if book.tracing.cycle.len() != 0 { return }
+    let found = false
+    for i in book.tracing.stack {
+        if i == slot { found = true }
+        if found {
+            let c = book.cells[i]
+            let name = qualified(book,c.tab,c.at)
+            book.tracing.cycle.push(name)
+        }
+    }
+    let c = book.cells[slot]
+    let name = qualified(book,c.tab,c.at)
+    book.tracing.cycle.push(name)
+}
+
+fn record_node(mut book: Book, slot: u64, index: u64, depth: u64, result: Value) {
+    let c = book.cells[slot]
+    let node = c.tree.nodes[index]
+    let label = node.op
+    if node.op == "ref" { return }
+    if node.op == "call" { label = "${node.name}()" }
+    if node.op == "prefix" { label = "unary ${node.name}" }
+    if node.op == "name" { label = node.name.clone() }
+    record_step(mut book,c.tab,c.at,depth,label,result)
+}
+
+pub fn explain(book: Book, location: str) -> Explanation fails { Invalid } {
+    let a = single_cell(book,location)?
+    let tab = sheet_index(book,a.tab,0)?
+    let next = book.clone()
+    next.tracing = Tracing { active: true }
+    for i in 0..next.cells.len() {
+        if next.cells[i].tree.nodes.len() > 0 { next.cells[i].state = DIRTY }
+    }
+    let value = cell_value(mut next,tab,a.start,0)
+    let coord = a.start
+    coord.fixed_column = false
+    coord.fixed_row = false
+    Explanation {
+        address: qualified(next,tab,coord)
+        formula: source(next,location)?
+        result: value
+        steps: move next.tracing.steps
+        omitted: next.tracing.omitted
+        cycle: move next.tracing.cycle
+    }
+}

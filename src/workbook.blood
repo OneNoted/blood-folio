@@ -23,6 +23,7 @@ pub struct Sheet {
 
 pub struct Book {
     graph: Graph = Graph {}
+    tracing: Tracing = Tracing {}
     recalculations: u64 = 0
     sheets: Vec<Sheet> = []
     cells: Vec<Cell> = []
