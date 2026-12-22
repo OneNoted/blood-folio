@@ -58,6 +58,8 @@ fn find_match(mut book: Book, vector: Rect, key: Value, mode: i64, depth: u64) -
 
 fn lookup(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { Invalid } {
     if node.name == "INDEX" { return index_cell(mut book,owner,node,depth)? }
+    if node.name == "CHOOSE" { return choose(mut book,owner,node,depth) }
+    if node.name != "MATCH" { return table_lookup(mut book,owner,node,depth)? }
     let count = node.args.len()
     if count < 2 || count > 3 { return error("#VALUE!") }
     let key = evaluate(mut book,owner,node.args[0],depth)
@@ -70,4 +72,37 @@ fn lookup(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { I
     }
     let offset = find_match(mut book,vector,key,mode,depth)?
     number((offset+1).to_f64())
+}
+
+fn table_lookup(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { Invalid } {
+    let count = node.args.len()
+    if count < 3 || count > 4 { return error("#VALUE!") }
+    let key = evaluate(mut book,owner,node.args[0],depth)
+    if key.tag == "error" { return key }
+    let table = argument_rect(book,owner,node.args[1])?
+    let vertical = node.name == "VLOOKUP"
+    let width = table.right-table.left+1
+    let size = if vertical { width } else { table.bottom-table.top+1 }
+    let field = axis_index(evaluate(mut book,owner,node.args[2],depth),size)?
+    let mode: i64 = 1
+    if count == 4 {
+        let approx = truth(evaluate(mut book,owner,node.args[3],depth))
+        if approx.tag == "error" { return approx }
+        if approx.n == 0.0 { mode = 0 }
+    }
+    let vector = table
+    if vertical { vector.right = vector.left }
+    else { vector.bottom = vector.top }
+    let offset = find_match(mut book,vector,key,mode,depth)?
+    let index = if vertical { offset*width+field } else { field*width+offset }
+    region_value(mut book,table,index,depth)
+}
+
+fn choose(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
+    if node.args.len() < 2 { return error("#VALUE!") }
+    let value = numeric(evaluate(mut book,owner,node.args[0],depth))
+    if value.tag == "error" { return value }
+    let index = value.n.trunc()
+    if index < 1.0 || index >= node.args.len().to_f64() { return error("#VALUE!") }
+    evaluate(mut book,owner,node.args[index.to_u64()],depth)
 }

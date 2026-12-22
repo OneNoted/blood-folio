@@ -25,3 +25,25 @@ test "Lookups reject matrices, overflow and out-of-range indices before conversi
     assert display(calculate("INDEX(A1:A2,1)")?) == "#CYCLE!"
     assert display(calculate("MATCH(1,A1:A3,0)")?) == "#CYCLE!"
 }
+
+test "Table lookups search one axis and return the selected field" {
+    let b = load("A1 10\nB1 30\nC1 50\nA2 Low\nB2 Mid\nC2 High\nD1 =HLOOKUP(45,A1:C2,2)\nD2 =HLOOKUP(10,A1:C2,2,FALSE)\nD3 =HLOOKUP(45,A1:C2,2,FALSE)\nD4 =HLOOKUP(7,A1:C2,2)")?
+    assert get(mut b,"D1")?.text == "Mid" && get(mut b,"D2")?.text == "Low"
+    assert get(mut b,"D3")?.text == "#N/A" && get(mut b,"D4")?.text == "#N/A"
+    let _ = set_cell(mut b,"B1","48")?
+    assert get(mut b,"D1")?.text == "Low"
+}
+
+test "Exact VLOOKUP handles literal wildcards and missing keys" {
+    let b = load("A1 A*\nB1 4\nA2 Ab\nB2 6\nC1 =VLOOKUP(\"a~*\",A1:B2,2,FALSE)\nC2 =VLOOKUP(\"*b\",A1:B2,2,0)")?
+    assert get(mut b,"C1")?.n == 4 && get(mut b,"C2")?.n == 6
+    assert display(calculate("VLOOKUP(1,B1:C2,3)")?) == "#REF!"
+    assert display(calculate("HLOOKUP(1,B1:C2,0)")?) == "#VALUE!"
+    assert display(calculate("VLOOKUP(1,B1:C2,2,FALSE)")?) == "#N/A"
+}
+
+test "CHOOSE evaluates only the selected expression" {
+    assert display(calculate("CHOOSE(2.5,A1,4,NA())")?) == "4"
+    assert display(calculate("CHOOSE(1,1/0,3)")?) == "#DIV/0!"
+    assert display(calculate("CHOOSE(4,1,2)")?) == "#VALUE!"
+}
