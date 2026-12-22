@@ -69,6 +69,8 @@ pub fn audit(original: Book, offset: u64) -> Audit {
         if expression { report.formulas += 1 }
         let notes = audit_notes(book,c.tree)
         let v = cell_value(mut book,c.tab,c.at,0)
+        let validation = validation_warning(book.sheets[c.tab],c.at,v)
+        if validation != "" { notes.push(validation) }
         let severity = "warning"
         if v.tag == "error" {
             report.errors += 1

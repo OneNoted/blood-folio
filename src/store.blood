@@ -61,6 +61,9 @@ pub fn save(book: Book) -> str fails { Invalid } {
         if tab > 0 { text.push("\n") }
         text.push("[${book.sheets[tab].name}]\n")
         for w in book.sheets[tab].widths { text.push("@width ${column_name(w.column)} ${w.chars}\n") }
+        for rule in book.sheets[tab].rules {
+            text.push("@validate ${translate(rule.area,0,0)?} ${rule_spec(rule)}\n")
+        }
         while pos < order.len() {
             let cell = book.cells[order[pos].slot]
             if cell.tab != tab { break }

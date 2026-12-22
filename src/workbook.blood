@@ -19,6 +19,7 @@ pub struct Sheet {
     columns: u64 = 0
     rows: u64 = 0
     widths: Vec<Width> = []
+    rules: Vec<Rule> = []
 }
 
 pub struct Book {

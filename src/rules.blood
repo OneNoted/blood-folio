@@ -1,0 +1,91 @@
+namespace folio
+
+pub struct Rule {
+    area: Area
+    kind: str
+    minimum: f64 = 0.0
+    maximum: f64 = 0.0
+    choices: Vec<str> = []
+}
+
+fn normalized_area(r: Rect) -> Area {
+    Area {
+        start: Address { row: r.top, column: r.left }
+        stop: Address { row: r.bottom, column: r.right }
+        range: extent(r) > 1
+    }
+}
+
+fn applies(a: Area, at: Address) -> bool {
+    at.row >= a.start.row && at.row <= a.stop.row &&
+    at.column >= a.start.column && at.column <= a.stop.column
+}
+
+fn overlaps(a: Area, b: Area) -> bool {
+    a.start.column <= b.stop.column && b.start.column <= a.stop.column &&
+    a.start.row <= b.stop.row && b.start.row <= a.stop.row
+}
+
+fn rule_bound(kind: str, text: str) -> f64 fails { Invalid } {
+    if kind == "date" {
+        let n = parse_date(text) ?? fail Invalid { why: "expected a YYYY-MM-DD bound" }
+        return n.to_f64()
+    }
+    let n = std.num.parse_f64(text) ?? fail Invalid { why: "expected a numeric bound" }
+    if !n.is_finite() { fail Invalid { why: "nonfinite validation bound" } }
+    if kind != "decimal" && n != n.trunc() { fail Invalid { why: "expected a whole-number bound" } }
+    if kind == "length" && (n < 0.0 || n > 32768.0) { fail Invalid { why: "length bound outside 0 to 32768" } }
+    n
+}
+
+fn parse_choices(text: str) -> Vec<str> fails { Invalid } {
+    if utf16_size(text) > 255 || text.contains("\"") {
+        fail Invalid { why: "lists need at most 255 UTF-16 units and no double quotes" }
+    }
+    for i in 0..text.len() {
+        if text.byte(i) < 32 { fail Invalid { why: "control character in list" } }
+    }
+    let seen = Map.new<str,bool>()
+    let choices = text.split(",")
+    for choice in choices {
+        if choice == "" || choice.trim() != choice { fail Invalid { why: "empty choice or outer whitespace in list" } }
+        let key = text_case(choice,true)
+        if seen.lookup(key).is_some() { fail Invalid { why: "duplicate choice '$choice'" } }
+        seen.insert(key,true)
+    }
+    choices
+}
+
+fn parse_rule(r: Rect, spec: str) -> Rule fails { Invalid } {
+    let parts = fields(spec.trim())?
+    let kind = parts.head
+    let rule = Rule { area: normalized_area(r), kind: kind.clone() }
+    if kind == "list" {
+        rule.choices = parse_choices(parts.tail)?
+        return rule
+    }
+    if kind != "integer" && kind != "decimal" && kind != "date" && kind != "length" {
+        fail Invalid { why: "expected integer, decimal, date, length or list validation" }
+    }
+    let bounds = fields(parts.tail)?
+    rule.minimum = rule_bound(kind,bounds.head)?
+    rule.maximum = rule_bound(kind,bounds.tail)?
+    if rule.minimum > rule.maximum { fail Invalid { why: "lower bound exceeds upper bound" } }
+    rule
+}
+
+fn register_rule(mut sheet: Sheet, rule: Rule) fails { Invalid } {
+    if sheet.rules.len() >= 128 { fail Invalid { why: "sheet exceeds 128 validation rules" } }
+    for other in sheet.rules {
+        if overlaps(rule.area,other.area) { fail Invalid { why: "validation overlaps ${translate(other.area,0,0)?}" } }
+    }
+    sheet.rules.push(rule.clone())
+}
+
+fn load_rule(mut book: Book, spec: str) fails { Invalid } {
+    let pair = fields(spec.trim())?
+    let a = area(pair.head)?
+    if a.tab != "" { fail Invalid { why: "expected a local validation range" } }
+    let r = rectangle(book,a,book.sheets.len()-1)?
+    register_rule(mut book.sheets[r.tab],parse_rule(r,pair.tail)?)?
+}

@@ -1,0 +1,24 @@
+namespace folio
+
+test "Native validation declarations preserve sparse extents and normalized targets" {
+    let b = load("[Stops]\n@validate C8:B2 list Dock,Old Town,Hill\n@validate D2:D8 integer 0 12\n@validate E2 decimal 0.25 1.5\n@validate F2 date 2028-01-01 2028-12-31\n@validate G2 length 1 4\nB2 dock\nD2 4\nE2 1.25\nF2 =DATE(2028,2,29)\nG2 🐙")?
+    assert b.sheets[0].rows == 2 && b.sheets[0].rules.len() == 5
+    assert save(b)?.contains("@validate B2:C8 list Dock,Old Town,Hill")
+    assert save(load(save(b)?)?)? == save(b)?
+    assert audit(b,0).warnings == 0
+}
+
+test "Existing out-of-range values are auditable even after reload" {
+    let b = load("@validate A1:A8 integer 1 8\n@validate B1 list å,ö\nA1 -1\nA2 1.5\nA3 '3\nA4 =2+2\nB1 x")?
+    let summary = audit(b,0)
+    assert summary.warnings == 4 && summary.errors == 0 && summary.checked == 5
+    assert summary.issues[0].notes[0] == "Expected integer 1 8"
+    assert get(mut b,"A1")?.n == -1
+}
+
+test "Invalid rule syntax and intersecting destinations reject loading" {
+    for spec in ["integer 0.5 9","decimal 2 1","list x,,y","list x,X","length -1 3","date 2028-02-31 2029-01-01","list x,y\n@validate B2:B5 integer 0 1"] {
+        let failed = try { let _ = load("@validate A1:B2 $spec")?; false } catch { Invalid { why } => true }
+        assert failed
+    }
+}
