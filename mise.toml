@@ -67,3 +67,7 @@ run = "python tools/date_cases.py"
 run = "transfusion run -- run examples/bindery.folio examples/closure.plan"
 [tasks.market]
 run = "transfusion run -- run examples/market.folio examples/market.plan"
+[tasks.strings]
+run = "python tools/text_cases.py"
+[tasks.crates]
+run = "transfusion run -- run examples/crates.csv examples/crates.plan"

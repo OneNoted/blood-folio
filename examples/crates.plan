@@ -1,0 +1,18 @@
+set B2 =IFERROR(UPPER(TRIM(LEFT(A2,FIND("/",A2)-1))),"")
+set C2 =IFERROR(VALUE(MID(A2,FIND("/",A2)+1,LEN(A2))),"")
+set E2 =IF(AND(B2<>"",ISNUMBER(C2)),TEXTJOIN(" · ",TRUE,B2,TRIM(D2),C2&" copies"),"Check source")
+fill B2:C2 B2:C7
+fill E2 E2:E7
+set B8 Total packed
+set C8 =SUM(C2:C7)
+set E8 =COUNTIF(E2:E7,"Check source")&" to review"
+expect C8 57
+expect E8 2 to review
+expect E4 NIGHT HALL · Door B · 26 copies
+style A1:E1 header
+style A8:E8 total
+width A1 26
+width B1 20
+width D1 20
+width E1 49
+csv A1:E8
