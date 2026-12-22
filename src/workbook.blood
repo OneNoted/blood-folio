@@ -24,6 +24,7 @@ pub struct Sheet {
 
 pub struct Book {
     graph: Graph = Graph {}
+    scheduler: Scheduler = Scheduler {}
     tracing: Tracing = Tracing {}
     recalculations: u64 = 0
     sheets: Vec<Sheet> = []

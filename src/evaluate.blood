@@ -6,30 +6,6 @@ fn cell_value(mut book: Book, tab: u64, at: Address, depth: u64) -> Value {
     value
 }
 
-fn read_cell(mut book: Book, tab: u64, at: Address, depth: u64) -> Value {
-    let i = book.index.lookup(key(tab,at)) ?? return Value {}
-    if book.cells[i].state == CLEAN { return book.cells[i].result.clone() }
-    if book.cells[i].state == VISITING {
-        if book.tracing.active { record_cycle(mut book,i) }
-        return error("#CYCLE!")
-    }
-    if depth > 128 { return error("#LIMIT!") }
-    book.cells[i].state = VISITING
-    let root = book.cells[i].tree.root
-    if book.tracing.active { book.tracing.stack.push(i) }
-    let value = evaluate(mut book,i,root,depth+1)
-    if book.tracing.active { let _ = book.tracing.stack.pop() }
-    if value.tag == "error" && value.text == "#LIMIT!" {
-        book.cells[i].state = DIRTY
-        return value
-    }
-    if value.tag == "blank" { value = number(0.0) }
-    book.cells[i].state = CLEAN
-    book.cells[i].result = value.clone()
-    book.recalculations += 1
-    value
-}
-
 fn reference_value(mut book: Book, owner: u64, region: Area, depth: u64) -> Value {
     let tab = sheet_index(book,region.tab,book.cells[owner].tab) ?? return error("#REF!")
     if region.range && (region.start.row != region.stop.row || region.start.column != region.stop.column) {
@@ -98,7 +74,7 @@ fn evaluate(mut book: Book, owner: u64, index: u64, depth: u64) -> Value {
 }
 
 fn evaluate_node(mut book: Book, owner: u64, index: u64, depth: u64) -> Value {
-    if depth > 128 { return error("#LIMIT!") }
+    if book.scheduler.paused { return error("#LIMIT!") }
     let node = resolved_node(book,book.cells[owner].tree.nodes[index])
     if node.op == "text" { return string_value(node.name) }
     if node.op == "number" { return number(std.num.parse_f64(node.name) ?? return error("#VALUE!")) }

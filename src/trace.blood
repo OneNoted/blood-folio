@@ -19,20 +19,26 @@ pub struct Explanation {
 
 struct Tracing {
     active: bool = false
-    stack: Vec<u64> = []
     steps: Vec<TraceStep> = []
     omitted: u64 = 0
     cycle: Vec<str> = []
 }
 
 fn record_step(mut book: Book, tab: u64, at: Address, depth: u64, op: str, value: Value) {
+    if book.scheduler.paused { return }
+    let n = book.scheduler.frames.len()
+    if n > 0 {
+        book.scheduler.frames[n-1].cursor += 1
+        if book.scheduler.frames[n-1].cursor <= book.scheduler.frames[n-1].recorded { return }
+        book.scheduler.frames[n-1].recorded += 1
+    }
     if book.tracing.steps.len() >= 256 {
         book.tracing.omitted += 1
         return
     }
     let entry = TraceStep {
         address: qualified(book,tab,at)
-        depth: depth
+        depth: book.scheduler.base+depth
         operation: excerpt(op,"")
         tag: value.tag.clone()
         result: excerpt(display(value),"")
@@ -43,7 +49,8 @@ fn record_step(mut book: Book, tab: u64, at: Address, depth: u64, op: str, value
 fn record_cycle(mut book: Book, slot: u64) {
     if book.tracing.cycle.len() != 0 { return }
     let found = false
-    for i in book.tracing.stack {
+    for frame in book.scheduler.frames {
+        let i = frame.slot
         if i == slot { found = true }
         if found {
             let c = book.cells[i]

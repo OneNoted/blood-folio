@@ -1,0 +1,52 @@
+namespace folio
+
+fn descending_book(n: u64) -> Book fails { Invalid } {
+    let text = "[Run]\n"
+    for i in 1..n+1 { text.push("A$i =IF(B$i,A$i,1+A${i+1})\n") }
+    text.push("A${n+1} =End!A1\n[End]\nA1 10")
+    load(text)?
+}
+
+test "Cold and hot reads through a thousand lazy references agree after endpoint edits" {
+    let b = descending_book(1000)?
+    assert get(mut b,"A1")?.n == 1010
+    assert b.recalculations == 1001 && recalculate(mut b) == 0
+    assert set_cell(mut b,"End!A1","20")? == 1001
+    assert get(mut b,"A701")?.n == 320 && get(mut b,"A1")?.n == 1020
+    assert b.recalculations == 2002 && !b.scheduler.paused && b.scheduler.frames.len() == 0
+}
+
+test "Dormant branches stay cold and cyclic stacks recover after edits" {
+    let b = descending_book(150)?
+    let _ = set_cell(mut b,"B81","TRUE")?
+    assert display(get(mut b,"A1")?) == "#CYCLE!" && b.recalculations == 81
+    let _ = set_cell(mut b,"B81","FALSE")?
+    let _ = set_cell(mut b,"End!A1","=Run!A20")?
+    let info = explain(b,"A1")?
+    assert info.cycle.len() == 134 && info.cycle[0] == "Run!A20" && info.cycle[133] == "Run!A20"
+    assert display(get(mut b,"A1")?) == "#CYCLE!"
+    let _ = set_cell(mut b,"End!A1","2")?
+    assert get(mut b,"A1")?.n == 152
+}
+
+test "Traces suppress replayed argument reads and preserve expression depths" {
+    let b = descending_book(40)?
+    let info = explain(b,"A1")?
+    assert info.result.n == 50 && info.omitted == 0
+    assert info.steps.len() == 202
+    let deepest: u64 = 0
+    for step in info.steps {
+        assert step.tag != "error"
+        if step.depth > deepest { deepest = step.depth }
+    }
+    assert deepest == 121
+}
+
+test "Actual resource limits survive suspension and are stable in cache" {
+    let b = descending_book(90)?
+    let _ = set_cell(mut b,"End!A1","=IFERROR(SUM(B1:B100001),7)")?
+    assert display(get(mut b,"A1")?) == "#LIMIT!"
+    assert b.recalculations == 92 && recalculate(mut b) == 0
+    let _ = set_cell(mut b,"End!A1","=1/0")?
+    assert display(get(mut b,"A1")?) == "#DIV/0!"
+}

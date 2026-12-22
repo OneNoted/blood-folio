@@ -23,13 +23,13 @@ test "Audit pagination is stable across warm caches and excludes style-only cell
     assert rest.issues[0].address == "Sheet1!A51" && rest.issues.len() == 11
 }
 
-test "Audits start from the same cache state even near the recursion cap" {
+test "Audits start from the same cache state across suspended chains" {
     let source = ""
     for i in 1..131 { source.push("A$i =A${i+1}\n") }
     source.push("A131 1")
     let b = load(source)?
     let before = audit(b,0)
-    assert before.errors > 0 && b.recalculations == 0
+    assert before.errors == 0 && b.recalculations == 0
     assert get(mut b,"A40")?.n == 1
     let reads = b.recalculations
     let after = audit(b,0)
