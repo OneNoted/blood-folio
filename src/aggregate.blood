@@ -7,6 +7,8 @@ struct Fold {
     low: f64 = 0.0
     high: f64 = 0.0
     product: f64 = 1.0
+    keep: bool = false
+    values: Vec<f64> = []
     moments: Moments = Moments {}
     failure: str = ""
 }
@@ -32,32 +34,40 @@ fn summarize(mut f: Fold, op: str, value: Value, direct: bool) {
     if f.count == 0 || f.low > x.n { f.low = x.n }
     if f.count == 0 || f.high < x.n { f.high = x.n }
     f.count += 1
+    if f.keep { f.values.push(x.n) }
     f.sum += x.n
     if is_spread(op) { observe(mut f.moments,x.n,f.count) }
     if op == "PRODUCT" { f.product *= x.n }
 }
 
-fn aggregate(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
-    let f = Fold {}
-    for arg in node.args {
+fn collect_fold(mut book: Book, owner: u64, node: Node, depth: u64, first: u64, end: u64, keep: bool) -> Fold fails { Invalid } {
+    let f = Fold { keep: keep }
+    for i in first..end {
+        let arg = node.args[i]
         let child = resolved_node(book,book.cells[owner].tree.nodes[arg])
         if child.op == "ref" {
-            let r = rectangle(book,child.region,book.cells[owner].tab) ?? return error("#REF!")
+            let r = rectangle(book,child.region,book.cells[owner].tab) ?? fail Invalid { why: "#REF!" }
             f.seen += extent(r)
-            if f.seen > 100000 { return error("#LIMIT!") }
+            if f.seen > 100000 { fail Invalid { why: "#LIMIT!" } }
             for row in r.top..r.bottom+1 {
                 for col in r.left..r.right+1 {
                     let v = cell_value(mut book,r.tab,Address { row: row, column: col },depth)
                     summarize(mut f,node.name,v,false)
-                    if f.failure != "" { return error(f.failure) }
+                    if f.failure != "" { fail Invalid { why: f.failure.clone() } }
                 }
             }
         } else {
             let v = evaluate(mut book,owner,arg,depth)
             summarize(mut f,node.name,v,true)
-            if f.failure != "" { return error(f.failure) }
+            if f.failure != "" { fail Invalid { why: f.failure.clone() } }
         }
     }
+    f
+}
+
+fn aggregate(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
+    let f = try { collect_fold(mut book,owner,node,depth,0,node.args.len(),false)? }
+            catch { Invalid { why } => return error(why) }
     if is_spread(node.name) { return spread(node.name,f.moments,f.count) }
     if node.name == "SUM" { return number(f.sum) }
     if node.name == "MIN" { return number(f.low) }
