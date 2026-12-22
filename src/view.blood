@@ -13,7 +13,8 @@ pub struct GridView {
     revision: u64
     undo: u64
     redo: u64
-    sheets: Vec<Sheet>
+    sheets: Vec<SheetInfo>
+    rules: Vec<RuleInfo>
     names: Vec<NameInfo>
     window: Rect
     cells: Vec<DisplayCell> = []
@@ -27,7 +28,8 @@ pub fn grid_view(mut state: Session, selection: str) -> GridView fails { Invalid
         revision: state.revision
         undo: state.undo.entries.len()
         redo: state.redo.entries.len()
-        sheets: state.book.sheets.clone()
+        sheets: sheet_index_view(state.book)
+        rules: rules_view(state.book.sheets[r.tab])?
         names: names(state.book)
         window: r
     }

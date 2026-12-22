@@ -27,6 +27,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     }
     if op == "sheet" { let _ = add_sheet(mut book,arg)?; return "" }
     if op == "csv" { return csv(mut book,arg)? }
+    if op == "rules" { return rule_list(book)? }
     if op == "names" { return name_list(book) }
     if op == "uses" { return name_users(book,arg)? }
     if arg == "" { fail Invalid { why: "expected a cell after $op" } }

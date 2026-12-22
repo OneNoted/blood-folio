@@ -1,0 +1,52 @@
+namespace folio
+
+pub struct SheetInfo {
+    name: str
+    columns: u64
+    rows: u64
+    widths: Vec<Width>
+}
+
+pub struct RuleInfo {
+    address: str
+    kind: str
+    spec: str
+    choices: Vec<str>
+}
+
+fn sheet_index_view(book: Book) -> Vec<SheetInfo> {
+    let list: Vec<SheetInfo> = []
+    for sheet in book.sheets {
+        list.push(SheetInfo {
+            name: sheet.name.clone()
+            columns: sheet.columns
+            rows: sheet.rows
+            widths: sheet.widths.clone()
+        })
+    }
+    list
+}
+
+fn rules_view(sheet: Sheet) -> Vec<RuleInfo> fails { Invalid } {
+    let list: Vec<RuleInfo> = []
+    for rule in sheet.rules {
+        list.push(RuleInfo {
+            address: translate(rule.area,0,0)?
+            kind: rule.kind.clone()
+            spec: rule_spec(rule)
+            choices: rule.choices.clone()
+        })
+    }
+    list
+}
+
+pub fn rule_list(book: Book) -> str fails { Invalid } {
+    let out = ""
+    for sheet in book.sheets {
+        for rule in rules_view(sheet)? {
+            out.push("${sheet_prefix(sheet.name)}${rule.address} ${rule.spec}\n")
+            if out.len() > 16777216 { fail Invalid { why: "validation list exceeds 16 MiB" } }
+        }
+    }
+    out
+}
