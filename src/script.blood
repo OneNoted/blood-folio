@@ -32,6 +32,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if op == "source" { return "${source(book,arg)?}\n" }
     if op == "inputs" || op == "dependents" { return connections(mut book,arg,op == "inputs")? }
     if op == "clear" { let _ = clear_range(mut book,arg)?; return "" }
+    if axis_operation(op) { reshape(mut book,op,arg)?; return "" }
     let parts = fields(arg)?
     if op == "width" { resize_columns(mut book,parts.head,parts.tail)?; return "" }
     if op == "style" { style_range(mut book,parts.head,parts.tail)?; return "" }

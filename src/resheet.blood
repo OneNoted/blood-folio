@@ -1,0 +1,78 @@
+namespace folio
+
+fn axis_operation(op: str) -> bool {
+    op == "insert-rows" || op == "delete-rows" || op == "insert-cols" || op == "delete-cols"
+}
+
+fn interval_edit(op: str, r: Rect) -> AxisEdit fails { Invalid } {
+    if !axis_operation(op) { fail Invalid { why: "unknown axis operation '$op'" } }
+    let rows = op.ends_with("-rows")
+    let first = if rows { r.top } else { r.left }
+    let last = if rows { r.bottom } else { r.right }
+    AxisEdit { rows: rows, insert: op.starts_with("insert-"), first: first, count: last-first+1 }
+}
+
+fn shifted_widths(sheet: Sheet, edit: AxisEdit) -> Vec<Width> fails { Invalid } {
+    let widths: Vec<Width> = []
+    for w in sheet.widths {
+        let column = axis_position(edit,w.column)
+        if column == 0 { continue }
+        if column > MAX_COLUMN { fail Invalid { why: "insertion would discard a column width" } }
+        widths.push(Width { column: column, chars: w.chars })
+    }
+    widths
+}
+
+fn axis_formula(book: Book, cell: Cell, target: u64, edit: AxisEdit) -> str {
+    let input = cell.input
+    let out = ""
+    let pos: u64 = 0
+    for node in cell.tree.nodes {
+        if node.op != "ref" { continue }
+        let tab = sheet_index(book,node.region.tab,cell.tab) ?? continue
+        if tab != target { continue }
+        let a = coordinate(node.region.start,edit.rows)
+        let b = coordinate(node.region.stop,edit.rows)
+        if a < edit.first && b < edit.first { continue }
+        out.push(input[pos..node.start])
+        let token = try { translate(axis_region(edit,node.region)?,0,0)? } catch { Invalid { why } => why }
+        out.push(token)
+        pos = node.end
+    }
+    if pos == 0 { return input.clone() }
+    out.push(input[pos..input.len()])
+    out
+}
+
+fn rebuild_cell(mut next: Book, prior: Cell, tab: u64, at: Address, input: str) fails { Invalid } {
+    let cell = parse_cell(tab,at,input)?
+    cell.style = prior.style.clone()
+    insert_cell(mut next,cell)?
+}
+
+pub fn reshape(mut book: Book, op: str, location: str) fails { Invalid } {
+    let r = rectangle(book,area(location)?,0)?
+    let edit = interval_edit(op,r)?
+    let next = Book {}
+    for i in 0..book.sheets.len() {
+        let sheet = book.sheets[i]
+        let _ = add_sheet(mut next,sheet.name)?
+        if i == r.tab && !edit.rows {
+            next.sheets[i].widths = shifted_widths(sheet,edit)?
+        } else { next.sheets[i].widths = sheet.widths.clone() }
+    }
+    for cell in book.cells {
+        if !stored(cell) { continue }
+        let at = cell.at
+        if cell.tab == r.tab {
+            let value = axis_position(edit,coordinate(at,edit.rows))
+            if value == 0 { continue }
+            if value > axis_limit(edit) { fail Invalid { why: "insertion would discard ${qualified(book,r.tab,at)}" } }
+            at = with_coordinate(at,edit.rows,value)
+        }
+        let input = axis_formula(book,cell,r.tab,edit)
+        rebuild_cell(mut next,cell,cell.tab,at,input)?
+    }
+    ensure_graph(mut next)?
+    book = move next
+}
