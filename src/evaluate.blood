@@ -75,6 +75,7 @@ fn evaluate(mut book: Book, owner: u64, index: u64, depth: u64) -> Value {
 
 fn evaluate_node(mut book: Book, owner: u64, index: u64, depth: u64) -> Value {
     if book.scheduler.paused { return error("#LIMIT!") }
+    if book.scheduler.meter.active { book.scheduler.meter.costs[owner].nodes += 1 }
     let node = resolved_node(book,book.cells[owner].tree.nodes[index])
     if node.op == "text" { return string_value(node.name) }
     if node.op == "number" { return number(std.num.parse_f64(node.name) ?? return error("#VALUE!")) }

@@ -1,0 +1,30 @@
+namespace folio
+
+test "Target profiler counts actual range work without reading dormant branches" {
+    let b = load("A1 7\nB1 =SUM(A1:A40)\nC1 =IF(A1,B1,COUNT(A1:A200))\nD1 =1/0")?
+    let target = profile(b,"C1")?
+    assert target.formulas == 2 && target.errors == 0 && target.peak == 2
+    assert target.reads == 42 && target.empty == 39 && target.nodes == 4
+    assert target.hotspots[0].address == "Sheet1!B1" && target.result == "7"
+    let full = profile(b,"")?
+    assert full.formulas == 3 && full.errors == 1 && full.reads == 42
+    assert b.recalculations == 0 && !b.scheduler.meter.active
+}
+
+test "Edit profile includes validation work and excludes unaffected formulas" {
+    let b = load("@validate A1 integer 1 4\nB1 =A1+1\nB2 =B1+B1\nB3 =2+2")?
+    assert recalculate(mut b) == 3
+    let report = profile_edit(b,"A1","=2+1")?
+    assert report.formulas == 3 && report.reads == 3 && report.result == "3"
+    assert profile_edit(b,"B3","=2+2")?.formulas == 0
+    let bad = try { let _ = profile_edit(b,"A1","0")?; false } catch { Invalid { why } => why.contains("integer") }
+    assert bad && get(mut b,"B2")?.n == 2 && b.recalculations == 3
+}
+
+test "Hotspots count the replay overhead of actual demand and stay bounded" {
+    let b = descending_book(140)?
+    let report = profile(b,"A1")?
+    assert report.peak == 141 && report.formulas == 141 && report.errors == 0
+    assert report.suspensions > 0 && report.restarts > 0 && report.reads > 281
+    assert report.hotspots.len() == 32 && report.hotspots[0].restarts == 1
+}

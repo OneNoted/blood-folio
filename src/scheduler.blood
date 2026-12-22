@@ -11,12 +11,14 @@ struct Frame {
 }
 
 struct Scheduler {
+    meter: Meter = Meter {}
     frames: Vec<Frame> = []
     base: u64 = 0
     paused: bool = false
 }
 
 fn resume_formula(mut book: Book, i: u64, depth: u64) -> Value {
+    if book.scheduler.meter.active { book.scheduler.meter.costs[i].starts += 1 }
     let root = book.cells[i].tree.root
     let value = evaluate(mut book,i,root,depth+1)
     if book.scheduler.paused { return error("#LIMIT!") }
@@ -44,7 +46,13 @@ fn drain_stack(mut book: Book) -> Value {
 
 fn read_cell(mut book: Book, tab: u64, at: Address, depth: u64) -> Value {
     if book.scheduler.paused { return error("#LIMIT!") }
-    let i = book.index.lookup(key(tab,at)) ?? return Value {}
+    let found = book.index.lookup(key(tab,at))
+    if book.scheduler.meter.active {
+        let empty = true
+        if found is .Some(slot) { empty = book.cells[slot].input == "" }
+        measure_read(mut book.scheduler,empty)
+    }
+    let i = found ?? return Value {}
     if book.cells[i].state == CLEAN { return book.cells[i].result.clone() }
     if book.cells[i].state == VISITING {
         if book.tracing.active { record_cycle(mut book,i) }
@@ -53,7 +61,11 @@ fn read_cell(mut book: Book, tab: u64, at: Address, depth: u64) -> Value {
     book.cells[i].state = VISITING
     let frame = Frame { slot: i, depth: book.scheduler.base+depth }
     book.scheduler.frames.push(frame)
+    if book.scheduler.meter.active && book.scheduler.meter.peak < book.scheduler.frames.len() {
+        book.scheduler.meter.peak = book.scheduler.frames.len()
+    }
     if depth >= STACK_SLICE {
+        if book.scheduler.meter.active { book.scheduler.meter.suspensions += 1 }
         book.scheduler.paused = true
         return error("#LIMIT!")
     }
