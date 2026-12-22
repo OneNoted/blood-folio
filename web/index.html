@@ -35,6 +35,7 @@
       <button id="undo" data-icon="undo" title="Undo (Ctrl Z)"></button>
       <button id="redo" data-icon="redo" title="Redo (Ctrl Shift Z)"></button>
       <span class="divider"></span>
+      <button id="find" data-icon="search" title="Find and replace (Ctrl F)"></button>
       <button id="copy" data-icon="copy" title="Copy (Ctrl C)"></button>
       <button id="paste" data-icon="paste" title="Paste (Ctrl V)"></button>
       <span class="divider"></span>
@@ -122,6 +123,40 @@
     <span class="spacer"></span>
     <button id="help" data-icon="keyboard">Shortcuts</button>
   </footer>
+  <dialog id="search">
+    <div class="dialog-title">Find and replace<button data-close data-icon="x" title="Close"></button></div>
+    <div class="options">
+      <input id="needle" aria-label="Find" placeholder="Find text" autocomplete="off">
+      <button id="locate" class="primary">Find</button>
+    </div>
+    <div class="options">
+      <select id="search-in" aria-label="Search in">
+        <option value="text">Text cells</option>
+        <option value="formula">Formulas</option>
+        <option value="value">Values</option>
+        <option value="label">Formatted labels</option>
+      </select>
+      <select id="scope" aria-label="Search scope">
+        <option value="all">Workbook</option>
+        <option value="sheet">This sheet</option>
+        <option value="selection">Selection</option>
+      </select>
+      <label><input id="case" type="checkbox">Match case</label>
+      <label><input id="whole" type="checkbox">Whole cell</label>
+    </div>
+    <div id="new-text"><input id="replacement" aria-label="Replacement" placeholder="Replace with" autocomplete="off"></div>
+    <p id="match-count" role="status"></p>
+    <div id="matches"></div>
+    <div class="actions">
+      <div id="pages">
+        <button id="earlier" data-icon="up" title="Previous matches"></button>
+        <span id="page-label"></span>
+        <button id="later" data-icon="down" title="More matches"></button>
+      </div>
+      <button id="review">Review changes</button>
+      <button id="replace-all" class="primary">Apply</button>
+    </div>
+  </dialog>
   <dialog id="names">
     <form method="dialog">
       <div class="dialog-title">Named ranges<button type="button" data-close data-icon="x" title="Close"></button></div>
@@ -146,6 +181,7 @@
     <div class="dialog-title">Working in Folio<button data-close data-icon="x" title="Close"></button></div>
     <p>Click a cell and type, or double-click to edit in the formula bar. Drag across cells to select a range. Drag a column edge to resize it.</p>
     <dl>
+      <dt>Find and replace</dt><dd>Ctrl F</dd>
       <dt>Move or extend selection</dt><dd>Arrows / Shift + arrows</dd>
       <dt>Insert a suggestion</dt><dd>Tab</dd>
       <dt>Insert a cell reference</dt><dd>Alt + click</dd>

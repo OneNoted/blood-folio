@@ -200,3 +200,17 @@ dd { margin: 0; text-align: right; color: var(--green); font-size: 12px }
   #assistance { left: 3vw }
   #preview { padding: 4px }
 }
+#search { width: min(590px, 94vw) }
+#search input { margin: 0 }
+#search label { display: flex; align-items: center; gap: 5px; font-size: 13px }
+#search input[type=checkbox] { width: auto; accent-color: var(--green) }
+#search .options { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 }
+#search .options select { padding: 6px; background: var(--neutral) }
+#search .options:has(#needle) { margin-top: 20px; flex-wrap: nowrap }
+#match-count { font-weight: 570; color: var(--green) }
+#matches { max-height: 36vh; overflow: auto; margin-bottom: 12px }
+#matches .hit, #matches .sample { display: grid; width: 100%; padding: 10px 6px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; grid-template-columns: minmax(94px,31%) 1fr; gap: 10px; border-bottom: 1px solid var(--rule) }
+#matches strong { color: var(--green); font: 600 12px var(--mono) }
+#matches del { color: #a14832 }
+#matches ins { color: var(--green); grid-column: 2; text-decoration: none }
+#pages { margin-right: auto; font-size: 12px; white-space: nowrap }

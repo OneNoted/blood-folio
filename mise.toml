@@ -77,3 +77,5 @@ run = "python tools/stat_cases.py"
 run = "transfusion run -- run examples/calibration.folio examples/calibration.plan"
 [tasks.assistance]
 run = "python tools/assistance.py"
+[tasks.search]
+run = "python tools/search.py"

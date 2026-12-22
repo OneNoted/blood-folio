@@ -1,3 +1,4 @@
+import {findDialog} from "./find.js"
 import {formulaTools} from "./formulas.js"
 import {rpc,download} from "./client.js"
 import {Grid, $, node, address, cell, letters, parseLocation, point, prefix, selection, windowFor, within, ROWS, HEIGHT} from "./grid.js"
@@ -231,7 +232,9 @@ async function jump(text) {
 }
 
 async function change(op,location="",payload="",tabName=current().name,anchor=start) {
-  const next = await rpc(op,revision,location,payload)
+  const result = await rpc(op,revision,location,payload)
+  const next = op==="replace" ? result.revision : result
+  if (op==="replace") announce("Changed "+result.report.changed+" cells")
   if (next!==revision) dirty = true
   if (tabName !== current().name) {
     start = end = anchor
@@ -323,6 +326,12 @@ async function openFile(file) {
 }
 
 const commands = {
+  find: async () => {
+    const choice = await findDialog(revision,qualified("A1:XFD1048576"),qualified(range().name))
+    if (choice?.address) await jump(choice.address)
+    else if (choice) await change("replace",choice.mode,choice.payload)
+    else focus()
+  },
   undo: () => change("undo"),
   redo: () => change("redo"),
   copy: () => navigator.clipboard.writeText(copy()),
@@ -446,7 +455,7 @@ sheet.onkeydown = e => {
   const key = e.key.toLowerCase()
   if (meta) {
     if (key==="v") { valuesOnly = e.shiftKey; return }
-    const shortcuts = {z:e.shiftKey?"redo":"undo",y:"redo",d:"fill-down",r:"fill-right",g:"address",s:"save"}
+    const shortcuts = {f:"find",z:e.shiftKey?"redo":"undo",y:"redo",d:"fill-down",r:"fill-right",g:"address",s:"save"}
     if (!shortcuts[key]) return
     e.preventDefault()
     if (key==="g") $("address").focus()

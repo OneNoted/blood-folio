@@ -1,4 +1,5 @@
 const paths = {
+  search: "M16 16l5 5 M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15",
   new: "M5 3h10l4 4v14H5z M14 3v5h5 M9 14h6m-3-3v6",
   folder: "M3 19V5h7l2 3h9v3 M3 19l3-8h16l-3 8z",
   download: "M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5",
