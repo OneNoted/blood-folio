@@ -1,0 +1,19 @@
+namespace folio
+
+test "Impact starts at blank and named cells and shortest paths follow range inputs" {
+    let b = load("@name Empty A99\nA1 =SUM(A2:A100)\nB1 =A1+1\nC1 =B1+A1\n[Other tab]\nA1 =Sheet1!C1")?
+    let report = downstream(mut b,"Empty",0)?
+    assert report.total == 4 && report.direct == 1 && !report.feedback
+    assert report.entries[3].distance == 3 && report.entries[3].via == "Sheet1!C1"
+    let path = dependency_path(mut b,"Empty","'Other tab'!A1")?
+    assert path.len() == 4 && path[0] == "Sheet1!A99" && path[2] == "Sheet1!C1"
+    assert dependency_path(mut b,"B1","A1")?.len() == 0
+}
+
+test "Static feedback includes lazy branches without reporting calculation cycles" {
+    let b = load("A1 =IF(FALSE,B1,1)\nB1 =A1\nC1 =A1+B1")?
+    let report = downstream(mut b,"A1",1)?
+    assert report.feedback && report.total == 2 && report.direct == 2 && report.entries.len() == 1
+    assert dependency_path(mut b,"A1","A1")?.len() == 3
+    assert explain(b,"A1")?.cycle.len() == 0 && get(mut b,"C1")?.n == 2
+}

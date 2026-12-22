@@ -1,0 +1,110 @@
+namespace folio
+
+@derive(Copy)
+struct Visit {
+    at: Address
+    tab: u64
+    via: u64 = 0
+    distance: u64 = 0
+}
+
+pub struct Downstream {
+    address: str
+    via: str
+    distance: u64
+}
+
+pub struct Reach {
+    source: str
+    total: u64 = 0
+    direct: u64 = 0
+    feedback: bool = false
+    entries: Vec<Downstream> = []
+}
+
+fn visit(book: Book, location: str) -> Visit fails { Invalid } {
+    let a = single_cell(book,location)?
+    let at = a.start
+    at.fixed_column = false
+    at.fixed_row = false
+    Visit { at: at, tab: sheet_index(book,a.tab,0)? }
+}
+
+fn visit_name(book: Book, v: Visit) -> str {
+    qualified(book,v.tab,v.at)
+}
+
+fn bounded_children(book: Book, v: Visit, mut budget: u64) -> Vec<u64> fails { Invalid } {
+    for level in 0..21 {
+        if book.graph.levels[level] == 0 { continue }
+        let id = tile(v.tab,v.at.row,v.at.column,level)
+        let index = book.graph.slots.lookup(id) ?? continue
+        let needed = book.graph.buckets[index].len()
+        if needed > budget { fail Invalid { why: "dependency traversal exceeds 2000000 candidate links" } }
+        budget -= needed
+    }
+    dependents(book.graph,v.tab,v.at)
+}
+
+fn reachable(mut book: Book, origin: str, target: str) -> Vec<Visit> fails { Invalid } {
+    let root = visit(book,origin)?
+    let goal = if target == "" { root } else { visit(book,target)? }
+    let destination = key(goal.tab,goal.at)
+    let queue: Vec<Visit> = [root]
+    let seen = Map.new<u64,bool>()
+    let budget: u64 = 2000000
+    let pos: u64 = 0
+    ensure_graph(mut book)?
+    while pos < queue.len() {
+        let v = queue[pos]
+        if pos > 0 && key(v.tab,v.at) == key(root.tab,root.at) { pos += 1; continue }
+        for slot in bounded_children(book,v,mut budget)? {
+            if seen.lookup(slot).is_some() { continue }
+            seen.insert(slot,true)
+            let c = book.cells[slot]
+            queue.push(Visit { at: c.at, tab: c.tab, via: pos, distance: v.distance+1 })
+            if target != "" && key(c.tab,c.at) == destination { return queue }
+        }
+        pos += 1
+    }
+    if target != "" { return [] }
+    queue
+}
+
+pub fn downstream(mut book: Book, source: str, offset: u64) -> Reach fails { Invalid } {
+    let visits = reachable(mut book,source,"")?
+    let root = visits[0]
+    let report = Reach { source: visit_name(book,root) }
+    for i in 1..visits.len() {
+        let v = visits[i]
+        if key(v.tab,v.at) == key(root.tab,root.at) {
+            report.feedback = true
+            continue
+        }
+        report.total += 1
+        if v.distance == 1 { report.direct += 1 }
+        if report.total <= offset || report.entries.len() >= 50 { continue }
+        report.entries.push(Downstream {
+            address: visit_name(book,v)
+            via: visit_name(book,visits[v.via])
+            distance: v.distance
+        })
+    }
+    report
+}
+
+pub fn dependency_path(mut book: Book, source: str, target: str) -> Vec<str> fails { Invalid } {
+    if target == "" { fail Invalid { why: "expected a dependency target" } }
+    let visits = reachable(mut book,source,target)?
+    let path: Vec<str> = []
+    if visits.len() == 0 { return path }
+    let pos = visits.len()-1
+    loop {
+        if path.len() >= 4096 { fail Invalid { why: "dependency path exceeds 4096 cells" } }
+        path.push(visit_name(book,visits[pos]))
+        if pos == 0 { break }
+        pos = visits[pos].via
+    }
+    path.reverse()
+    path
+}
