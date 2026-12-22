@@ -1,0 +1,28 @@
+namespace folio
+
+test "Streaming XML preserves paths, attributes and text" {
+    let r = xml_reader("<?xml version='1.0'?><s><a r:id = '1&gt;0'/><b>3&#38;4<![CDATA[<]]></b></s>")
+    assert next_xml(mut r)?.value == "s"
+    assert attr(next_xml(mut r)?,"r:id") == "1>0" && r.path == "/s/a"
+    assert next_xml(mut r)?.kind == "end" && r.path == "/s"
+    assert next_xml(mut r)?.value == "b"
+    assert next_xml(mut r)?.value == "3&4"
+    assert next_xml(mut r)?.value == "<"
+    assert next_xml(mut r)?.value == "b" && next_xml(mut r)?.value == "s"
+    assert next_xml(mut r)?.kind == "eof"
+}
+
+fn parse_xml(s: str) fails { Invalid } {
+    let r = xml_reader(s)
+    while next_xml(mut r)?.kind != "eof" {}
+}
+
+test "Streaming XML rejects malformed structure and declarations" {
+    let deep = ""
+    for _ in 0..65 { deep.push("<a>") }
+    for _ in 0..65 { deep.push("</a>") }
+    for s in ["","<s></b>","<e/><r/>","<x>","<!DOCTYPE r><r/>","<a b='2' b='3'/>","<a b='2'c='3'/>","<a b=>","<c>&bad;</c>",deep] {
+        let rejected = try { parse_xml(s)?; false } catch { Invalid { why } => why != "" }
+        assert rejected
+    }
+}
