@@ -110,18 +110,70 @@ export function diagnose(revision,address,initial) {
     }
   }
 
-  async function load(tab,page=0) {
+  function profile(info) {
+    const choices = node("form","profile-options")
+    for (const [mode,title] of [["target","This cell"],["workbook","Workbook"]]) {
+      const button = node("button","",title)
+      button.type = "button"
+      button.setAttribute("aria-pressed",String(mode===info.mode))
+      button.dataset.mode = mode
+      button.onclick = () => load("profile",0,mode)
+      choices.append(button)
+    }
+    const input = node("input")
+    input.placeholder = "Proposed value"
+    input.setAttribute("aria-label","Proposed input for "+address)
+    input.value = proposal
+    const test = node("button","","Test edit")
+    test.setAttribute("aria-pressed",String(info.mode==="edit"))
+    choices.append(input,test)
+    choices.onsubmit = e => {
+      e.preventDefault()
+      proposal = input.value
+      load("profile",0,"edit")
+    }
+    host.append(choices)
+    caption.textContent = info.formulas+" formulas · "+info.nodes+" nodes · "+info.reads+" reads · "+info.empty+" empty · "+info.errors+" errors"
+    const summary = info.mode==="edit" ? "After changing "+info.target+" to "+(info.result || "blank")+" in a temporary copy" :
+      info.mode==="workbook" ? "Full workbook, empty cache" : info.target+" → "+(info.result || "blank")+", empty cache"
+    host.append(node("p","",summary+". Peak stack "+info.peak+", suspensions "+info.suspensions+", restarts "+info.restarts+"."))
+    if (!info.hotspots.length) {
+      host.append(node("p","","No formulas needed recalculation."))
+      return
+    }
+    section("Most work by nodes + reads")
+    const first = info.hotspots[0]
+    for (const item of info.hotspots) {
+      const row = node("div","profile-row")
+      const bar = node("meter")
+      bar.max = first.nodes+first.reads
+      bar.value = item.nodes+item.reads
+      bar.setAttribute("aria-label","Work units for "+item.address)
+      const details = item.nodes+" nodes · "+item.reads+" reads · "+item.empty+" empty · "+item.restarts+" restarts"
+      row.append(link(item.address),node("small","",details),node("code","",item.input+" → "+item.result),bar)
+      host.append(row)
+    }
+  }
+
+  let proposal = ""
+  async function load(tab,page=0,mode="target") {
     const id = ++generation
     for (const b of box.querySelectorAll("[data-check]")) {
       b.setAttribute("aria-pressed",String(tab===b.dataset.check))
     }
     heading.textContent = tab==="audit" ? "Workbook review" : address
-    host.replaceChildren()
+    if (mode!=="edit") host.replaceChildren()
     caption.textContent = "Reading workbook…"
     pager.hidden = true
     try {
-      const result = await rpc(tab,revision,tab==="audit"?String(page):address,tab==="impact"?String(page):"")
+      const location = tab==="audit" ? String(page) : mode==="workbook" ? "" : address
+      const result = mode==="edit" ? await rpc("profile-edit",revision,address,proposal)
+        : await rpc(tab,revision,location,tab==="impact"?String(page):"")
       if (id!==generation) return
+      if (tab==="profile") {
+        host.replaceChildren()
+        profile(result)
+      }
       if (tab==="audit") inspection(result,page)
       if (tab==="trace") trace(result)
       if (tab==="impact") impact(result,page)

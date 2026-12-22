@@ -242,3 +242,9 @@ td .dropdown option { font-size: 14px; color: var(--ink) }
 #rule-list button { width: 100%; display: grid; grid-template-columns: 90px 1fr; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; font-size: 12px }
 #validation .actions { margin-top: 16px; flex-wrap: wrap }
 #validation .actions .spacer { flex: 1 }
+.profile-options { display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
+.profile-options input { min-width: 90px; flex: 1; padding: 6px; border-radius: 5px; border: 1px solid var(--border) }
+.profile-row { padding: 6px 0; border-top: 1px solid var(--rule) }
+.profile-row code { display: block; margin: 4px 8px }
+.profile-row small { color: var(--subtle) }
+.profile-row meter { width: 100%; height: 9px }

@@ -83,3 +83,5 @@ run = "python tools/search.py"
 run = "python tools/audit.py"
 [tasks.validation]
 run = "python tools/validation.py"
+[tasks.depth]
+run = "python tools/depth.py"
