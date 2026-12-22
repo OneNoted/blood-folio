@@ -10,6 +10,10 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 | --- | --- | --- | --- |
 | view | range or empty | | JSON view including current revision |
 | inspect | range | | JSON selection statistics |
+| audit | decimal offset | | JSON error and warning page |
+| trace | cell | | JSON calculation trace |
+| impact | cell | decimal offset | JSON dependent page |
+| path | source cell | destination cell | JSON array of addresses |
 | find | mode | query, range, offset | JSON result page |
 | propose, replace | mode | query, range, replacement | JSON revision and report |
 | functions | search term or empty | | JSON function directory |
@@ -47,3 +51,5 @@ Inspection reports a `distribution` with lower and upper quartiles, median, samp
 For `assist`, supply a zero-based UTF-16 offset. A surrogate pair cannot be split. Replace the half-open interval from `start` to `end` with a suggestion’s `insert` string or the nonempty `anchor` string to cycle references. The `argument` index is one-based and 0 outside calls. Preview returns `tag`, `display`, `label`, `inputs`, `changed` and `downstream`. Discard stale preview results if the draft, caret, destination or workbook revision changed.
 
 Search payloads are one quoted TSV row of three fields. Leave the range empty to scan every tab. An offset of zero returns the first 50 matched cells. Modes are `text`, `formula`, `value` or `label`, optionally followed by `+case` and/or `+whole`. Propose never commits. Replace updates one revision for the entire batch. Only text and formula modes support these operations.
+
+Audit and impact offsets count matching cells, starting from zero. Trace records evaluated steps and the first closed cycle reached from a cold workbook copy. Impact follows all static references, including inactive branches. A path from a cell to itself requires a nonempty feedback path. An unreachable target gives an empty array.

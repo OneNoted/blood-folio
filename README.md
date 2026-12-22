@@ -122,3 +122,7 @@ Use **ƒx** in the editor or `mise run run -- functions regression` to search by
 ## Find and replace
 
 Press Ctrl F in the grid or try `mise run run -- find examples/dispatch.folio Dock`. The [search guide](docs/releases/v0.13.0.md) covers previews, scoped replacement and simultaneous dictionary mapping. Run `mise run search` to verify the workflow with CSV and XLSX.
+
+## Diagnose formulas
+
+Open `mise run editor -- examples/checklist.folio` for a broken estimate. Choose **Arrange → Review workbook**, or select a cell to inspect Trace, Impact and Audit in Details. The [diagnostics guide](docs/releases/v0.14.0.md) covers live cycles, static graph paths and the repair script. Run `mise run audit` to verify the workflow.
