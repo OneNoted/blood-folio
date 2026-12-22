@@ -1,0 +1,16 @@
+namespace folio
+
+test "XLSX style records have matching format and fill indices" {
+    let b = load("A1@header Hello\nB1@input: \"\"\nA2@total.money =12+1")?
+    let archive = open_package(xlsx(mut b)?)?
+    assert read_part(archive,"xl/_rels/workbook.xml.rels")?.contains("/styles\" Target=\"styles.xml\"")
+    assert read_part(archive,"[Content_Types].xml")?.contains("/xl/styles.xml")
+    let records = read_part(archive,"xl/styles.xml")?
+    parse_xml(records)?
+    assert records.contains("cellXfs count=\"25\"")
+    assert records.contains("numFmtId=\"164\" fontId=\"2\" fillId=\"3\"")
+    let sheet = read_part(archive,"xl/worksheets/sheet1.xml")?
+    assert sheet.contains("<c r=\"A1\" s=\"5\" t=\"inlineStr\">")
+    assert sheet.contains("<c r=\"B1\" s=\"20\"/>")
+    assert sheet.contains("<c r=\"A2\" s=\"14\" t=\"n\"><f>12+1</f><v>13</v>")
+}

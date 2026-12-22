@@ -33,6 +33,11 @@ fn add_catalog(mut writer: PackageWriter, book: Book) fails { Invalid } {
         types.push(part_type("xl/$target","worksheet"))
         workbook.push("<sheet name=\"$title\" sheetId=\"$id\" r:id=\"rId$id\"/>")
     }
+    if has_styles(book) {
+        links.push(relationship(book.sheets.len()+1,"styles","styles.xml"))
+        types.push(part_type("xl/styles.xml","styles"))
+        add_part(mut writer,"xl/styles.xml",excel_styles())?
+    }
     workbook.push("</sheets><calcPr calcId=\"0\" calcMode=\"auto\" fullCalcOnLoad=\"1\"/></workbook>")
     types.push("</Types>")
     add_part(mut writer,"[Content_Types].xml",types)?
