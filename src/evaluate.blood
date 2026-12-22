@@ -35,6 +35,9 @@ fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     if kind == "text" {
         return try { text_function(mut book,owner,node,depth)? } catch { Invalid { why } => error(why) }
     }
+    if kind == "paired" {
+        return try { paired_statistic(mut book,owner,node,depth)? } catch { Invalid { why } => error(why) }
+    }
     if kind == "ordered" { return order_statistics(mut book,owner,node,depth) }
     if kind == "aggregate" { return aggregate(mut book,owner,node,depth) }
     if kind == "conditional" { return conditional(mut book,owner,node,depth) }
