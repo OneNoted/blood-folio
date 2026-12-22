@@ -15,6 +15,6 @@ set Second!B4 60
 set Second!A5 Total
 set Second!B5 =SUM(B2:B4)
 fill Second!B5 Second!D5:F5
-recalc 28
+recalc 13
 expect Second!B5 145
 csv Second!A1:F5

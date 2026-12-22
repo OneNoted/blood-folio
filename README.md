@@ -52,3 +52,15 @@ Formulas use double-quoted strings, arithmetic operators, postfix percent, compa
 Numbers are binary64. Rounding can differ from decimal arithmetic near ties. Text comparisons and sheet lookup ignore ASCII case. A workbook can have up to 256 sheets and 100,000 stored cells on a sparse A1 to XFD1048576 grid. Each aggregate or CSV selection accepts up to 100,000 locations. Formulas have limits of 1,024 nodes and 64 nested levels. Evaluation beyond 128 recursive steps reports #LIMIT!. Workbooks and CSV output are limited to 16 MiB. CSV contains literal text as entered, so review untrusted input before opening exported CSV in software that interprets formulas.
 
 `mise run oracle` checks the print budget against Python decimal arithmetic and compares 200 generated range results against independent list calculations.
+
+## Editing
+
+Run `mise run reprint` for a complete scenario. The [editing guide](docs/releases/v0.2.0.md) covers incremental calculations, range copies and script assertions. Use `mise run scenarios` to check cache behavior against an independent model.
+
+```sh
+mise run run -- inputs examples/press.folio D2
+mise run run -- dependents examples/press.folio Rates!B3
+mise run run -- run examples/press.folio examples/reprint.plan build/reprint.folio
+```
+
+The native writer sorts cells by row and column, preserving sheet order and formulas. Use the escaped form `A1: "text\nwith a line break"` for inputs with significant outer whitespace, tabs or line breaks. It accepts backslash escapes for double quote, backslash, n, r and t.
