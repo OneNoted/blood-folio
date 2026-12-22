@@ -1,6 +1,8 @@
 # Folio
 
-A spreadsheet engine for linked workbooks, formulas and recalculation, written in Blood.
+An offline spreadsheet with a Blood calculation engine, browser editor and command line. Work across linked sheets, trace dependencies and exchange live formulas with XLSX.
+
+![Folio showing the Harbor editions workbook with a selection chart](docs/editor.png)
 
 ## Build
 
@@ -12,6 +14,12 @@ mise install
 mise run test
 mise run run -- --help
 ```
+
+## Browser editor
+
+Run `mise run editor` and open the printed loopback address. Start with [Harbor editions](examples/harbor.folio) or pass a local workbook with `mise run editor -- my.xlsx`. One Blood process holds the workbook in memory. Download changes before closing the server. Your original file stays untouched.
+
+Type to replace a cell, press F2 to edit or use the formula bar. Drag a range for statistics and a chart. Click a single cell to trace its dependencies. Use the address box to jump beyond the current 60 × 24 window. The [editor guide](docs/releases/v0.5.0.md) covers formatting and clipboard behavior. `mise run browser` needs Chromium and runs in a temporary profile.
 
 ## Estimate a print run
 
@@ -75,7 +83,7 @@ mise run run -- import revised.xlsx revised.folio
 mise run exchange
 ```
 
-All commands can open .xlsx files. Use a fresh destination. Folio preserves supported cell values and formulas, discarding presentation and other workbook features. See the [interchange guide](docs/releases/v0.3.0.md) for limitations and the independent LibreOffice recalculation test.
+All commands can open .xlsx files. Use a fresh destination. Folio preserves supported cell values and formulas, including a limited set of styles and widths. Other workbook features can be lost. See the [interchange guide](docs/releases/v0.3.0.md) for limitations and the independent LibreOffice recalculation test.
 
 ## Tables and editor integration
 

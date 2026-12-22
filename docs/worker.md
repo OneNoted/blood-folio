@@ -12,6 +12,8 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 | inspect | range | | JSON selection statistics |
 | set | cell | UTF-8 input | revision |
 | clear | range | | revision |
+| style | range | tone, format, tone.format or reset | revision |
+| width | range | character count from 4 to 80, or 0 | revision |
 | fill | range | source range | revision |
 | paste | cell | source range | revision |
 | table | cell | TSV with formulas | revision |
