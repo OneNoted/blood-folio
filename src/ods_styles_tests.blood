@@ -1,0 +1,12 @@
+namespace folio
+
+test "Only referenced ODS styles and custom widths are emitted" {
+    let b = load("@width D 18\nA1@header Caption\nB2@money 15\nC2@input.percent 5%")?
+    style_range(mut b,"D4","input.date")?
+    let doc = read_part(open_package(ods(mut b)?)?,"content.xml")?
+    assert doc.contains("style:column-width=\"1.5in\"") && doc.contains("table:style-name=\"col18\"")
+    assert doc.contains("fo:background-color=\"#17483D\"") && doc.contains("office:currency=\"USD\"")
+    assert doc.contains("style:data-style-name=\"num-percent\"")
+    assert doc.contains("number:date-style") && !doc.contains("number:time-style")
+    assert doc.contains("table:style-name=\"cell37\"/>")
+}

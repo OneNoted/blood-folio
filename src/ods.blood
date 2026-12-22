@@ -29,9 +29,7 @@ fn ods_sheet(mut book: Book, tab: u64, order: Vec<OrderedCell>, mut pos: u64, mu
     let title = book.sheets[tab].name.clone()
     if book.sheets[tab].rules.len() != 0 { fail Invalid { why: "unsupported ODS validation on '$title'" } }
     out.push("<table:table table:name=\"${xml_text(title)}\">")
-    let width = book.sheets[tab].columns
-    if width == 0 { width = 1 }
-    out.push("<table:table-column table:number-columns-repeated=\"$width\"/>")
+    out.push(ods_columns(book.sheets[tab]))
     let row: u64 = 0
     let column: u64 = 0
     while pos < order.len() {
@@ -72,7 +70,9 @@ pub fn ods(mut book: Book) -> Vec<u8> fails { Invalid } {
         body.push(" xmlns:$ns=\"${ODF_NAMESPACE}$ns:1.0\"")
     }
     body.push(" xmlns:number=\"${ODF_NAMESPACE}datastyle:1.0\" xmlns:of=\"${ODF_NAMESPACE}of:1.2\"")
-    body.push("><office:body><office:spreadsheet>")
+    body.push(" xmlns:fo=\"${ODF_NAMESPACE}xsl-fo-compatible:1.0\">")
+    body.push(odf_styles(book))
+    body.push("<office:body><office:spreadsheet>")
     let order = cell_order(book)
     let pos: u64 = 0
     for tab in 0..book.sheets.len() { ods_sheet(mut book,tab,order,mut pos,mut body)? }
