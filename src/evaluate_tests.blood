@@ -1,0 +1,35 @@
+namespace folio
+
+test "Calculations honor spreadsheet precedence and scalar coercions" {
+    assert display(calculate("=2+3*4^2")?) == "50"
+    assert display(calculate("-2^2")?) == "4"
+    assert display(calculate("=20*10% + TRUE")?) == "3"
+    assert display(calculate("=\"m\" & (2+3)")?) == "m5"
+    assert display(calculate("=\"abc\"=\"ABC\"")?) == "TRUE"
+    assert display(calculate("=\"3\"*7")?) == "21"
+    assert display(calculate("=2^3^2")?) == "64"
+}
+
+test "Sparse forward references share one cached evaluation" {
+    let b = load("[Result]\nA1 =Input!B1*2\nB1 =A1+input!B1\nC1 =Z1\n[Input]\nB1 =A1*5\nA1 3")?
+    assert display(get(mut b,"Result!B1")?) == "45" && b.recalculations == 3
+    assert display(get(mut b,"A1")?) == "30" && b.recalculations == 3
+    assert display(get(mut b,"C1")?) == "0" && display(get(mut b,"Z1")?) == ""
+}
+
+test "Cycle errors propagate across sheets without evaluating unused branches" {
+    let b = load("[A]\nA1 =B!A1+5\nB1 =IF(FALSE,A1,8)\nC1 =IFERROR(C1,7)\n[B]\nA1 =A!A1")?
+    assert display(get(mut b,"B1")?) == "8" && b.recalculations == 1
+    assert display(get(mut b,"A1")?) == "#CYCLE!"
+    assert display(get(mut b,"B!A1")?) == "#CYCLE!"
+    assert display(get(mut b,"C1")?) == "#CYCLE!"
+}
+
+test "Invalid values remain local spreadsheet errors" {
+    assert display(calculate("=1/0")?) == "#DIV/0!"
+    assert display(calculate("=Missing!B2")?) == "#REF!"
+    assert display(calculate("=\"X\"+2")?) == "#VALUE!"
+    assert display(calculate("=1e400")?) == "#NUM!"
+    assert display(calculate("=OTHER(7)")?) == "#NAME?"
+    assert display(calculate("=IFERROR(1/0,42)")?) == "42"
+}

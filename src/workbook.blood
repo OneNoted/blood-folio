@@ -20,6 +20,7 @@ pub struct Sheet {
 }
 
 pub struct Book {
+    recalculations: u64 = 0
     sheets: Vec<Sheet> = []
     cells: Vec<Cell> = []
     tabs: Map<str,u64> = Map.new<str,u64>()

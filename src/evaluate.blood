@@ -1,0 +1,84 @@
+namespace folio
+
+fn cell_value(mut book: Book, tab: u64, at: Address, depth: u64) -> Value {
+    let i = book.index.lookup(key(tab,at)) ?? return Value {}
+    if book.cells[i].state == CLEAN { return book.cells[i].result.clone() }
+    if book.cells[i].state == VISITING { return error("#CYCLE!") }
+    if depth > 128 { return error("#LIMIT!") }
+    book.cells[i].state = VISITING
+    let root = book.cells[i].tree.root
+    let value = evaluate(mut book,i,root,depth+1)
+    if value.tag == "error" && value.text == "#LIMIT!" {
+        book.cells[i].state = DIRTY
+        return value
+    }
+    if value.tag == "blank" { value = number(0.0) }
+    book.cells[i].state = CLEAN
+    book.cells[i].result = value.clone()
+    book.recalculations += 1
+    value
+}
+
+fn reference_value(mut book: Book, owner: u64, region: Area, depth: u64) -> Value {
+    let tab = sheet_index(book,region.tab,book.cells[owner].tab) ?? return error("#REF!")
+    if region.range && (region.start.row != region.stop.row || region.start.column != region.stop.column) {
+        return error("#VALUE!")
+    }
+    cell_value(mut book,tab,region.start,depth)
+}
+
+fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
+    let count = node.args.len()
+    if node.name == "IF" {
+        if count < 2 || count > 3 { return error("#VALUE!") }
+        let condition = truth(evaluate(mut book,owner,node.args[0],depth))
+        if condition.tag == "error" { return condition }
+        if condition.n != 0.0 { return evaluate(mut book,owner,node.args[1],depth) }
+        if count == 2 { return boolean(false) }
+        return evaluate(mut book,owner,node.args[2],depth)
+    }
+    if node.name == "IFERROR" {
+        if count != 2 { return error("#VALUE!") }
+        let value = evaluate(mut book,owner,node.args[0],depth)
+        if value.tag != "error" || value.text == "#CYCLE!" || value.text == "#LIMIT!" { return value }
+        return evaluate(mut book,owner,node.args[1],depth)
+    }
+    if node.name == "TRUE" || node.name == "FALSE" {
+        if count != 0 { return error("#VALUE!") }
+        return boolean(node.name == "TRUE")
+    }
+    error("#NAME?")
+}
+
+fn evaluate(mut book: Book, owner: u64, index: u64, depth: u64) -> Value {
+    if depth > 128 { return error("#LIMIT!") }
+    let node = book.cells[owner].tree.nodes[index].clone()
+    if node.op == "text" { return string_value(node.name) }
+    if node.op == "number" { return number(std.num.parse_f64(node.name) ?? return error("#VALUE!")) }
+    if node.op == "error" { return error(node.name) }
+    if node.op == "ref" { return reference_value(mut book,owner,node.region,depth) }
+    if node.op == "name" {
+        if node.name == "TRUE" || node.name == "FALSE" { return boolean(node.name == "TRUE") }
+        return error("#NAME?")
+    }
+    if node.op == "call" { return call_function(mut book,owner,node,depth+1) }
+    let left = evaluate(mut book,owner,node.args[0],depth+1)
+    if node.op == "prefix" || node.op == "%" { return unary(node,left) }
+    if left.tag == "error" { return left }
+    let right = evaluate(mut book,owner,node.args[1],depth+1)
+    binary(node.op,left,right)
+}
+
+pub fn get(mut book: Book, reference: str) -> Value fails { Invalid } {
+    let a = single_cell(reference)?
+    let tab = sheet_index(book,a.tab,0)?
+    cell_value(mut book,tab,a.start,0)
+}
+
+pub fn calculate(text: str) -> Value fails { Invalid } {
+    let book = Book {}
+    let _ = add_sheet(mut book,"Sheet1")?
+    let input = if text.starts_with("=") { text.clone() } else { "=$text" }
+    insert_cell(mut book,parse_cell(0,Address {},input)?)?
+    get(mut book,"A1")?
+}

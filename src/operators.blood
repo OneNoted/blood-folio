@@ -1,0 +1,85 @@
+namespace folio
+
+fn numeric(v: Value) -> Value {
+    if v.tag == "error" { return v.clone() }
+    if v.tag == "text" {
+        let n = try { std.num.parse_f64(v.text.trim())? } catch { _ => return error("#VALUE!") }
+        return number(n)
+    }
+    number(v.n)
+}
+
+fn truth(v: Value) -> Value {
+    if v.tag == "error" || v.tag == "boolean" { return v.clone() }
+    if v.tag == "text" {
+        let s = v.text.to_ascii_uppercase()
+        if s == "TRUE" || s == "FALSE" { return boolean(s == "TRUE") }
+        return error("#VALUE!")
+    }
+    boolean(v.n != 0.0)
+}
+
+fn compare_text(a: str, b: str) -> i64 {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n {
+        if a.byte(i) < b.byte(i) { return -1 }
+        if a.byte(i) > b.byte(i) { return 1 }
+    }
+    a.len().to_i64()-b.len().to_i64()
+}
+
+fn rank(v: Value) -> i64 {
+    if v.tag == "boolean" { return 2 }
+    if v.tag == "text" { return 1 }
+    0
+}
+
+fn compare(a: Value, b: Value) -> i64 {
+    if a.tag != "blank" && b.tag != "blank" && rank(a) != rank(b) { return rank(a)-rank(b) }
+    if a.tag == "text" || b.tag == "text" {
+        return compare_text(a.text.to_ascii_uppercase(),b.text.to_ascii_uppercase())
+    }
+    if a.n < b.n { return -1 }
+    if a.n > b.n { return 1 }
+    0
+}
+
+fn relation(op: str, order: i64) -> Value {
+    if op == "=" { return boolean(order == 0) }
+    if op == "<>" { return boolean(order != 0) }
+    if op == "<" { return boolean(order < 0) }
+    if op == ">" { return boolean(order > 0) }
+    if op == "<=" { return boolean(order <= 0) }
+    boolean(order >= 0)
+}
+
+fn binary(op: str, a: Value, b: Value) -> Value {
+    if a.tag == "error" { return a.clone() }
+    if b.tag == "error" { return b.clone() }
+    if op == "&" { return string_value("${display(a)}${display(b)}") }
+    if precedence(op) == 1 { return relation(op,compare(a,b)) }
+    let x = numeric(a)
+    let y = numeric(b)
+    if x.tag == "error" { return x }
+    if y.tag == "error" { return y }
+    if op == "+" { return number(x.n+y.n) }
+    if op == "-" { return number(x.n-y.n) }
+    if op == "*" { return number(x.n*y.n) }
+    if op == "/" {
+        if y.n == 0.0 { return error("#DIV/0!") }
+        return number(x.n/y.n)
+    }
+    if op == "^" {
+        if x.n == 0.0 && y.n < 0.0 { return error("#DIV/0!") }
+        return number(x.n.pow(y.n))
+    }
+    error("#NAME?")
+}
+
+fn unary(node: Node, v: Value) -> Value {
+    let x = numeric(v)
+    if x.tag == "error" { return x }
+    if node.op == "%" { return number(x.n/100.0) }
+    if node.name == "-" { return number(-x.n) }
+    x
+}
