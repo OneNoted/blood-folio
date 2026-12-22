@@ -66,6 +66,7 @@ pub fn revise(mut state: Session, expected: u64, op: str, location: str, text: s
     }
     let b = state.book.clone()
     if op == "set" { let _ = set_cell(mut b,location,text)? }
+    else if op == "choose" { choose_option(mut b,location,text)? }
     else if op == "sheet" { let _ = add_sheet(mut b,text)? }
     else if op == "clear" { let _ = clear_range(mut b,location)? }
     else if axis_operation(op) { reshape(mut b,op,location)? }

@@ -25,6 +25,22 @@ pub fn edit_rule(mut book: Book, location: str, spec: str, remove: bool) fails {
     book.sheets[r.tab] = move next
 }
 
+pub fn choose_option(mut book: Book, location: str, choice: str) fails { Invalid } {
+    let a = single_cell(book,location)?
+    let tab = sheet_index(book,a.tab,0)?
+    for rule in book.sheets[tab].rules {
+        if rule.kind != "list" || !applies(rule.area,a.start) { continue }
+        for item in rule.choices {
+            if item != choice { continue }
+            let cell = parse_cell(tab,a.start,input_string(item))?
+            let _ = apply_changes(mut book,[cell])?
+            return
+        }
+        fail Invalid { why: "unknown choice for $location" }
+    }
+    fail Invalid { why: "no choice list at $location" }
+}
+
 fn has_rule(sheet: Sheet, at: Address) -> bool {
     for rule in sheet.rules {
         if applies(rule.area,at) { return true }

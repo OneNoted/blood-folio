@@ -42,6 +42,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if op == "define" || op == "undefine" { rebind(mut book,parts.head,parts.tail,op == "undefine")?; return "" }
     if tab_operation(op) { change_sheet(mut book,op,tab_operand(parts.head)?,parts.tail)?; return "" }
     if op == "sort" { sort_range(mut book,parts.head,parts.tail)?; return "" }
+    if op == "choose" { choose_option(mut book,parts.head,parts.tail)?; return "" }
     if op == "validate" || op == "unvalidate" { edit_rule(mut book,parts.head,parts.tail,op == "unvalidate")?; return "" }
     if op == "width" { resize_columns(mut book,parts.head,parts.tail)?; return "" }
     if op == "style" { style_range(mut book,parts.head,parts.tail)?; return "" }

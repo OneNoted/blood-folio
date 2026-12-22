@@ -35,3 +35,18 @@ test "Date and length constraints bound ordinary input and bulk replacement" {
               catch { Invalid { why } => why.contains("length") }
     assert bad && get(mut b,"B1")?.text == "🐙A"
 }
+
+test "Choosing a list option keeps literal text and checks current membership" {
+    let s = session(load("@validate A1 list =1+1,007,TRUE,2028-01-01\nA1@date 0")?)?
+    revise(mut s,0,"choose","A1","=1+1")?
+    assert get(mut s.book,"A1")?.text == "=1+1"
+    revise(mut s,1,"choose","A1","007")?
+    assert get(mut s.book,"A1")?.text == "007"
+    let bad = try { revise(mut s,2,"choose","A1","Other")?; false }
+              catch { Invalid { why } => why.contains("choice") }
+    assert bad && s.revision == 2
+    revise(mut s,2,"undo","","")?
+    assert get(mut s.book,"A1")?.text == "=1+1"
+    let _ = script(mut s.book,"choose A1 TRUE\nexpect A1 TRUE\nchoose A1 2028-01-01")?
+    assert get(mut s.book,"A1")?.text == "2028-01-01"
+}
