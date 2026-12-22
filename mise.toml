@@ -85,3 +85,7 @@ run = "python tools/audit.py"
 run = "python tools/validation.py"
 [tasks.depth]
 run = "python tools/depth.py"
+[tasks.finance]
+run = "python tools/finance.py"
+[tasks.kiln]
+run = "transfusion run -- run examples/kiln.folio examples/kiln.plan"

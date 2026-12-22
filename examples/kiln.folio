@@ -1,0 +1,247 @@
+@name Price Model!$B$3
+@name Borrowed Model!$B$4
+@name Annual Model!$B$5
+@name Discount Model!$B$6
+@name Outside Model!$B$7
+@name Energy Model!$B$8
+@name Batches Model!$B$9
+@name Resale Model!$B$10
+@name OwnerFlows Ledger!$G$2:$G$26
+[Model]
+@width A 28
+@width B 17
+@width C 50
+@validate B3:B4 decimal 0 1000000
+@validate B5:B6 decimal 0 1
+@validate B7:B8 decimal 0 10000
+@validate B9 integer 0 100
+@validate B10 decimal 0 1000000
+A1@header Saltwater Ceramics
+B1@header Kiln study
+C1@header Two years · payments at month end
+A3 Installed price
+B3@input.money 9000
+C3 Includes rewiring and delivery
+A4 Loan principal
+B4@input.money 6000
+C4 Keep below installed price
+A5 Loan rate
+B5@input.percent 7.5%
+C5 Nominal annual rate, monthly installments
+A6 Discount rate
+B6@input.percent 8%
+C6 Nominal annual rate for monthly cash flows
+A7 Firing service per batch
+B7@input.money 62
+A8 Power and wear per batch
+B8@input.money 21
+A9 Batches each month
+B9@input.integer 11
+A10 Resale at 24 months
+B10@input.money 3500
+A12@header Studio cash flow
+B12@header Amount
+C12@header See Ledger for monthly detail
+A13 Initial outlay
+B13@money =Price-Borrowed
+A14 Monthly payment
+B14@money =-PMT(Annual/12,24,Borrowed)
+A15 Total interest
+B15@money =SUM(Ledger!C3:C26)
+A16 Monthly savings after debt
+B16@money =(Outside-Energy)*Batches-B14
+A17@total Discounted net savings
+B17@total.money =NPV(Discount/12,Ledger!G3:G26)+Ledger!G2
+A18 Return per month
+B18@percent =IFERROR(IRR(OwnerFlows),"No root")
+A19 Modified monthly return
+B19@percent =IFERROR(MIRR(OwnerFlows,Annual/12,Discount/12),"No root")
+A20@note Reconciliation
+B20@note =IF(Borrowed>=Price,"Check loan",IF(ROUND(Ledger!E26,2)=0,"Balanced","Check debt"))
+
+[Ledger]
+@width A 11
+@width B 15
+@width C 15
+@width D 15
+@width E 15
+@width F 15
+@width G 17
+A1@header Month
+B1@header Opening debt
+C1@header Interest
+D1@header Principal
+E1@header Closing debt
+F1@header Savings
+G1@header Owner flow
+A2 0
+E2@money =Borrowed
+G2@money =Borrowed-Price
+A3 =A2+1
+B3@money =E2
+C3@money =-IPMT(Annual/12,A3,24,Borrowed)
+D3@money =-PPMT(Annual/12,A3,24,Borrowed)
+E3@money =B3-D3
+F3@money =(Outside-Energy)*Batches
+G3@money =F3-C3-D3+IF(A3=24,Resale,0)
+A4 =A3+1
+B4@money =E3
+C4@money =-IPMT(Annual/12,A4,24,Borrowed)
+D4@money =-PPMT(Annual/12,A4,24,Borrowed)
+E4@money =B4-D4
+F4@money =(Outside-Energy)*Batches
+G4@money =F4-C4-D4+IF(A4=24,Resale,0)
+A5 =A4+1
+B5@money =E4
+C5@money =-IPMT(Annual/12,A5,24,Borrowed)
+D5@money =-PPMT(Annual/12,A5,24,Borrowed)
+E5@money =B5-D5
+F5@money =(Outside-Energy)*Batches
+G5@money =F5-C5-D5+IF(A5=24,Resale,0)
+A6 =A5+1
+B6@money =E5
+C6@money =-IPMT(Annual/12,A6,24,Borrowed)
+D6@money =-PPMT(Annual/12,A6,24,Borrowed)
+E6@money =B6-D6
+F6@money =(Outside-Energy)*Batches
+G6@money =F6-C6-D6+IF(A6=24,Resale,0)
+A7 =A6+1
+B7@money =E6
+C7@money =-IPMT(Annual/12,A7,24,Borrowed)
+D7@money =-PPMT(Annual/12,A7,24,Borrowed)
+E7@money =B7-D7
+F7@money =(Outside-Energy)*Batches
+G7@money =F7-C7-D7+IF(A7=24,Resale,0)
+A8 =A7+1
+B8@money =E7
+C8@money =-IPMT(Annual/12,A8,24,Borrowed)
+D8@money =-PPMT(Annual/12,A8,24,Borrowed)
+E8@money =B8-D8
+F8@money =(Outside-Energy)*Batches
+G8@money =F8-C8-D8+IF(A8=24,Resale,0)
+A9 =A8+1
+B9@money =E8
+C9@money =-IPMT(Annual/12,A9,24,Borrowed)
+D9@money =-PPMT(Annual/12,A9,24,Borrowed)
+E9@money =B9-D9
+F9@money =(Outside-Energy)*Batches
+G9@money =F9-C9-D9+IF(A9=24,Resale,0)
+A10 =A9+1
+B10@money =E9
+C10@money =-IPMT(Annual/12,A10,24,Borrowed)
+D10@money =-PPMT(Annual/12,A10,24,Borrowed)
+E10@money =B10-D10
+F10@money =(Outside-Energy)*Batches
+G10@money =F10-C10-D10+IF(A10=24,Resale,0)
+A11 =A10+1
+B11@money =E10
+C11@money =-IPMT(Annual/12,A11,24,Borrowed)
+D11@money =-PPMT(Annual/12,A11,24,Borrowed)
+E11@money =B11-D11
+F11@money =(Outside-Energy)*Batches
+G11@money =F11-C11-D11+IF(A11=24,Resale,0)
+A12 =A11+1
+B12@money =E11
+C12@money =-IPMT(Annual/12,A12,24,Borrowed)
+D12@money =-PPMT(Annual/12,A12,24,Borrowed)
+E12@money =B12-D12
+F12@money =(Outside-Energy)*Batches
+G12@money =F12-C12-D12+IF(A12=24,Resale,0)
+A13 =A12+1
+B13@money =E12
+C13@money =-IPMT(Annual/12,A13,24,Borrowed)
+D13@money =-PPMT(Annual/12,A13,24,Borrowed)
+E13@money =B13-D13
+F13@money =(Outside-Energy)*Batches
+G13@money =F13-C13-D13+IF(A13=24,Resale,0)
+A14 =A13+1
+B14@money =E13
+C14@money =-IPMT(Annual/12,A14,24,Borrowed)
+D14@money =-PPMT(Annual/12,A14,24,Borrowed)
+E14@money =B14-D14
+F14@money =(Outside-Energy)*Batches
+G14@money =F14-C14-D14+IF(A14=24,Resale,0)
+A15 =A14+1
+B15@money =E14
+C15@money =-IPMT(Annual/12,A15,24,Borrowed)
+D15@money =-PPMT(Annual/12,A15,24,Borrowed)
+E15@money =B15-D15
+F15@money =(Outside-Energy)*Batches
+G15@money =F15-C15-D15+IF(A15=24,Resale,0)
+A16 =A15+1
+B16@money =E15
+C16@money =-IPMT(Annual/12,A16,24,Borrowed)
+D16@money =-PPMT(Annual/12,A16,24,Borrowed)
+E16@money =B16-D16
+F16@money =(Outside-Energy)*Batches
+G16@money =F16-C16-D16+IF(A16=24,Resale,0)
+A17 =A16+1
+B17@money =E16
+C17@money =-IPMT(Annual/12,A17,24,Borrowed)
+D17@money =-PPMT(Annual/12,A17,24,Borrowed)
+E17@money =B17-D17
+F17@money =(Outside-Energy)*Batches
+G17@money =F17-C17-D17+IF(A17=24,Resale,0)
+A18 =A17+1
+B18@money =E17
+C18@money =-IPMT(Annual/12,A18,24,Borrowed)
+D18@money =-PPMT(Annual/12,A18,24,Borrowed)
+E18@money =B18-D18
+F18@money =(Outside-Energy)*Batches
+G18@money =F18-C18-D18+IF(A18=24,Resale,0)
+A19 =A18+1
+B19@money =E18
+C19@money =-IPMT(Annual/12,A19,24,Borrowed)
+D19@money =-PPMT(Annual/12,A19,24,Borrowed)
+E19@money =B19-D19
+F19@money =(Outside-Energy)*Batches
+G19@money =F19-C19-D19+IF(A19=24,Resale,0)
+A20 =A19+1
+B20@money =E19
+C20@money =-IPMT(Annual/12,A20,24,Borrowed)
+D20@money =-PPMT(Annual/12,A20,24,Borrowed)
+E20@money =B20-D20
+F20@money =(Outside-Energy)*Batches
+G20@money =F20-C20-D20+IF(A20=24,Resale,0)
+A21 =A20+1
+B21@money =E20
+C21@money =-IPMT(Annual/12,A21,24,Borrowed)
+D21@money =-PPMT(Annual/12,A21,24,Borrowed)
+E21@money =B21-D21
+F21@money =(Outside-Energy)*Batches
+G21@money =F21-C21-D21+IF(A21=24,Resale,0)
+A22 =A21+1
+B22@money =E21
+C22@money =-IPMT(Annual/12,A22,24,Borrowed)
+D22@money =-PPMT(Annual/12,A22,24,Borrowed)
+E22@money =B22-D22
+F22@money =(Outside-Energy)*Batches
+G22@money =F22-C22-D22+IF(A22=24,Resale,0)
+A23 =A22+1
+B23@money =E22
+C23@money =-IPMT(Annual/12,A23,24,Borrowed)
+D23@money =-PPMT(Annual/12,A23,24,Borrowed)
+E23@money =B23-D23
+F23@money =(Outside-Energy)*Batches
+G23@money =F23-C23-D23+IF(A23=24,Resale,0)
+A24 =A23+1
+B24@money =E23
+C24@money =-IPMT(Annual/12,A24,24,Borrowed)
+D24@money =-PPMT(Annual/12,A24,24,Borrowed)
+E24@money =B24-D24
+F24@money =(Outside-Energy)*Batches
+G24@money =F24-C24-D24+IF(A24=24,Resale,0)
+A25 =A24+1
+B25@money =E24
+C25@money =-IPMT(Annual/12,A25,24,Borrowed)
+D25@money =-PPMT(Annual/12,A25,24,Borrowed)
+E25@money =B25-D25
+F25@money =(Outside-Energy)*Batches
+G25@money =F25-C25-D25+IF(A25=24,Resale,0)
+A26 =A25+1
+B26@money =E25
+C26@money =-IPMT(Annual/12,A26,24,Borrowed)
+D26@money =-PPMT(Annual/12,A26,24,Borrowed)
+E26@money =B26-D26
+F26@money =(Outside-Energy)*Batches
+G26@money =F26-C26-D26+IF(A26=24,Resale,0)

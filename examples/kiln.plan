@@ -1,0 +1,11 @@
+expect-label B14 $270.00
+expect-label B15 $479.94
+expect-label B17 $3,986.15
+expect B20 Balanced
+profile-edit Batches 7
+set Batches 7
+csv Model!A12:B20
+set Annual 0%
+expect-label B14 $250.00
+expect-label B15 $0.00
+expect B20 Balanced

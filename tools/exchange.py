@@ -56,7 +56,7 @@ def split_native(source):
 def libreoffice(root, edited):
     folder = root/"recalculated"
     folder.mkdir()
-    styled = [root/"harbor.xlsx",root/"bindery.xlsx",root/"market.xlsx",root/"intake.xlsx"]
+    styled = [root/"harbor.xlsx",root/"bindery.xlsx",root/"market.xlsx",root/"intake.xlsx",root/"kiln.xlsx"]
     for path in styled:
         folio("xlsx",Path("examples")/(path.stem+".folio"),path)
     from compare import strip_caches, formula_values
