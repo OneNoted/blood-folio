@@ -12,7 +12,7 @@ fn imported_tone(value: str) -> str {
 
 fn imported_format(id: str, custom: Map<str,str>) -> str {
     if custom.lookup(id) is .Some(code) {
-        if code == MONEY_CODE || code == "\$#,##0.00" { return "money" }
+        if code == MONEY_CODE || code == "\$#,##0.00" || code == "\\\$#,##0.00" { return "money" }
         if code == "0.00%" { return "percent" }
         if code == "#,##0.00" { return "decimal" }
         if code == "#,##0" { return "integer" }

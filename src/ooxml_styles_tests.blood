@@ -33,3 +33,13 @@ test "Unknown custom formats fall back to general without interpreting literals"
     let s = read_styles("<styleSheet><numFmts><numFmt numFmtId='164' formatCode='0.00 kg'/></numFmts><cellXfs><xf numFmtId='164'/><xf numFmtId='10'/></cellXfs></styleSheet>")?
     assert s[0].format == "general" && s[1].format == "percent"
 }
+
+test "Dollar format survives Calc escaping of its literal symbol" {
+    let custom = Map.new<str,str>()
+    for code in ["\$#,##0.00","\\\$#,##0.00","\"\$\"#,##0.00"] {
+        custom.insert("165",code)
+        assert imported_format("165",custom) == "money"
+    }
+    custom.insert("165","\\€#,##0.00")
+    assert imported_format("165",custom) == "general"
+}
