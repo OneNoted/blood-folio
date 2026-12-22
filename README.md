@@ -12,3 +12,43 @@ mise install
 mise run test
 mise run run -- --help
 ```
+
+## Estimate a print run
+
+Run `mise run demo` to calculate [three editions](examples/press.folio) using material and selling prices on a second sheet. The shop needs 255 sheets, has 45 left over and expects a surplus of 624.90 if every copy sells. Change Rates B6 to 200 to see the status change to Order paper.
+
+```sh
+mise run run -- calc '=ROUND(120*(0.4+0.12*2)+18,2)'
+mise run run -- get examples/press.folio F5 B7 B8
+mise run run -- source examples/press.folio D2
+mise run run -- csv examples/press.folio 'Rates!A1:B6'
+mise run run -- copy '=B2*Rates!$B$5' 3 0
+mise run run -- shift "'Print runs'!A1:F4" 1 1
+mise run oracle
+```
+
+`get` prints one result per address. `source` retrieves raw input. `csv` exports calculated values with CRLF row endings. A missing range selects the first sheet’s used rectangle. Unqualified addresses refer to the first sheet on the command line and the containing sheet in a formula. `copy` moves every reference in a formula by the given row and column offsets. `shift` translates a single address or range.
+
+## Write a workbook
+
+```text
+[Order]
+A1 Copies
+B1 30
+A2 Total
+B2 =B1*'Price list'!$B$1
+
+[Price list]
+A1 Each
+B1 3.50
+```
+
+Each nonempty row is a sheet header or a cell address followed by whitespace and input. Omit the first header to start in Sheet1. Surround sheet names containing spaces with single quotes in formulas and double any apostrophe inside. Assign each location once. Input is trimmed. Use an initial apostrophe for literal text such as `'007` or `'=not a formula`. Other inputs can be decimals, percentages, TRUE, FALSE, errors, plain text or formulas beginning with =.
+
+Formulas use double-quoted strings, arithmetic operators, postfix percent, comparisons and & for concatenation. Operators of equal precedence associate left to right. Unary signs bind before powers. Use SUM, PRODUCT, MIN, MAX, AVERAGE, COUNT, COUNTA, COUNTBLANK, ROUND, IF and IFERROR. Aggregates ignore referenced text and logical values for arithmetic. IF calculates only the selected branch. A circular reference reports #CYCLE! and cannot be masked by IFERROR. Calculation errors are cell values. Invalid source files and command arguments exit with status 2.
+
+## Scope
+
+Numbers are binary64. Rounding can differ from decimal arithmetic near ties. Text comparisons and sheet lookup ignore ASCII case. A workbook can have up to 256 sheets and 100,000 stored cells on a sparse A1 to XFD1048576 grid. Each aggregate or CSV selection accepts up to 100,000 locations. Formulas have limits of 1,024 nodes and 64 nested levels. Evaluation beyond 128 recursive steps reports #LIMIT!. Workbooks and CSV output are limited to 16 MiB. CSV contains literal text as entered, so review untrusted input before opening exported CSV in software that interprets formulas.
+
+`mise run oracle` checks the print budget against Python decimal arithmetic and compares 200 generated range results against independent list calculations.

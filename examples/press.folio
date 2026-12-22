@@ -1,0 +1,53 @@
+[Print runs]
+A1 Edition
+B1 Copies
+C1 Inks
+D1 Print cost
+E1 Revenue
+F1 Surplus
+
+A2 Low Tide
+B2 120
+C2 2
+D2 =ROUND(B2*(Rates!$B$2+Rates!$B$3*C2)+C2*Rates!$B$4,2)
+E2 =ROUND(B2*Rates!$B$5,2)
+F2 =ROUND(E2-D2,2)
+
+A3 Harbor, noon
+B3 75
+C3 3
+D3 =ROUND(B3*(Rates!$B$2+Rates!$B$3*C3)+C3*Rates!$B$4,2)
+E3 =ROUND(B3*Rates!$B$5,2)
+F3 =ROUND(E3-D3,2)
+
+A4 Night ferry
+B4 60
+C4 4
+D4 =ROUND(B4*(Rates!$B$2+Rates!$B$3*C4)+C4*Rates!$B$4,2)
+E4 =ROUND(B4*Rates!$B$5,2)
+F4 =ROUND(E4-D4,2)
+
+A5 Total
+B5 =SUM(B2:B4)
+D5 =ROUND(SUM(D2:D4),2)
+E5 =ROUND(SUM(E2:E4),2)
+F5 =ROUND(SUM(F2:F4),2)
+
+A7 Stock left
+B7 =Rates!B6-B5
+A8 Status
+B8 =IF(B7<0,"Order paper","Ready")
+
+[Rates]
+A1 Material
+B1 Rate
+A2 Paper per copy
+B2 0.4
+A3 Ink per pass
+B3 0.12
+A4 Master per ink
+B4 9
+A5 Price per copy
+B5 3.5
+A6 Sheets on hand
+B6 300
