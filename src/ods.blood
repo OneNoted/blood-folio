@@ -1,0 +1,83 @@
+namespace folio
+
+const ODS_TYPE: str = "application/vnd.oasis.opendocument.spreadsheet"
+const ODF_NAMESPACE: str = "urn:oasis:names:tc:opendocument:xmlns:"
+
+fn ods_manifest() -> str {
+    let output = "$XML_HEADER<manifest:manifest xmlns:manifest=\"${ODF_NAMESPACE}manifest:1.0\" manifest:version=\"1.3\">"
+    output.push("<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"$ODS_TYPE\"/>")
+    output.push("<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>")
+    output.push("</manifest:manifest>")
+    output
+}
+
+fn ods_names(book: Book) -> str fails { Invalid } {
+    if book.names.len() == 0 { return "" }
+    let text = "<table:named-expressions>"
+    for d in book.names {
+        if d.broken { fail Invalid { why: "broken named range '${d.name}'" } }
+        let base = Area { tab: d.target.tab.clone(), start: Address { fixed_row: true, fixed_column: true } }
+        let anchor = xml_text(odf_address(base))
+        let region = xml_text(odf_address(d.target))
+        text.push("<table:named-range table:name=\"${xml_text(d.name)}\" table:base-cell-address=\"$anchor\" table:cell-range-address=\"$region\"/>")
+    }
+    text.push("</table:named-expressions>")
+    text
+}
+
+fn ods_sheet(mut book: Book, tab: u64, order: Vec<OrderedCell>, mut pos: u64, mut out: str) fails { Invalid } {
+    let title = book.sheets[tab].name.clone()
+    if book.sheets[tab].rules.len() != 0 { fail Invalid { why: "unsupported ODS validation on '$title'" } }
+    out.push("<table:table table:name=\"${xml_text(title)}\">")
+    let width = book.sheets[tab].columns
+    if width == 0 { width = 1 }
+    out.push("<table:table-column table:number-columns-repeated=\"$width\"/>")
+    let row: u64 = 0
+    let column: u64 = 0
+    while pos < order.len() {
+        let i = order[pos].slot
+        if book.cells[i].tab != tab { break }
+        let at = book.cells[i].at
+        let value = cell_value(mut book,tab,at,0)
+        if at.row != row {
+            if row > 0 { out.push("</table:table-row>") }
+            if at.row > row+1 {
+                out.push("<table:table-row table:number-rows-repeated=\"${at.row-row-1}\"><table:table-cell/></table:table-row>")
+            }
+            out.push("<table:table-row>")
+            column = 0
+            row = at.row
+        }
+        if at.column > column+1 {
+            out.push("<table:table-cell table:number-columns-repeated=\"${at.column-column-1}\"/>")
+        }
+        column = at.column
+        let entry = try { ods_cell(book,book.cells[i],value)? }
+                    catch { Invalid { why } => fail Invalid { why: "$title!${cell_name(at)}: $why" } }
+        out.push(entry)
+        if out.len() > 16777216 { fail Invalid { why: "ODS content exceeds 16 MiB" } }
+        pos += 1
+    }
+    if row == 0 { out.push("<table:table-row><table:table-cell/>") }
+    out.push("</table:table-row></table:table>")
+}
+
+pub fn ods(mut book: Book) -> Vec<u8> fails { Invalid } {
+    if book.sheets.len() == 0 { fail Invalid { why: "expected a workbook with sheets" } }
+    let writer = PackageWriter {}
+    add_part(mut writer,"mimetype",ODS_TYPE)?
+    add_part(mut writer,"META-INF/manifest.xml",ods_manifest())?
+    let body = "$XML_HEADER<office:document-content office:version=\"1.3\""
+    for ns in ["office","table","text","style"] {
+        body.push(" xmlns:$ns=\"${ODF_NAMESPACE}$ns:1.0\"")
+    }
+    body.push(" xmlns:number=\"${ODF_NAMESPACE}datastyle:1.0\" xmlns:of=\"${ODF_NAMESPACE}of:1.2\"")
+    body.push("><office:body><office:spreadsheet>")
+    let order = cell_order(book)
+    let pos: u64 = 0
+    for tab in 0..book.sheets.len() { ods_sheet(mut book,tab,order,mut pos,mut body)? }
+    body.push(ods_names(book)?)
+    body.push("</office:spreadsheet></office:body></office:document-content>")
+    add_part(mut writer,"content.xml",body)?
+    writer.archive.to_bytes()
+}
