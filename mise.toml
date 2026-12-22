@@ -1,4 +1,5 @@
 [tools]
+node = "26.13.1"
 python = "3.14.7"
 rust = "1.96.1"
 
@@ -40,3 +41,9 @@ run = "python tools/exchange.py --libreoffice"
 
 [tasks.protocol]
 run = "python tools/protocol.py"
+
+[tasks.editor]
+run = "python tools/editor.py"
+
+[tasks.browser]
+run = "node tools/editor-test.mjs"

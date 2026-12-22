@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Folio · Workbook</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/folio.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 34 36" aria-hidden="true"><path fill="#14654d" d="M1 6 22 1v25L1 34Z"/><path fill="#6ec29b" d="m9 8 24-5-8 22-16 7Z"/><path fill="#17483d" d="m9 8 13-3v21l-13 6Z"/><path stroke="white" stroke-width="2" d="m12 13 7-2m-7 7 7-2m-7 7 5-1.6"/></svg>
+      Folio
+    </div>
+    <span class="divider"></span>
+    <input id="title" value="Workbook" maxlength="80" aria-label="Download filename" spellcheck="false">
+    <span class="spacer"></span>
+    <span id="session"><span></span>Local session</span>
+    <button id="new" data-icon="new" title="New workbook"><span>New</span></button>
+    <button id="open" data-icon="folder" title="Open a local file"><span>Open</span></button>
+    <input id="file" type="file" accept=".folio,.xlsx,.csv,.tsv" hidden>
+    <div class="menu-anchor">
+      <button id="save" class="primary" data-icon="download" aria-haspopup="true" aria-expanded="false"><span>Download</span><i data-icon="down"></i></button>
+      <div id="save-menu" class="menu" hidden>
+        <button data-save="xlsx">Excel workbook <small>.xlsx</small></button>
+        <button data-save="folio">Folio source <small>.folio</small></button>
+        <button data-save="csv">Current sheet <small>.csv</small></button>
+      </div>
+    </div>
+  </header>
+  <nav aria-label="Formatting and editing">
+    <div id="tools">
+      <button id="undo" data-icon="undo" title="Undo (Ctrl Z)"></button>
+      <button id="redo" data-icon="redo" title="Redo (Ctrl Shift Z)"></button>
+      <span class="divider"></span>
+      <button id="copy" data-icon="copy" title="Copy (Ctrl C)"></button>
+      <button id="paste" data-icon="paste" title="Paste (Ctrl V)"></button>
+      <span class="divider"></span>
+      <button id="money" title="Dollar amount" class="symbol">$</button>
+      <button id="percent" title="Percentage" class="symbol">%</button>
+      <select id="format" aria-label="Number format" title="Number format">
+        <option value="general">General</option>
+        <option value="integer">Integer</option>
+        <option value="decimal">Decimal</option>
+        <option value="money">Currency</option>
+        <option value="percent">Percent</option>
+      </select>
+      <span class="divider"></span>
+      <i data-icon="palette"></i>
+      <select id="tone" aria-label="Cell style" title="Cell style">
+        <option value="plain">Plain</option>
+        <option value="header">Heading</option>
+        <option value="total">Total</option>
+        <option value="note">Note</option>
+        <option value="input">Input</option>
+        <option value="reset">Reset all</option>
+      </select>
+      <span class="divider"></span>
+      <button id="sum" data-icon="sum" title="Sum selection into the first cell below"></button>
+      <button id="fill-down" data-icon="fillDown" title="Fill down (Ctrl D)"></button>
+      <button id="fill-right" data-icon="fillRight" title="Fill right (Ctrl R)"></button>
+      <button id="clear" data-icon="erase" title="Clear contents (Delete)"></button>
+      <button id="width" data-icon="width" title="Set column width"></button>
+      <span class="spacer"></span>
+    </div>
+    <button id="inspector" data-icon="side" aria-pressed="true" title="Toggle selection details">Details</button>
+  </nav>
+  <div id="bar">
+    <input id="address" aria-label="Jump to address" spellcheck="false" autocomplete="off">
+    <span id="fx">ƒx</span>
+    <textarea id="formula" rows="1" autocomplete="off" spellcheck="false" aria-label="Formula or value"></textarea>
+    <button id="cancel" data-icon="x" title="Cancel (Escape)"></button>
+    <button id="apply" data-icon="check" title="Apply (Enter)"></button>
+  </div>
+  <main>
+    <section>
+      <div id="sheet" tabindex="0" role="region" aria-label="Spreadsheet">
+        <table id="grid" role="grid" aria-label="Workbook cells"></table>
+      </div>
+      <div id="bottom">
+        <button id="add" data-icon="plus" title="Add a worksheet"></button>
+        <div id="tabs"></div>
+        <span class="spacer"></span>
+        <div id="page">
+          <button id="prev" data-icon="up" title="Previous 60 rows"></button>
+          <button id="next" data-icon="down" title="Next 60 rows"></button>
+        </div>
+      </div>
+    </section>
+    <aside id="panel">
+      <div id="aside-title"><i data-icon="chart"></i>Selection<button id="hide" data-icon="x" title="Hide selection details"></button></div>
+      <div id="details"></div>
+    </aside>
+  </main>
+  <footer>
+    <span id="state" role="status">Opening workbook…</span>
+    <span id="summary"></span>
+    <span class="spacer"></span>
+    <button id="help" data-icon="keyboard">Shortcuts</button>
+  </footer>
+  <dialog id="guide">
+    <div class="dialog-title">Working in Folio<button data-close data-icon="x" title="Close"></button></div>
+    <p>Click a cell and type, or double-click to edit in the formula bar. Drag across cells to select a range. Drag a column edge to resize it.</p>
+    <dl>
+      <dt>Move or extend selection</dt><dd>Arrows / Shift + arrows</dd>
+      <dt>Edit the current cell</dt><dd>F2</dd>
+      <dt>Apply or cancel</dt><dd>Enter / Esc</dd>
+      <dt>Jump to an address</dt><dd>Ctrl G</dd>
+      <dt>Copy or paste</dt><dd>Ctrl C / V</dd>
+      <dt>Paste displayed values</dt><dd>Ctrl Shift V</dd>
+      <dt>Fill down or right</dt><dd>Ctrl D / R</dd>
+      <dt>Undo or redo</dt><dd>Ctrl Z / Ctrl Shift Z</dd>
+      <dt>Download Folio source</dt><dd>Ctrl S</dd>
+    </dl>
+    <p>An internal copy shifts formulas. External text pastes as values. Use the formula bar for a new expression.</p>
+    <p>This workbook lives in the local process. Download your changes before stopping it. Import and export cover supported formulas and formatting only.</p>
+  </dialog>
+  <dialog id="entry">
+    <form method="dialog">
+      <div class="dialog-title" id="question"></div>
+      <input id="answer" required autocomplete="off">
+      <div class="actions"><button type="button" data-close>Cancel</button><button class="primary">Apply</button></div>
+    </form>
+  </dialog>
+  <div id="notice" role="alert" hidden></div>
+</body>
+</html>
