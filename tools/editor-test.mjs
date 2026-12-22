@@ -2,7 +2,7 @@ import {spawn} from "node:child_process"
 import {once} from "node:events"
 import {mkdtemp, mkdir, rm, writeFile, readFile} from "node:fs/promises"
 import {tmpdir} from "node:os"
-import {join, resolve} from "node:path"
+import {join} from "node:path"
 import {createInterface} from "node:readline"
 import assert from "node:assert/strict"
 import {setTimeout as delay} from "node:timers/promises"
@@ -71,6 +71,31 @@ async function key(key,modifiers=0) {
   await call("Input.dispatchKeyEvent",{type:"keyUp",key,modifiers})
 }
 
+async function jump(location) {
+  await evaluate("document.getElementById('address').focus()")
+  await call("Input.insertText",{text:location})
+  await key("Enter")
+  await waitFor("document.activeElement.id==='sheet' && document.getElementById('address').value==="+JSON.stringify(location))
+}
+
+async function edit(text) {
+  await key("F2")
+  await evaluate("document.getElementById('formula').select()")
+  await call("Input.insertText",{text})
+  await key("Enter")
+}
+
+async function saved(name) {
+  for (let i=0;i<60;i++) {
+    try { return await readFile(name) }
+    catch (err) {
+      if (err.code!=="ENOENT") throw err
+      await delay(50)
+    }
+  }
+  throw new Error("Missing browser download")
+}
+
 async function stop(proc,signal) {
   if (!proc || proc.exitCode!==null || proc.signalCode) return
   const exit = once(proc,"exit")
@@ -120,12 +145,66 @@ try {
   await waitFor("document.querySelector('#cell-G2')?.textContent==='$533.70'")
   await click("#redo")
   await waitFor("document.querySelector('#cell-G2')?.textContent==='$376.20'")
+  await click("#cell-G2")
+  await waitFor("document.querySelector('#details .link')?.textContent.includes('F2')")
+  await click("#details .link")
+  await waitFor("document.querySelector('#address').value==='F2'")
+  await click("#tabs button:last-child")
+  await waitFor("document.querySelector('#cell-A1')?.textContent==='Print settings'")
+  await click("#cell-B5")
+  await edit("5")
+  await waitFor("document.querySelector('#cell-B5')?.textContent==='$5.00'")
+  await click("#tabs button")
+  await waitFor("document.querySelector('#cell-G2')?.textContent==='$436.20'")
+  await jump("B20")
+  await edit("=B2*2")
+  await waitFor("document.querySelector('#cell-B20').textContent==='360'")
+  await jump("B20:B22")
+  await click("#fill-down")
+  await waitFor("document.querySelector('#cell-B22').textContent==='180'")
+  await click("#money")
+  await waitFor("document.querySelector('#cell-B22').textContent==='$180.00'")
+  await click("#sum")
+  await waitFor("document.querySelector('#cell-B23').textContent==='820'")
+  await edit("=bad(")
+  await waitFor("document.querySelector('#notice:not([hidden])')?.textContent.includes('expression')")
+  assert.equal(await evaluate("document.querySelector('#cell-B23').textContent"),"820")
+  await key("Escape")
+  await jump("XFD1048576")
+  await edit("=B23")
+  await waitFor("document.querySelector('#cell-XFD1048576')?.textContent==='820'")
+  await jump("A1")
+  await call("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:profile})
+  await click("#save")
+  await click("[data-save=xlsx]")
+  const filename = join(profile,"Harbor editions.xlsx")
+  const bytes = await saved(filename)
+  assert.equal(bytes.subarray(0,2).toString(),"PK")
+  await click("#new")
+  await waitFor("document.querySelector('#entry').open")
+  await click("#entry .primary")
+  await waitFor("document.querySelector('#cell-A1')?.textContent===''")
+  const root = (await call("DOM.getDocument")).root
+  const {nodeId} = await call("DOM.querySelector",{nodeId:root.nodeId,selector:"#file"})
+  await call("DOM.setFileInputFiles",{nodeId,files:[filename]})
+  await waitFor("document.querySelector('#cell-B22')?.textContent==='$180.00'")
+  await waitFor("document.querySelector('#cell-G2')?.textContent==='$436.20'")
+  await jump("B20")
+  await evaluate("window.transfer = new DataTransfer(); document.querySelector('#sheet').dispatchEvent(new ClipboardEvent('copy',{clipboardData:transfer,cancelable:true}))")
+  await jump("C20")
+  await evaluate("document.querySelector('#sheet').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,cancelable:true}))")
+  await waitFor("document.querySelector('#formula').value==='=C2*2'")
+  await jump("C21")
+  await evaluate("transfer.setData('text/plain','=2+4'); document.querySelector('#sheet').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,cancelable:true}))")
+  await waitFor("document.querySelector('#cell-C21')?.textContent==='=2+4'")
+  await jump("A1")
   await dimensions(390,750)
   await evaluate("document.querySelector('#hide').click()")
+  await evaluate("document.querySelector('#notice').hidden=true")
   await capture("mobile.png")
   assert.equal(await evaluate("document.documentElement.scrollWidth"),390)
   assert.deepEqual(failures,[])
-  console.log("The editor opened, rendered a selection chart, edited the grid and traversed history.")
+  console.log("Editor chart, keyboard edits, history, linked sheets, fill, formatting, grid edge, failed edits and XLSX downloads passed.")
 } finally {
   await stop(chromium,"SIGTERM")
   await stop(server,"SIGINT")
