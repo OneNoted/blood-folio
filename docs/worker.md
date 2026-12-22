@@ -58,3 +58,5 @@ Search payloads are one quoted TSV row of three fields. Leave the range empty to
 Audit and impact offsets count matching cells, starting from zero. Trace records evaluated steps and the first closed cycle reached from a cold workbook copy. Impact follows all static references, including inactive branches. A path from a cell to itself requires a nonempty feedback path. An unreachable target gives an empty array.
 
 A view includes the current sheet’s `rules` array. Each rule has an unqualified `address`, its `kind`, a canonical `spec` and a list of `choices`. To store a dropdown option literally, send `choose` with that exact spelling. Reuse the full target address to change or remove a rule.
+
+For a cold profile, send `profile` with an empty location for the workbook or a single cell for a targeted read. For incremental work send `profile-edit` with a cell location and a proposed input as the payload. Blank input clears the cell. Both requests require the current revision and return JSON without advancing history. The [profiling guide](releases/v0.16.0.md) explains the counters.

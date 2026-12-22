@@ -57,7 +57,7 @@ Formulas use double-quoted strings, arithmetic operators, postfix percent, compa
 
 ## Scope
 
-Numbers are binary64. Rounding can differ from decimal arithmetic near ties. Text comparisons and sheet lookup ignore ASCII case. A workbook can have up to 256 sheets and 100,000 stored cells on a sparse A1 to XFD1048576 grid. Each aggregate or CSV selection accepts up to 100,000 locations. Formulas have limits of 1,024 nodes and 64 nested levels. Evaluation beyond 128 recursive steps reports #LIMIT!. Workbooks and CSV output are limited to 16 MiB. CSV contains literal text as entered, so review untrusted input before opening exported CSV in software that interprets formulas.
+Numbers are binary64. Rounding can differ from decimal arithmetic near ties. Text comparisons and sheet lookup ignore ASCII case. A workbook can have up to 256 sheets and 100,000 stored cells on a sparse A1 to XFD1048576 grid. Each aggregate or CSV selection accepts up to 100,000 locations. Formulas have limits of 1,024 nodes and 64 nested levels. Deep dependency chains use an explicit stack. Workbooks and CSV output are limited to 16 MiB. CSV contains literal text as entered, so review untrusted input before opening exported CSV in software that interprets formulas.
 
 `mise run oracle` checks the print budget against Python decimal arithmetic and compares 200 generated range results against independent list calculations.
 
@@ -130,3 +130,7 @@ Open `mise run editor -- examples/checklist.folio` for a broken estimate. Choose
 ## Validate inputs
 
 Open `mise run editor -- examples/intake.folio` and choose a destination in column B. Use **Arrange → Validate inputs** to set ranges, or list them with `mise run run -- rules examples/intake.folio`. The [validation guide](docs/releases/v0.15.0.md) covers batch acceptance, audits and Excel restrictions. Run `mise run validation` to test native and XLSX forms.
+
+## Measure recalculation
+
+Run `mise run run -- profile examples/intake.folio D2 45` to see which formulas would recalculate after changing the copy count. Use **Work** in workbook review for a clickable ranking. Scripts accept `profile`, `profile CELL` and `profile-edit CELL INPUT` for a tabular report. See the [profiling guide](docs/releases/v0.16.0.md) for the meaning of the counters and `mise run depth` for deep dependency tests.
