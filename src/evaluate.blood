@@ -31,6 +31,8 @@ fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     let kind = family(node.name)
     if kind == "aggregate" { return aggregate(mut book,owner,node,depth) }
     if kind == "conditional" { return conditional(mut book,owner,node,depth) }
+    if kind == "product" { return sum_product(mut book,owner,node,depth) }
+    if kind == "axis" { return axis_value(book,owner,node) }
     if kind == "lookup" {
         return try { lookup(mut book,owner,node,depth)? } catch { Invalid { why } => error(why) }
     }
