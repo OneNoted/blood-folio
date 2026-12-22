@@ -106,3 +106,7 @@ Try `mise run editor -- examples/bindery.folio` or `mise run schedule` to see ho
 ## Named ranges
 
 Run `mise run market` or open `mise run editor -- examples/market.folio` and type Tickets in the address box. Use **Arrange → Named ranges** to choose, rename or reassign a range. The [names guide](docs/releases/v0.9.0.md) covers formula uses, scripted edits, tracing, and Excel import limits.
+
+## Cleaning imported records
+
+Try `mise run crates` to turn a mixed CSV manifest into packing labels. The [text guide](docs/releases/v0.10.0.md) covers Unicode positions, case mapping, cleanup, joins, replacement, search and export. Use `mise run strings` to check 250 expressions against Python.
