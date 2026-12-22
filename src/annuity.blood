@@ -1,7 +1,7 @@
 namespace folio
 
 fn annuity_function(name: str) -> bool {
-    name == "PV" || name == "FV" || name == "PMT" || name == "NPER"
+    name == "PV" || name == "FV" || name == "PMT" || name == "NPER" || name == "IPMT" || name == "PPMT"
 }
 
 fn periodic_log(rate: f64) -> f64 {
@@ -62,16 +62,14 @@ fn financial_args(mut book: Book, owner: u64, node: Node, depth: u64, minimum: u
 }
 
 fn annuity(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { Invalid } {
+    if node.name == "IPMT" || node.name == "PPMT" { return payment_part(mut book,owner,node,depth)? }
     let a = financial_args(mut book,owner,node,depth,3,5)?
     let rate = a[0]
     if rate <= -1.0 { return error("#NUM!") }
     let due = a[4] != 0.0
     if node.name == "NPER" { return duration(rate,a[1],a[2],a[3],due) }
     let f = factors(rate,a[1],due)
-    if node.name == "PMT" {
-        if f.payments == 0.0 { return error("#DIV/0!") }
-        return number(-(a[2]*f.initial+a[3]*f.final)/f.payments)
-    }
+    if node.name == "PMT" { return installment(f,a[2],a[3]) }
     if node.name == "PV" {
         if f.initial == 0.0 { return error("#NUM!") }
         return number(-(a[2]*f.payments+a[3]*f.final)/f.initial)
