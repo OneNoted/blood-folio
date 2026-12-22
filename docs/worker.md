@@ -10,6 +10,9 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 | --- | --- | --- | --- |
 | view | range or empty | | JSON view including current revision |
 | inspect | range | | JSON selection statistics |
+| functions | search term or empty | | JSON function directory |
+| assist | UTF-16 cursor position | formula draft | JSON suggestions and argument context |
+| preview | cell | proposed input | JSON result and impact |
 | set | cell | UTF-8 input | revision |
 | clear | range | | revision |
 | style | range | tone, format, tone.format or reset | revision |
@@ -38,3 +41,5 @@ Run `mise run protocol` for executable framing examples in [tools/protocol.py](.
 Views include a `names` array with `name` and `reference` strings. A deleted target has reference `#REF!`. Resolve locations on other tabs with qualified ranges when defining names.
 
 Inspection reports a `distribution` with lower and upper quartiles, median, sample deviation and histogram bins. Each bin includes values up to and including `high`, excluding entries already counted in earlier bins. Two-column selections include a `fit` with paired row count, slope, intercept and correlation coefficient. Empty strings indicate unavailable statistics.
+
+For `assist`, supply a zero-based UTF-16 offset. A surrogate pair cannot be split. Replace the half-open interval from `start` to `end` with a suggestion’s `insert` string or the nonempty `anchor` string to cycle references. The `argument` index is one-based and 0 outside calls. Preview returns `tag`, `display`, `label`, `inputs`, `changed` and `downstream`. Discard stale preview results if the draft, caret, destination or workbook revision changed.

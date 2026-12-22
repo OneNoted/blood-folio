@@ -114,3 +114,7 @@ Try `mise run crates` to turn a mixed CSV manifest into packing labels. The [tex
 ## Statistics and charts
 
 Run `mise run calibration` for a printing-time estimate. Open `mise run editor -- examples/calibration.folio` and select A2:B13 to explore the fitted line. See the [statistics guide](docs/releases/v0.11.0.md) for histogram bins, paired observations and workbook formulas. Run `mise run statistics` for independent comparisons.
+
+## Formula tools
+
+Use **ƒx** in the editor or `mise run run -- functions regression` to search by purpose. Press F4 over a reference to cycle anchors and F9 to preview a draft. The [formula editing guide](docs/releases/v0.12.0.md) covers suggestions, keyboard use and dependency impact. Run `mise run assistance` for worker-level verification.
