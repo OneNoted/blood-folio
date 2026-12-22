@@ -45,3 +45,10 @@ fn typed_input(text: str) -> Value {
     let n = try { std.num.parse_f64(text)? } catch { _ => return string_value(text) }
     number(n)
 }
+
+fn input_string(text: str) -> str {
+    if !text.starts_with("=") && !text.starts_with("'") && typed_input(text).tag == "text" {
+        return text.clone()
+    }
+    "'$text"
+}

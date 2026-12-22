@@ -2,12 +2,22 @@ namespace folio
 
 fn is_excel(path: str) -> bool { path.to_ascii_uppercase().ends_with(".XLSX") }
 
+fn table_separator(path: str) -> u8 {
+    let name = path.to_ascii_uppercase()
+    if name.ends_with(".CSV") { return 44u8 }
+    if name.ends_with(".TSV") { return 9u8 }
+    0u8
+}
+
 fn read_book(path: str) -> Book needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if is_excel(path) { return read_xlsx(std.sys.Fs.read(path)?)? }
+    let sep = table_separator(path)
+    if sep != 0 { return table_book(std.sys.Fs.read_text(path)?,sep,"auto")? }
     load(std.sys.Fs.read_text(path)?)?
 }
 
 fn write_book(mut book: Book, path: str, excel: bool) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if table_separator(path) != 0 { fail Invalid { why: "choose a workbook output, or use csv to export values" } }
     if excel {
         let data = xlsx(mut book)?
         std.sys.Fs.write(path,data.view_of())?

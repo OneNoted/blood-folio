@@ -1,0 +1,58 @@
+namespace folio
+
+fn table_input(text: str, mode: str) -> str {
+    if text == "" { return "" }
+    if mode == "formulas" { return text.clone() }
+    if mode == "text" || text.trim() != text || text.starts_with("'") || text.starts_with("=") {
+        return input_string(text)
+    }
+    let kind = typed_input(text).tag
+    if kind == "boolean" { return text.clone() }
+    if kind != "number" { return input_string(text) }
+    let i: u64 = 0
+    if text.starts_with("+") || text.starts_with("-") { i = 1 }
+    if text.len() > i+1 && text.byte(i) == '0' && digit(text.byte(i+1)) {
+        return input_string(text)
+    }
+    let digits: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if c == 'e' || c == 'E' { break }
+        if digit(c) { digits += 1 }
+        i += 1
+    }
+    if digits > 15 { return input_string(text) }
+    text.clone()
+}
+
+pub fn paste_table(mut book: Book, location: str, table: Table, mode: str) -> u64 fails { Invalid } {
+    if mode != "auto" && mode != "text" && mode != "formulas" {
+        fail Invalid { why: "expected auto, text or formulas input mode" }
+    }
+    let a = single_cell(location)?
+    let tab = sheet_index(book,a.tab,0)?
+    let origin = a.start
+    let cells: Vec<Cell> = []
+    let nodes: u64 = 0
+    if origin.row+table.rows.len() > MAX_ROW+1 { fail Invalid { why: "table exceeds row limit" } }
+    for y in 0..table.rows.len() {
+        let row = table.rows[y]
+        if origin.column+row.len() > MAX_COLUMN+1 { fail Invalid { why: "table exceeds column limit" } }
+        for x in 0..row.len() {
+            let at = Address { row: origin.row+y, column: origin.column+x }
+            let cell = try { parse_cell(tab,at,table_input(row[x],mode))? }
+                       catch { Invalid { why } => fail Invalid { why: "${cell_name(at)}: $why" } }
+            nodes += cell.tree.nodes.len()
+            if nodes > 500000 || cells.len() >= 100000 { fail Invalid { why: "table expansion exceeds workbook limits" } }
+            cells.push(move cell)
+        }
+    }
+    apply_changes(mut book,cells)?
+}
+
+pub fn table_book(text: str, sep: u8, mode: str) -> Book fails { Invalid } {
+    let book = load("")?
+    let table = parse_table(text,sep)?
+    let _ = paste_table(mut book,"A1",table,mode)?
+    book
+}

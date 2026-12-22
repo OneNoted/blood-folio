@@ -21,13 +21,6 @@ struct ImportBudget {
     nodes: u64 = 0
 }
 
-fn input_string(text: str) -> str {
-    if !text.starts_with("=") && !text.starts_with("'") && typed_input(text).tag == "text" {
-        return text.clone()
-    }
-    "'$text"
-}
-
 fn input_value(cell: InputCell, strings: Vec<str>) -> str fails { Invalid } {
     let v = cell.value.trim()
     let kind = cell.kind
