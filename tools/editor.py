@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = {"/": "index.html", "/folio.css": "folio.css", "/app.js": "app.js",
-          "/details.js":"details.js", "/grid.js": "grid.js", "/icons.js": "icons.js", "/client.js":"client.js"}
+          "/charts.js":"charts.js", "/details.js":"details.js", "/grid.js": "grid.js", "/icons.js": "icons.js", "/client.js":"client.js"}
 MAX_BODY = 33558528
 
 

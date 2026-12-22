@@ -1,3 +1,4 @@
+import {preview} from "./charts.js"
 import {$,node} from "./grid.js"
 
 function entry(host,label,value) {
@@ -69,10 +70,20 @@ export function details(range,stats,grid,jump) {
   }
   if (stats.numbers) {
     host.append(node("h3","","Sum"),node("h2","",label(stats.total)))
-    if (numbers.length===stats.numbers && numbers.length>=2 && numbers.length<=48) {
-      host.append(chart(numbers,jump))
+    if (stats.numbers>=2) {
+      const values = numbers.length===stats.numbers && numbers.length<=48 ? chart(numbers,jump) : null
+      host.append(preview(range,numbers,stats,values,jump,label))
+    }
+    if (stats.fit.pairs>=2) {
+      const fixed = n => !n ? "—" : Number.isFinite(+n) ? String(+Number(n).toPrecision(6)) : n
+      entry(host,"Paired rows",stats.fit.pairs)
+      entry(host,"Slope",fixed(stats.fit.slope))
+      entry(host,"Intercept",fixed(stats.fit.intercept))
+      entry(host,"Correlation",fixed(stats.fit.correlation))
     }
     entry(host,"Average",label(stats.average))
+    entry(host,"Median",label(stats.distribution.median))
+    if (stats.distribution.deviation) entry(host,"Sample SD",label(stats.distribution.deviation))
     entry(host,"Minimum",label(stats.low))
     entry(host,"Maximum",label(stats.high))
   }
