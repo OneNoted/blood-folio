@@ -76,3 +76,9 @@ mise run exchange
 ```
 
 All commands can open .xlsx files. Use a fresh destination. Folio preserves supported cell values and formulas, discarding presentation and other workbook features. See the [interchange guide](docs/releases/v0.3.0.md) for limitations and the independent LibreOffice recalculation test.
+
+## Tables and editor integration
+
+Open a CSV or TSV file wherever you would use a workbook path. To populate an existing model, use `mise run run -- paste examples/press.folio Rates!B2 prices.csv result.xlsx`. Automatic import keeps formulas literal. See the [table and selection guide](docs/releases/v0.4.0.md) for other modes.
+
+Use `view FILE RANGE` for sparse JSON data, `inspect FILE RANGE` for statistics, or the [worker protocol](docs/worker.md) to keep edits, recalculation state and undo history in memory. Run `mise run protocol` for a pipe and table integration test.

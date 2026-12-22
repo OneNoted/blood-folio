@@ -1,0 +1,27 @@
+# Worker protocol
+
+Start `mise run run -- worker` with an optional workbook path. One process owns one in-memory workbook. Close standard input to stop it. A new process starts with revision zero. The initial command line path is the only file the worker opens directly.
+
+Each request starts with a 4-byte unsigned little-endian length, then exactly that many bytes. The message holds three LF-terminated UTF-8 fields followed by the remaining payload bytes. Fields are operation, decimal revision, and location. The third field can be empty, in which case its line break is still required. Each field can contain up to 1,024 bytes. The entire body can hold 33,558,528 bytes, including fields.
+
+Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors are UTF-8. Invalid frame lengths and truncated frames terminate the process. A failed operation returns an error and leaves the process ready for the next message.
+
+| Operation | Location | Payload | Success result |
+| --- | --- | --- | --- |
+| view | range or empty | | JSON view including current revision |
+| inspect | range | | JSON selection statistics |
+| set | cell | UTF-8 input | revision |
+| clear | range | | revision |
+| fill | range | source range | revision |
+| paste | cell | source range | revision |
+| table | cell | TSV with formulas | revision |
+| literal | cell | TSV with automatic types | revision |
+| sheet | | new name | revision |
+| undo, redo | | | revision |
+| open | folio, xlsx, csv or tsv | file bytes | revision |
+| folio, xlsx | | | file bytes |
+| csv | range or empty | | UTF-8 CSV bytes |
+
+All operations except view require the current revision. An unchanged edit keeps the revision and the redo branch. The current workbook survives a failed open. A successful replacement can be undone. Views accept any unsigned revision, so a client can recover from a stale edit. Supply fully qualified locations on sheets other than the first.
+
+Run `mise run protocol` for executable framing examples in [tools/protocol.py](../tools/protocol.py).
