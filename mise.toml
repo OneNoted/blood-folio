@@ -31,3 +31,9 @@ run = """
 mkdir -p build
 transfusion run -- run examples/press.folio examples/reprint.plan build/reprint.folio
 """
+
+[tasks.exchange]
+run = "python tools/exchange.py"
+
+[tasks.libreoffice]
+run = "python tools/exchange.py --libreoffice"
