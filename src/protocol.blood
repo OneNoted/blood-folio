@@ -50,6 +50,10 @@ pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
     if cmd == "xlsx" { return xlsx(mut state.book)? }
     if cmd == "csv" { return csv(mut state.book,where_to)?.as_bytes().to_vec() }
     let body = data.slice(pos,data.len())
+    if cmd == "sweep" || cmd == "seek" {
+        let args = scenario_fields(utf8(body)?)?
+        return analysis_json(state.book,cmd,where_to,args)?.as_bytes().to_vec()
+    }
     if cmd == "profile-edit" {
         let report = profile_edit(state.book,where_to,utf8(body)?)?
         return std.json.encode(report).as_bytes().to_vec()

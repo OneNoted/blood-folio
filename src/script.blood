@@ -17,6 +17,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     let op = cmd.head
     let arg = cmd.tail
     if op == "" { return "" }
+    if op == "solve" || op == "seek" || op == "sweep" { return scenario_command(mut book,op,arg)? }
     if op == "recalc" {
         let n = recalculate(mut book)
         if arg != "" {

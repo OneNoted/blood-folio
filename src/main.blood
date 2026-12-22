@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio profile FILE [CELL [INPUT]]\n       folio rules FILE\n       folio impact FILE CELL [OFFSET]\n       folio path FILE SOURCE TARGET\n       folio audit FILE [OFFSET]\n       folio trace FILE CELL\n       folio map FILE RANGE DICTIONARY OUTPUT [exact|fold|trim]\n       folio replace FILE QUERY REPLACEMENT OUTPUT [MODE [RANGE]]\n       folio find FILE QUERY [MODE [RANGE [OFFSET]]]\n       folio preview FILE CELL INPUT\n       folio functions [QUERY]\n       folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio uses FILE NAME\n       folio worker [FILE]"
+    "usage: folio seek FILE TARGET INPUT GOAL LOW HIGH [integer]\n       folio sweep FILE TARGET INPUT FIRST LAST COUNT [INPUT FIRST LAST COUNT]\n       folio profile FILE [CELL [INPUT]]\n       folio rules FILE\n       folio impact FILE CELL [OFFSET]\n       folio path FILE SOURCE TARGET\n       folio audit FILE [OFFSET]\n       folio trace FILE CELL\n       folio map FILE RANGE DICTIONARY OUTPUT [exact|fold|trim]\n       folio replace FILE QUERY REPLACEMENT OUTPUT [MODE [RANGE]]\n       folio find FILE QUERY [MODE [RANGE [OFFSET]]]\n       folio preview FILE CELL INPUT\n       folio functions [QUERY]\n       folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio uses FILE NAME\n       folio worker [FILE]"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -14,6 +14,11 @@ fn offset(s: str) -> i64 fails { Invalid } {
 
 fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     if args.len() == 1 && args[0] == "--help" { std.sys.Stdio.println(usage()); return }
+    if args.len() >= 3 && (args[0] == "seek" || args[0] == "sweep") {
+        let book = read_book(args[1])?
+        std.sys.Stdio.println(analysis_json(book,args[0],args[2],args.slice(3,args.len()))?)
+        return
+    }
     if args.len() >= 2 && args.len() <= 4 && args[0] == "profile" {
         let book = read_book(args[1])?
         let target = if args.len() >= 3 { args[2].clone() } else { "" }

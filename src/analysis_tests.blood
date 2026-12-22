@@ -1,0 +1,25 @@
+namespace folio
+
+test "Script goal previews require explicit apply and a matching output" {
+    let b = load("[Rate card]\nA1 2\nA2 =A1*4")?
+    let text = script(mut b,"seek A2 'Rate card'!A1 12 0 6\nexpect A1 2\nsolve A2 A1 12 0 6\nexpect A1 3")?
+    assert text.contains("matched 'Rate card'!A1=3") && text.contains("applied")
+    let bad = try { let _ = command(mut b,"solve A2 A1 14 0 9 integer")?; false }
+              catch { Invalid { why } => why.contains("exact match") }
+    assert bad && get(mut b,"A1")?.n == 3
+}
+
+test "CSV tables quote text and use the exact sampled headers" {
+    let b = load("A1 =IF(B1=0,\"n,a\",B1+C1)")?
+    let csv = command(mut b,"sweep A1 B1 0 100% 2 C1 1 2 2")?
+    assert csv == "Sheet1!B1,Sheet1!C1=1,Sheet1!C1=2\r\n0,\"n,a\",\"n,a\"\r\n1,2,3\r\n"
+}
+
+test "Scenario worker replies stay read-only and reject bad bounds" {
+    let s = session(load("B1 1\nA1 =B1*2")?)?
+    assert ask(mut s,"seek\n0\nA1\nB1 8 0 8")?.contains("\"matched\":true")
+    assert ask(mut s,"sweep\n0\nA1\nB1 0 2 3")?.contains("\"rows\":[0.0,1.0,2.0]")
+    let bad = try { let _ = ask(mut s,"seek\n0\nA1\nB1 8 x 8")?; false }
+              catch { Invalid { why } => why.contains("number") }
+    assert bad && s.revision == 0 && get(mut s.book,"B1")?.n == 1
+}

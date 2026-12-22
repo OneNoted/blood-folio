@@ -1,0 +1,88 @@
+namespace folio
+
+fn scenario_fields(text: str) -> Vec<str> fails { Invalid } {
+    let list: Vec<str> = []
+    let tail = text.trim()
+    while tail != "" {
+        if list.len() >= 9 { fail Invalid { why: "too many scenario arguments" } }
+        let pair = fields(tail)?
+        list.push(pair.head.clone())
+        tail = move pair.tail
+    }
+    list
+}
+
+fn scenario_number(s: str) -> f64 fails { Invalid } {
+    let v = typed_input(s)
+    if v.tag != "number" { fail Invalid { why: "expected a number, got '$s'" } }
+    v.n
+}
+
+fn goal_args(target: str, args: Vec<str>) -> Goal fails { Invalid } {
+    if args.len() < 4 || args.len() > 5 || (args.len() == 5 && args[4] != "integer") {
+        fail Invalid { why: "expected INPUT GOAL LOW HIGH [integer]" }
+    }
+    Goal {
+        target: target.clone()
+        input: args[0].clone()
+        desired: scenario_number(args[1])?
+        low: scenario_number(args[2])?
+        high: scenario_number(args[3])?
+        integer: args.len() == 5
+    }
+}
+
+fn series_args(args: Vec<str>) -> Vec<Series> fails { Invalid } {
+    if args.len() != 4 && args.len() != 8 { fail Invalid { why: "expected INPUT FIRST LAST COUNT for one or two inputs" } }
+    let series: Vec<Series> = []
+    for i in 0..args.len()/4 {
+        let start = 4*i
+        let n = std.text.parse_u64(args[start+3]) ?? fail Invalid { why: "invalid sample count" }
+        series.push(Series {
+            input: args[start].clone()
+            first: scenario_number(args[start+1])?
+            last: scenario_number(args[start+2])?
+            count: n
+        })
+    }
+    series
+}
+
+fn analysis_json(book: Book, op: str, target: str, args: Vec<str>) -> str fails { Invalid } {
+    if op == "seek" { return std.json.encode(seek(book,goal_args(target,args)?)?) }
+    std.json.encode(sweep(book,target,series_args(args)?)?)
+}
+
+fn scenario_csv(report: Sensitivity) -> str {
+    let output = delimited_field(report.row_input,",")
+    if report.column_input == "" { output.push(",${delimited_field(report.target,",")}") }
+    else {
+        for x in report.columns {
+            let title = "${report.column_input}=$x"
+            output.push(",${delimited_field(title,",")}")
+        }
+    }
+    output.push("\r\n")
+    for i in 0..report.rows.len() {
+        output.push(report.rows[i].to_string())
+        for y in report.results[i] { output.push(",${delimited_field(y.result,",")}") }
+        output.push("\r\n")
+    }
+    output
+}
+
+fn scenario_command(mut book: Book, op: str, text: str) -> str fails { Invalid } {
+    let pair = fields(text)?
+    let args = scenario_fields(pair.tail)?
+    if op == "sweep" { return scenario_csv(sweep(book,pair.head,series_args(args)?)?) }
+    let goal = goal_args(pair.head,args)?
+    let answer = seek(book,goal)?
+    let point = answer.attempts[answer.chosen]
+    let status = if answer.matched { "matched" } else { "nearest" }
+    if op == "solve" {
+        if !answer.matched { fail Invalid { why: "no exact match for this integer goal" } }
+        let _ = set_cell(mut book,answer.input,point.x.to_string())?
+        status = "applied"
+    }
+    "$status ${answer.input}=${point.x} ${answer.target}=${point.y} gap=${point.gap}\n"
+}
