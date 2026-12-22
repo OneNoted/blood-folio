@@ -39,7 +39,7 @@ function chart(items,jump) {
   return box
 }
 
-export function details(range,stats,grid,jump) {
+export function details(range,stats,grid,jump,review) {
   const single = range.width*range.height === 1
   const items = grid.values(range)
   const numbers = items.filter(c => c.tag === "number")
@@ -63,6 +63,11 @@ export function details(range,stats,grid,jump) {
       host.append(node("h3","","Input"),node("code","",item.input))
     } else if (!item) {
       host.append(node("p","","Start typing to enter a value or a formula."))
+    }
+    for (const title of ["Trace","Impact","Audit"]) {
+      const button = node("button","diagnose",title)
+      button.onclick = () => review(title.toLowerCase())
+      host.append(button)
     }
     connections(host,"Inputs",stats.inputs,jump)
     connections(host,"Used by",stats.dependents,jump)

@@ -79,3 +79,5 @@ run = "transfusion run -- run examples/calibration.folio examples/calibration.pl
 run = "python tools/assistance.py"
 [tasks.search]
 run = "python tools/search.py"
+[tasks.audit]
+run = "python tools/audit.py"

@@ -1,0 +1,10 @@
+set B3 =ROUND(B2*10%,0)
+define UnitPrice Rates!B3
+set B6 =Rates!B2
+define BulkRate Rates!B4
+expect B4 220
+expect-label B7 $117.00
+expect-label B9 $0.00
+set B2 500
+expect-label B9 $11.63
+csv A1:B9

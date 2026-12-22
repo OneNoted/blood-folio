@@ -70,6 +70,7 @@
       <span class="divider"></span>
       <select id="structure" aria-label="Change workbook structure">
         <option value="">Arrange</option>
+        <option value="audit">Review workbook…</option>
         <option value="names">Named ranges…</option>
         <optgroup label="Rows and columns">
           <option value="insert-rows">Insert rows above</option>
@@ -123,6 +124,21 @@
     <span class="spacer"></span>
     <button id="help" data-icon="keyboard">Shortcuts</button>
   </footer>
+  <dialog id="diagnostics">
+    <div class="dialog-title"><span id="diagnostic-title"></span><button data-close data-icon="x" title="Close"></button></div>
+    <div class="chart-options">
+      <button data-check="trace">Trace</button>
+      <button data-check="impact">Impact</button>
+      <button data-check="audit">Audit</button>
+    </div>
+    <p id="diagnostic-caption" role="status"></p>
+    <div id="diagnostic-body"></div>
+    <div id="diagnostic-page" class="actions">
+      <button id="diagnostic-previous">Previous</button>
+      <span id="diagnostic-offset"></span>
+      <button id="diagnostic-next">Next</button>
+    </div>
+  </dialog>
   <dialog id="search">
     <div class="dialog-title">Find and replace<button data-close data-icon="x" title="Close"></button></div>
     <div class="options">

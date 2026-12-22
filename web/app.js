@@ -1,3 +1,4 @@
+import {diagnose} from "./audit.js"
 import {findDialog} from "./find.js"
 import {formulaTools} from "./formulas.js"
 import {rpc,download} from "./client.js"
@@ -97,7 +98,15 @@ function findName(text) {
   return view.names.find(d => d.name.toUpperCase()===text.trim().toUpperCase())
 }
 
+async function review(tab) {
+  if (editing) await commit()
+  const point = await diagnose(revision,qualified(address(start)),tab)
+  if (point) await jump(point)
+  else focus()
+}
+
 async function arrange(op) {
+  if (op === "audit") return review(op)
   if (op === "names") return manageNames()
   const title = current().name
   const area = range()
@@ -141,7 +150,7 @@ function inspect() {
   inspection = setTimeout(async () => {
     try {
       const stats = await rpc("inspect",revision,qualified(area.name))
-      if (id === selectionId) details(area,stats,grid,text => action(() => jump(text)))
+      if (id === selectionId) details(area,stats,grid,text => action(() => jump(text)),tab => action(() => review(tab)))
     } catch (err) {
       if (id === selectionId) $("details").textContent = err.message
     }

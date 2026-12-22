@@ -1,0 +1,32 @@
+@name UnitPrice #REF!
+[Estimate]
+@width A 26
+@width B 18
+A1@header Weekend print order
+B1@header Estimate
+A2 Requested sheets
+B2@input 200
+A3 Wasted sheets
+B3 =ROUND(B4*10%,0)
+A4 Sheets required
+B4 =B2+B3
+A5 Unit price
+B5@money =IFERROR(UnitPrice,0)
+A6 Press fee
+B6@money =Charges!B2
+A7@total Total
+B7@money.total =B4*B5+B6
+A8 Cost per sheet
+B8@money =B7/B2
+A9 Discount
+B9@money =IF(B2>=500,B7*BulkRate,0)
+
+[Rates]
+A1@header Charge
+B1@header Value
+A2 Press fee
+B2@money 40
+A3 Paper
+B3@money 0.35
+A4 Discount
+B4@percent 0.05

@@ -214,3 +214,20 @@ dd { margin: 0; text-align: right; color: var(--green); font-size: 12px }
 #matches del { color: #a14832 }
 #matches ins { color: var(--green); grid-column: 2; text-decoration: none }
 #pages { margin-right: auto; font-size: 12px; white-space: nowrap }
+#diagnostics { width: min(660px,94vw); overflow-wrap: anywhere }
+#diagnostics .chart-options { margin-top: 16px }
+#diagnostic-caption { font-size: 13px; font-weight: 580; max-height: 12vh; overflow: auto }
+#diagnostic-body { height: min(54vh,445px); overflow: auto; font-size: 13px }
+#diagnostic-body .step { display: grid; grid-template-columns: minmax(30%,1fr) 31% minmax(80px,1fr); align-items: center; border-bottom: 1px solid var(--rule); padding: 5px 0; gap: 7px }
+#diagnostic-body .step > :last-child { text-align: right; justify-self: end; padding-right: 8px; white-space: pre-wrap }
+#diagnostic-body h3 { font-size: 12px; color: var(--subtle); text-transform: uppercase; letter-spacing: .45px }
+#diagnostic-body .cell-link, #diagnostic-body code { font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere }
+#diagnostic-body .cell-link { color: var(--green); justify-self: start; font-weight: 650; text-align: left; min-width: 0 }
+#diagnostic-body .formula-source { display: block; padding: 10px; background: var(--neutral); border-radius: 6px }
+#diagnostic-body .diagnosis { padding: 9px 5px; border-bottom: 1px solid var(--rule) }
+#diagnostic-body .diagnosis strong { margin: 0 8px }
+#diagnostic-body .diagnosis p { margin: 3px 8px }
+#diagnostic-body .error { color: #a23821 }
+#diagnostic-body .sequence { margin: 10px 0; padding: 8px; background: var(--mint); border-radius: 6px }
+#diagnostic-page { font-size: 12px; margin-top: 8px }
+#details .diagnose { background: var(--neutral); font-size: 12px; margin: 10px 5px 0 0; color: var(--green) }
