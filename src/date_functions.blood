@@ -1,0 +1,72 @@
+namespace folio
+
+fn is_calendar(name: str) -> bool {
+    name == "DATE" || name == "DATEVALUE" || name == "YEAR" || name == "MONTH" || name == "DAY" ||
+        name == "WEEKDAY" || name == "EDATE" || name == "EOMONTH"
+}
+
+fn integer_argument(value: Value) -> i64 fails { Invalid } {
+    let v = numeric(value)
+    if v.tag == "error" { fail Invalid { why: v.text.clone() } }
+    if v.n.abs() > 2147483647.0 { fail Invalid { why: "#NUM!" } }
+    v.n.trunc().to_i64()
+}
+
+fn date_argument(value: Value) -> u64 fails { Invalid } {
+    if value.tag == "text" { return parse_date(value.text.trim())? }
+    let n = integer_argument(value)?
+    if n < 1 || n > LAST_DAY.to_i64() { fail Invalid { why: "#NUM!" } }
+    n.to_u64()
+}
+
+fn month_offset(d: Date, delta: i64, last: bool) -> u64 fails { Invalid } {
+    let shifted = first_day(d.year.to_i64()*12+d.month.to_i64()-1+delta)?
+    let limit = month_days(shifted.year,shifted.month)
+    shifted.day = if last || d.day > limit { limit } else { d.day }
+    serial(shifted)?
+}
+
+fn weekday(serial_day: u64, mode: i64) -> u64 fails { Invalid } {
+    let mon = (serial_day+5)%7
+    if mode == 1 { return (mon+1)%7+1 }
+    if mode == 2 { return mon+1 }
+    if mode == 3 { return mon }
+    if mode >= 11 && mode <= 17 { return (mon+18-mode.to_u64())%7+1 }
+    fail Invalid { why: "#NUM!" }
+}
+
+fn calendar_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { Invalid } {
+    let count = node.args.len()
+    let name = node.name
+    if count == 0 { return error("#VALUE!") }
+    let first = evaluate(mut book,owner,node.args[0],depth)
+    if first.tag == "error" { return first }
+    if name == "DATE" {
+        if count != 3 { return error("#VALUE!") }
+        let y = integer_argument(first)?
+        let m = integer_argument(evaluate(mut book,owner,node.args[1],depth))?
+        let d = integer_argument(evaluate(mut book,owner,node.args[2],depth))?
+        return number(date_parts(y,m,d)?.to_f64())
+    }
+    if name == "DATEVALUE" {
+        if count != 1 || first.tag != "text" { return error("#VALUE!") }
+        return number(parse_date(first.text.trim())?.to_f64())
+    }
+    let n = date_argument(first)?
+    let d = calendar(n)?
+    if name == "EDATE" || name == "EOMONTH" {
+        if count != 2 { return error("#VALUE!") }
+        let delta = integer_argument(evaluate(mut book,owner,node.args[1],depth))?
+        return number(month_offset(d,delta,name == "EOMONTH")?.to_f64())
+    }
+    if name == "WEEKDAY" {
+        if count > 2 { return error("#VALUE!") }
+        let mode: i64 = 1
+        if count == 2 { mode = integer_argument(evaluate(mut book,owner,node.args[1],depth))? }
+        return number(weekday(n,mode)?.to_f64())
+    }
+    if count != 1 { return error("#VALUE!") }
+    if name == "YEAR" { return number(d.year.to_f64()) }
+    if name == "MONTH" { return number(d.month.to_f64()) }
+    number(d.day.to_f64())
+}

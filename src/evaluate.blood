@@ -33,6 +33,9 @@ fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     if kind == "conditional" { return conditional(mut book,owner,node,depth) }
     if kind == "product" { return sum_product(mut book,owner,node,depth) }
     if kind == "axis" { return axis_value(book,owner,node) }
+    if kind == "calendar" {
+        return try { calendar_function(mut book,owner,node,depth)? } catch { Invalid { why } => error(why) }
+    }
     if kind == "lookup" {
         return try { lookup(mut book,owner,node,depth)? } catch { Invalid { why } => error(why) }
     }
