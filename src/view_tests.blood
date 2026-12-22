@@ -1,0 +1,23 @@
+namespace folio
+
+test "Grid snapshots calculate only visible cells and their inputs" {
+    let s = session(load("[X]\nA1 =Y!A1+1\nB1 =1/0\n[Y]\nA1 =1+4\nB1 =50*2")?)?
+    let first = grid_view(mut s,"X!A1:A4")?
+    assert first.recalculated == 2 && first.cells.len() == 1
+    assert first.cells[0].display == "6" && first.cells[0].input == "=Y!A1+1"
+    assert grid_view(mut s,"X!A1:XFD1048576")?.recalculated == 1
+    revise(mut s,0,"set","Y!A1","20")?
+    let view = grid_view(mut s,"")?
+    assert view.revision == 1 && view.undo == 1 && view.recalculated == 1
+    assert view.cells[0].display == "21"
+}
+
+test "Selection summaries separate errors, numeric values and text" {
+    let b = load("A1 5\nA2 7\nB1 =A1+A2\nB2 =1/0\nB3 '12\nC2 FALSE")?
+    let stats = inspect_range(mut b,"A1:XFD1048576")?
+    assert stats.count == 6 && stats.numbers == 3 && stats.errors == 1 && stats.formulas == 2
+    assert stats.total == "24" && stats.average == "8" && stats.low == "5" && stats.high == "12"
+    assert inspect_range(mut b,"B1:B1")?.inputs == "Sheet1!A1\nSheet1!A2\n"
+    assert inspect_range(mut b,"A2")?.dependents == "Sheet1!B1\n"
+    assert inspect_range(mut b,"XFD1:XFD2")?.total == ""
+}
