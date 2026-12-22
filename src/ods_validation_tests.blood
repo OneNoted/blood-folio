@@ -1,0 +1,17 @@
+namespace folio
+
+test "Compact validation bands cover sparse rows and populated cells" {
+    let b = load("@validate B2:F1048576 integer 0 4\n@validate G6:G8 list North,South & West\nD7 4")?
+    let xml = read_part(open_package(ods(mut b)?)?,"content.xml")?
+    assert xml.len() < 5000 && xml.contains("number-rows-repeated=\"1048568\"")
+    assert xml.contains("of:cell-content-is-whole-number() and cell-content-is-between(0,4)")
+    assert xml.contains("North&quot;;&quot;South &amp; West")
+    assert xml.contains("table:content-validation-name=\"v0-0\" office:value-type=\"float\" office:value=\"4\"")
+}
+
+test "A rule-only workbook keeps both horizontal and vertical extents" {
+    let b = load("@validate XFD1048576 decimal -1 1")?
+    let xml = read_part(open_package(ods(mut b)?)?,"content.xml")?
+    assert xml.contains("table:number-columns-repeated=\"16384\"") && xml.contains("table:number-rows-repeated=\"1048575\"")
+    assert xml.contains("table:content-validation-name=\"v0-0\"")
+}

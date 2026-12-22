@@ -90,7 +90,11 @@ fn ods_columns(sheet: Sheet) -> str {
         text.push("<table:table-column table:style-name=\"col${w.chars}\"/>")
         pos = w.column
     }
-    if sheet.columns > pos { text.push("<table:table-column table:number-columns-repeated=\"${sheet.columns-pos}\"/>") }
+    let width = sheet.columns
+    for rule in sheet.rules {
+        if rule.area.stop.column > width { width = rule.area.stop.column }
+    }
+    if width > pos { text.push("<table:table-column table:number-columns-repeated=\"${width-pos}\"/>") }
     if text == "" { return "<table:table-column/>" }
     text
 }

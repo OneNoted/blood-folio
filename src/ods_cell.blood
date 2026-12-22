@@ -48,6 +48,12 @@ fn ods_cell(book: Book, cell: Cell, v: Value) -> str fails { Invalid } {
     let text = "<table:table-cell"
     let id = style_index(cell.style)
     if id != 0 { text.push(" table:style-name=\"cell$id\"") }
+    for i in 0..book.sheets[cell.tab].rules.len() {
+        if applies(book.sheets[cell.tab].rules[i].area,cell.at) {
+            text.push(" table:content-validation-name=\"v${cell.tab}-$i\"")
+            break
+        }
+    }
     if cell.input == "" { return "$text/>" }
     if cell.tree.nodes.len() > 0 {
         let expression = write_openformula(book,cell)?
