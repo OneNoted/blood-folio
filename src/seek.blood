@@ -1,0 +1,94 @@
+namespace folio
+
+pub struct Goal {
+    target: str
+    input: str
+    desired: f64
+    low: f64
+    high: f64
+    integer: bool = false
+}
+
+pub struct Attempt {
+    x: f64
+    y: f64
+    label: str
+    gap: f64
+}
+
+pub struct Solution {
+    target: str
+    input: str
+    desired: f64
+    integer: bool
+    matched: bool = false
+    chosen: u64 = 0
+    attempts: Vec<Attempt> = []
+}
+
+fn try_input(mut book: Book, target: Coordinate, input: Coordinate, mut report: Solution, x: f64) -> u64 fails { Invalid } {
+    let candidate = scenario_input(book,input,x)?
+    let result = scenario_result(mut book,target,[candidate])?
+    if result.tag != "number" {
+        fail Invalid { why: "expected a numeric result in ${report.target} at $x, got '${result.result}'" }
+    }
+    let gap = result.n-report.desired
+    if !gap.is_finite() { fail Invalid { why: "difference exceeds numeric limits at $x" } }
+    let i = report.attempts.len()
+    report.attempts.push(Attempt { x: x, y: result.n, label: result.label.clone(), gap: gap })
+    let tolerance = 1E-10*(1.0+report.desired.abs())
+    if gap.abs() <= tolerance {
+        report.matched = true
+        report.chosen = i
+    }
+    i
+}
+
+fn check_bounds(goal: Goal) fails { Invalid } {
+    if !goal.desired.is_finite() || !(goal.high-goal.low).is_finite() || goal.low >= goal.high {
+        fail Invalid { why: "expected finite goal and increasing input bounds" }
+    }
+    if goal.integer {
+        for x in [goal.low,goal.high] {
+            if x != x.trunc() || x.abs() > 9007199254740991.0 {
+                fail Invalid { why: "expected safe integer bounds" }
+            }
+        }
+    }
+}
+
+pub fn seek(original: Book, goal: Goal) -> Solution fails { Invalid } {
+    check_bounds(goal)?
+    let target = scenario_cell(original,goal.target,true)?
+    let input = scenario_cell(original,goal.input,false)?
+    let report = Solution {
+        target: qualified(original,target.tab,target.at)
+        input: qualified(original,input.tab,input.at)
+        desired: goal.desired
+        integer: goal.integer
+    }
+    let book = original.clone()
+    let left = try_input(mut book,target,input,mut report,goal.low)?
+    if report.matched { return report }
+    let right = try_input(mut book,target,input,mut report,goal.high)?
+    if report.matched { return report }
+    if (report.attempts[left].gap < 0.0) == (report.attempts[right].gap < 0.0) {
+        fail Invalid { why: "input bounds do not bracket the goal" }
+    }
+    for _ in 0..96 {
+        let low = report.attempts[left].x
+        let high = report.attempts[right].x
+        if goal.integer && high-low == 1.0 {
+            report.chosen = if report.attempts[left].gap.abs() <= report.attempts[right].gap.abs() { left } else { right }
+            return report
+        }
+        let x = low+(high-low)*0.5
+        if goal.integer { x = x.floor() }
+        if x <= low || x >= high { break }
+        let mid = try_input(mut book,target,input,mut report,x)?
+        if report.matched { return report }
+        if (report.attempts[left].gap < 0.0) == (report.attempts[mid].gap < 0.0) { left = mid }
+        else { right = mid }
+    }
+    fail Invalid { why: "goal did not converge within numeric tolerance, check for discontinuities" }
+}

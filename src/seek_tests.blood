@@ -1,0 +1,32 @@
+namespace folio
+
+test "Goal seeking supports descending outputs and zero crossings without live edits" {
+    let b = load("A1 9\nA2 =50-A1*A1")?
+    let s = seek(b,Goal { target: "A2", input: "A1", desired: 0.0, low: 0.0, high: 10.0 })?
+    assert s.matched && s.attempts.len() <= 50
+    assert (s.attempts[s.chosen].x-7.071067811865).abs() < 1E-9
+    assert b.recalculations == 0 && source(b,"A1")? == "9"
+}
+
+test "Integer goals expose nearest neighbors without claiming false convergence" {
+    let b = load("@validate A1 integer -10 10\nA1 1\nA2 =A1*4")?
+    let g = Goal { target: "A2", input: "A1", desired: -9.0, low: -10.0, high: 10.0, integer: true }
+    let s = seek(b,g)?
+    assert !s.matched && s.attempts[s.chosen].x == -2.0 && s.attempts[s.chosen].gap == 1.0
+    g.desired = -10.0
+    let tie = seek(b,g)?
+    assert !tie.matched && tie.attempts[tie.chosen].x == -3.0
+    g.desired = 40.0
+    assert seek(b,g)?.matched
+}
+
+test "Discontinuous goals and formula errors fail without proposing a solution" {
+    let b = load("B1 =IF(A1<0,-1,1)\nB2 =1/A1\nB3 =1")?
+    let g = Goal { target: "B1", input: "A1", desired: 0.0, low: -1.0, high: 1.0 }
+    let jump = try { let _ = seek(b,g)?; false } catch { Invalid { why } => why.contains("converge") }
+    g.target = "B2"
+    let bad = try { let _ = seek(b,g)?; false } catch { Invalid { why } => why.contains("#DIV/0!") }
+    g.target = "B3"
+    let flat = try { let _ = seek(b,g)?; false } catch { Invalid { why } => why.contains("bracket") }
+    assert jump && bad && flat && b.cells.len() == 3
+}
