@@ -54,7 +54,7 @@ fn excel_cell(book: Book, cell: Cell, value: Value) -> str fails { Invalid } {
 
 fn excel_worksheet(mut book: Book, tab: u64, order: Vec<OrderedCell>, mut pos: u64) -> str fails { Invalid } {
     let sheet = book.sheets[tab].name.clone()
-    let text = "$XML_HEADER<worksheet xmlns=\"$SHEET_NS\"><sheetData>"
+    let text = "$XML_HEADER<worksheet xmlns=\"$SHEET_NS\">${excel_widths(book.sheets[tab])}<sheetData>"
     let row: u64 = 0
     while pos < order.len() {
         let i = order[pos].slot

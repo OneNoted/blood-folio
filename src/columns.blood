@@ -1,0 +1,57 @@
+namespace folio
+
+@derive(Copy)
+pub struct Width {
+    column: u64
+    chars: u64
+}
+
+fn column_width(mut sheet: Sheet, first: u64, last: u64, size: u64) fails { Invalid } {
+    if first < 1 || first > last || last > MAX_COLUMN { fail Invalid { why: "invalid column interval" } }
+    if size != 0 && (size < 4 || size > 80) { fail Invalid { why: "expected 4 through 80 characters or 0 to reset" } }
+    let next: Vec<Width> = []
+    for w in sheet.widths {
+        if w.column < first || w.column > last { next.push(w) }
+    }
+    if size > 0 {
+        if next.len()+last-first+1 > 256 { fail Invalid { why: "sheet exceeds 256 custom widths" } }
+        for col in first..last+1 { next.push(Width { column: col, chars: size }) }
+    }
+    next.sort_by_key(|w: Width| -> u64 { w.column })
+    sheet.widths = move next
+}
+
+fn resize_columns(mut book: Book, location: str, text: str) fails { Invalid } {
+    let r = rectangle(book,area(location)?,0)?
+    let chars = std.text.parse_u64(text) ?? fail Invalid { why: "expected integer character width" }
+    column_width(mut book.sheets[r.tab],r.left,r.right,chars)?
+}
+
+fn parse_width(mut sheet: Sheet, text: str) fails { Invalid } {
+    let pair = fields(text.trim())?
+    let at = address("${pair.head}1")?
+    if at.row != 1 || at.fixed_column || at.fixed_row { fail Invalid { why: "expected a column name" } }
+    let size = std.text.parse_u64(pair.tail) ?? fail Invalid { why: "expected integer character width" }
+    column_width(mut sheet,at.column,at.column,size)?
+}
+
+fn excel_widths(sheet: Sheet) -> str {
+    if sheet.widths.len() == 0 { return "" }
+    let xml = "<cols>"
+    for w in sheet.widths {
+        xml.push("<col min=\"${w.column}\" max=\"${w.column}\" width=\"${w.chars}\" customWidth=\"1\"/>")
+    }
+    xml.push("</cols>")
+    xml
+}
+
+fn read_width(mut sheet: Sheet, e: XmlEvent) fails { Invalid } {
+    let custom = attr(e,"customWidth")
+    if custom != "1" && custom != "true" { return }
+    let start = std.text.parse_u64(attr(e,"min")) ?? return
+    let stop = std.text.parse_u64(attr(e,"max")) ?? return
+    let chars = std.num.parse_f64(attr(e,"width")) ?? return
+    if !chars.is_finite() || chars < 4.0 || chars > 80.0 || stop < start || stop > MAX_COLUMN || start == 0 { return }
+    if stop-start+1+sheet.widths.len() > 256 { return }
+    column_width(mut sheet,start,stop,chars.round().to_u64())?
+}

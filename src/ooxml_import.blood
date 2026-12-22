@@ -14,6 +14,7 @@ fn import_sheet(mut book: Book, tab: u64, text: str, strings: Vec<str>, styles: 
         if e.kind == "eof" { break }
         let path = reader.path
         if e.kind == "start" {
+            if path == "/worksheet/cols/col" { read_width(mut book.sheets[tab],e)? }
             if path == "/worksheet/sheetData" { found = true }
             if path == CELL_PATH {
                 at = address(attr(e,"r"))?

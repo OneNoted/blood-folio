@@ -7,6 +7,11 @@ fn load_row(mut book: Book, row: str) fails { Invalid } {
         return
     }
     if book.sheets.len() == 0 { let _ = add_sheet(mut book,"Sheet1")? }
+    if row.starts_with("@width ") {
+        let tab = book.sheets.len()-1
+        parse_width(mut book.sheets[tab],row[7..row.len()])?
+        return
+    }
     let i: u64 = 0
     while i < row.len() && !blank(row.byte(i)) { i += 1 }
     if i == row.len() { fail Invalid { why: "expected an A1 address and input separated by whitespace" } }
