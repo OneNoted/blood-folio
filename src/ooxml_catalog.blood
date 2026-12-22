@@ -64,6 +64,10 @@ fn read_sheets(mut book: Book, catalog: Catalog, s: str) -> Vec<str> fails { Inv
             let epoch = attr(e,"date1904")
             if epoch == "1" || epoch == "true" { fail Invalid { why: "1904 date system is unsupported" } }
         }
+        if reader.path == "/workbook/definedNames/definedName" {
+            read_defined_name(mut reader,e,mut book)?
+            continue
+        }
         if reader.path != "/workbook/sheets/sheet" { continue }
         let id = attr(e,"r:id")
         let path = catalog.worksheets.lookup(id) ?? fail Invalid { why: "worksheet relationship '$id' not found" }

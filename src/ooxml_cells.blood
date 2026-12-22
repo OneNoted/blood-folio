@@ -11,7 +11,7 @@ fn excel_formula(book: Book, cell: Cell) -> str fails { Invalid } {
             let _ = sheet_index(book,node.region.tab,cell.tab)?
         }
         if node.op == "error" && node.name == "#CYCLE!" { fail Invalid { why: "nonstandard error literal" } }
-        if node.op == "name" && node.name != "TRUE" && node.name != "FALSE" {
+        if node.op == "name" && node.name != "TRUE" && node.name != "FALSE" && !book.bindings.lookup(node.name).is_some() {
             fail Invalid { why: "unsupported Excel name '${node.name}'" }
         }
         if node.op == "call" {

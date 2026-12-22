@@ -38,7 +38,7 @@ fn add_catalog(mut writer: PackageWriter, book: Book) fails { Invalid } {
         types.push(part_type("xl/styles.xml","styles"))
         add_part(mut writer,"xl/styles.xml",excel_styles())?
     }
-    workbook.push("</sheets><calcPr calcId=\"0\" calcMode=\"auto\" fullCalcOnLoad=\"1\"/></workbook>")
+    workbook.push("</sheets>${excel_names(book)}<calcPr calcId=\"0\" calcMode=\"auto\" fullCalcOnLoad=\"1\"/></workbook>")
     types.push("</Types>")
     add_part(mut writer,"[Content_Types].xml",types)?
     add_part(mut writer,"_rels/.rels",root)?
