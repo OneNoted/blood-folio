@@ -11,7 +11,8 @@ fn apply_style(existing: Style, spec: str) -> Style fails { Invalid } {
     for word in spec.split(".") {
         if word == "plain" || word == "header" || word == "total" || word == "note" || word == "input" {
             style.tone = word.clone()
-        } else if word == "general" || word == "decimal" || word == "integer" || word == "money" || word == "percent" {
+        } else if word == "general" || word == "decimal" || word == "integer" || word == "money" || word == "percent" ||
+                  word == "date" || word == "time" || word == "datetime" {
             style.format = word.clone()
         } else { fail Invalid { why: "unknown style '$word'" } }
     }
@@ -44,6 +45,7 @@ fn grouped(value: u64) -> str {
 pub fn formatted(value: Value, style: Style) -> str {
     let format = style.format
     if value.tag != "number" || format == "general" { return display(value) }
+    if format == "date" || format == "time" || format == "datetime" { return calendar_label(value.n,format) }
     let factor = if format == "integer" { 1.0 } else if format == "percent" { 10000.0 } else { 100.0 }
     let scaled = (value.n.abs()*factor).round()
     if scaled > 9007199254740991.0 { return display(value) }
