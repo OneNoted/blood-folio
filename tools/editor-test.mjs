@@ -59,9 +59,9 @@ async function dimensions(width,height) {
   await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false})
 }
 
-async function click(selector,count=1) {
+async function click(selector,count=1,modifiers=0) {
   const rect = await evaluate("document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect().toJSON()")
-  const position = {x:rect.x+rect.width/2,y:rect.y+rect.height/2,button:"left",clickCount:count}
+  const position = {x:rect.x+rect.width/2,y:rect.y+rect.height/2,button:"left",clickCount:count,modifiers}
   await call("Input.dispatchMouseEvent",{type:"mousePressed",...position})
   await call("Input.dispatchMouseEvent",{type:"mouseReleased",...position})
 }
@@ -153,6 +153,28 @@ try {
   await capture("fit.png")
   await evaluate("document.querySelector('.scatter circle').dispatchEvent(new MouseEvent('click'))")
   await waitFor("document.querySelector('#address').value==='E2'")
+  await jump("B20")
+  await key("F2")
+  await call("Input.insertText",{text:"=su"})
+  await waitFor("document.querySelector('#completion-0 strong')?.textContent==='SUM('")
+  await capture("suggestions.png")
+  await key("Tab")
+  await waitFor("document.querySelector('.signature b')?.textContent==='number'")
+  await click("#cell-B2",1,1)
+  await waitFor("document.querySelector('#formula').value==='=SUM(B2'")
+  await key("F4")
+  await waitFor("document.querySelector('#formula').value==='=SUM($B$2'")
+  await call("Input.insertText",{text:",1)"})
+  await key("F9")
+  await waitFor("document.querySelector('.preview-value')?.textContent==='181'")
+  assert.equal(await evaluate("document.querySelector('#cell-B20').textContent"),"")
+  await click("#cancel")
+  await click("#fx")
+  await waitFor("document.querySelector('#library').open")
+  await call("Input.insertText",{text:"percentile"})
+  await key("Enter")
+  await waitFor("document.querySelector('#formula').value==='=PERCENTILE('")
+  await click("#cancel")
   await click("#cell-D2")
   await key("1")
   await call("Input.insertText",{text:"20"})

@@ -89,8 +89,10 @@
   </nav>
   <div id="bar">
     <input id="address" aria-label="Jump to address or name" spellcheck="false" autocomplete="off">
-    <span id="fx">ƒx</span>
+    <button id="fx" title="Insert a function" aria-label="Function library">ƒx</button>
     <textarea id="formula" rows="1" autocomplete="off" spellcheck="false" aria-label="Formula or value"></textarea>
+    <button id="preview" title="Preview without applying (F9)">Preview</button>
+    <div hidden id="assistance"></div>
     <button id="cancel" data-icon="x" title="Cancel (Escape)"></button>
     <button id="apply" data-icon="check" title="Apply (Enter)"></button>
   </div>
@@ -135,11 +137,20 @@
       </div>
     </form>
   </dialog>
+  <dialog id="library">
+    <div class="dialog-title">Insert a function<button data-close data-icon="x" title="Close"></button></div>
+    <input id="lookup" autocomplete="off" placeholder="Search by name or purpose" aria-label="Search functions">
+    <div id="results"></div>
+  </dialog>
   <dialog id="guide">
     <div class="dialog-title">Working in Folio<button data-close data-icon="x" title="Close"></button></div>
     <p>Click a cell and type, or double-click to edit in the formula bar. Drag across cells to select a range. Drag a column edge to resize it.</p>
     <dl>
       <dt>Move or extend selection</dt><dd>Arrows / Shift + arrows</dd>
+      <dt>Insert a suggestion</dt><dd>Tab</dd>
+      <dt>Insert a cell reference</dt><dd>Alt + click</dd>
+      <dt>Cycle absolute anchors</dt><dd>F4</dd>
+      <dt>Preview an edit</dt><dd>F9</dd>
       <dt>Edit the current cell</dt><dd>F2</dd>
       <dt>Apply or cancel</dt><dd>Enter / Esc</dd>
       <dt>Jump to an address</dt><dd>Ctrl G</dd>

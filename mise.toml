@@ -75,3 +75,5 @@ run = "transfusion run -- run examples/crates.csv examples/crates.plan"
 run = "python tools/stat_cases.py"
 [tasks.calibration]
 run = "transfusion run -- run examples/calibration.folio examples/calibration.plan"
+[tasks.assistance]
+run = "python tools/assistance.py"

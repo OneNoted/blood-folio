@@ -1,3 +1,4 @@
+import {formulaTools} from "./formulas.js"
 import {rpc,download} from "./client.js"
 import {Grid, $, node, address, cell, letters, parseLocation, point, prefix, selection, windowFor, within, ROWS, HEIGHT} from "./grid.js"
 import {drawIcons} from "./icons.js"
@@ -18,6 +19,10 @@ const qualified = location => prefix(current().name)+location
 const range = () => selection(start,end)
 const active = () => grid.data.get(address(start))
 const focus = () => sheet.focus({preventScroll:true})
+
+const tools = formulaTools(() => ({
+  revision, editing, address:view ? qualified(address(start)) : ""
+}),begin,announce)
 
 function announce(message) {
   $("notice").textContent = message
@@ -143,6 +148,7 @@ function inspect() {
 }
 
 function mark(scroll=false) {
+  tools.dismiss()
   const area = range()
   grid.mark(start,area)
   $("address").value = area.name
@@ -253,6 +259,7 @@ async function move(dx,dy,extend=false) {
 function writing() {
   editing = true
   $("bar").classList.add("editing")
+  tools.update()
 }
 
 function begin(initial) {
@@ -413,6 +420,7 @@ $("address").onkeydown = e => {
 }
 formula.oninput = writing
 formula.onkeydown = e => {
+  if (tools.key(e)) return
   if (e.key==="Escape") { mark(); focus() }
   if (!e.isComposing && (e.key==="Tab" || (e.key==="Enter" && !e.altKey))) {
     e.preventDefault()
@@ -470,6 +478,10 @@ sheet.onpointerdown = e => {
   if (!td) return
   e.preventDefault()
   const p = point(td)
+  if (editing && e.altKey && formula.value.startsWith("=")) {
+    tools.insert(address(p))
+    return
+  }
   if (editing) {
     action(async () => { await commit(); await navigate(view.window.tab,p) })
     return
