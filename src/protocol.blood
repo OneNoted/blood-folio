@@ -36,6 +36,7 @@ pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
         return std.json.encode(grid_view(mut state,where_to)?).as_bytes().to_vec()
     }
     check_revision(state,rev)?
+    if cmd == "functions" { return std.json.encode(functions(where_to)).as_bytes().to_vec() }
     if cmd == "inspect" {
         return std.json.encode(inspect_range(mut state.book,where_to)?).as_bytes().to_vec()
     }
