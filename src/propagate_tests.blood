@@ -1,0 +1,56 @@
+namespace folio
+
+fn reference_walk(book: Book, roots: Vec<u64>) -> Map<u64,bool> {
+    let seen = Map.new<u64,bool>()
+    for root in roots { seen.insert(root,true) }
+    let queue = roots.clone()
+    let n: u64 = 0
+    while n < queue.len() {
+        let c = book.cells[queue[n]]
+        for i in 0..book.cells.len() {
+            if seen.lookup(i).is_some() { continue }
+            for r in precedents(book,book.cells[i]) {
+                if r.tab != c.tab || !in_rect(r,c.at) { continue }
+                seen.insert(i,true)
+                queue.push(i)
+                break
+            }
+        }
+        n += 1
+    }
+    seen
+}
+
+test "Partial overlaps survive tile pruning across sheets, duplicates and cycles" {
+    let text = "[Inputs]\n"
+    for i in 1..33 { text.push("A$i $i\n") }
+    text.push("[Outputs]\n")
+    for i in 1..41 {
+        let start = i%14+1
+        let end = start+11
+        text.push("A$i =SUM(Inputs!A$start:A$end,Inputs!A$start:A$end)\n")
+    }
+    text.push("B1 =SUM(A1:A40)+C1\nC1 =B1\nD1 =SUM(A3:A6)")
+    let b = load(text)?
+    ensure_graph(mut b)?
+    for first in 0..10 {
+        let roots = [first,first+1,first+2,first+3]
+        let wanted = reference_walk(b,roots)
+        let actual = propagation(b,roots)
+        let unique = Map.new<u64,bool>()
+        for item in actual {
+            assert !unique.lookup(item).is_some()
+            unique.insert(item,true)
+        }
+        for i in 0..b.cells.len() { assert unique.lookup(i).is_some() == wanted.lookup(i).is_some() }
+    }
+}
+
+test "Changing inputs in a popular range invalidates each reader once per batch" {
+    let b = load("A1 1\nB1 =SUM(\$A\$1:\$A\$100)\nC1 =SUM(B1:B200)")?
+    let _ = fill(mut b,"B1","B1:B200",false)?
+    assert get(mut b,"C1")?.n == 200
+    assert fill(mut b,"A1","A1:A100",false)? == 201
+    assert get(mut b,"C1")?.n == 20000
+    assert clear_range(mut b,"A1:A100")? == 201 && get(mut b,"C1")?.n == 0
+}

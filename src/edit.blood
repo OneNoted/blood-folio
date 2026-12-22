@@ -38,22 +38,12 @@ struct Impact {
 }
 
 fn invalidate(mut book: Book, roots: Vec<u64>) -> Impact {
-    let changed = roots.clone()
-    let seen = Map.new<u64,bool>()
-    for root in roots { seen.insert(root,true) }
-    let cursor: u64 = 0
+    let changed = propagation(book,roots)
     let stale: u64 = 0
-    while cursor < changed.len() {
-        let i = changed[cursor]
-        cursor += 1
-        let next = dependents(book.graph,book.cells[i].tab,book.cells[i].at)
-        for owner in next {
-            if seen.lookup(owner) is .Some(_) { continue }
-            seen.insert(owner,true)
-            if book.cells[owner].state == CLEAN { stale += 1 }
-            book.cells[owner].state = DIRTY
-            changed.push(owner)
-        }
+    for n in roots.len()..changed.len() {
+        let owner = changed[n]
+        if book.cells[owner].state == CLEAN { stale += 1 }
+        book.cells[owner].state = DIRTY
     }
     Impact { changed: roots.len() > 0, stale: stale, downstream: changed.len()-roots.len() }
 }
