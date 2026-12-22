@@ -53,3 +53,6 @@ run = "python tools/queries.py"
 
 [tasks.dispatch]
 run = "transfusion run -- csv examples/dispatch.folio"
+
+[tasks.structure]
+run = "python tools/structure.py"
