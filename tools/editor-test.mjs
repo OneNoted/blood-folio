@@ -85,6 +85,15 @@ async function edit(text) {
   await key("Enter")
 }
 
+async function arrange(op,answer) {
+  await evaluate("document.querySelector('#structure').value='"+op+"'; document.querySelector('#structure').dispatchEvent(new Event('change'))")
+  if (answer !== undefined) {
+    await waitFor("document.querySelector('#entry').open")
+    await call("Input.insertText",{text:answer})
+    await click("#entry .primary")
+  }
+}
+
 async function saved(name) {
   for (let i=0;i<60;i++) {
     try { return await readFile(name) }
@@ -198,6 +207,30 @@ try {
   await evaluate("transfer.setData('text/plain','=2+4'); document.querySelector('#sheet').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,cancelable:true}))")
   await waitFor("document.querySelector('#cell-C21')?.textContent==='=2+4'")
   await jump("A1")
+  await jump("A2:H13")
+  await arrange("sort","-G")
+  await waitFor("document.querySelector('#cell-A2').textContent==='Blue hour'")
+  await jump("A2")
+  await arrange("insert-rows")
+  await waitFor("document.querySelector('#notice').textContent.includes('discard')")
+  await jump("XFD1048576")
+  await key("Delete")
+  await waitFor("document.querySelector('#cell-XFD1048576').textContent===''")
+  await jump("A2")
+  await arrange("insert-rows")
+  await waitFor("document.querySelector('#cell-A3').textContent==='Blue hour'")
+  await arrange("delete-rows")
+  await waitFor("document.querySelector('#confirm').open")
+  await click("#confirm .primary")
+  await waitFor("document.querySelector('#cell-A2').textContent==='Blue hour'")
+  await arrange("duplicate","Test sheet")
+  await waitFor("document.querySelector('#tabs .active').textContent==='Test sheet'")
+  await arrange("rename","April")
+  await waitFor("document.querySelector('#tabs .active').textContent==='April'")
+  await arrange("remove")
+  await waitFor("document.querySelector('#confirm').open")
+  await click("#confirm .primary")
+  await waitFor("document.querySelectorAll('#tabs button').length===2")
   await dimensions(390,750)
   await evaluate("document.querySelector('#hide').click()")
   await evaluate("document.querySelector('#notice').hidden=true")

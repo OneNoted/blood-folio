@@ -63,6 +63,22 @@
       <button id="fill-right" data-icon="fillRight" title="Fill right (Ctrl R)"></button>
       <button id="clear" data-icon="erase" title="Clear contents (Delete)"></button>
       <button id="width" data-icon="width" title="Set column width"></button>
+      <span class="divider"></span>
+      <select id="structure" aria-label="Change workbook structure">
+        <option value="">Arrange</option>
+        <optgroup label="Rows and columns">
+          <option value="insert-rows">Insert rows above</option>
+          <option value="insert-cols">Insert columns left</option>
+          <option value="delete-rows">Delete rows</option>
+          <option value="delete-cols">Delete columns</option>
+          <option value="sort">Sort selection…</option>
+        </optgroup>
+        <optgroup label="Current sheet">
+          <option value="rename">Rename sheet…</option>
+          <option value="duplicate">Duplicate sheet…</option>
+          <option value="remove">Remove sheet…</option>
+        </optgroup>
+      </select>
       <span class="spacer"></span>
     </div>
     <button id="inspector" data-icon="side" aria-pressed="true" title="Toggle selection details">Details</button>
@@ -116,6 +132,13 @@
     </dl>
     <p>An internal copy shifts formulas. External text pastes as values. Use the formula bar for a new expression.</p>
     <p>This workbook lives in the local process. Download your changes before stopping it. Import and export cover supported formulas and formatting only.</p>
+  </dialog>
+  <dialog id="confirm">
+    <form method="dialog">
+      <div class="dialog-title" id="confirm-title"></div>
+      <p>You can undo this change while the workbook stays open.</p>
+      <div class="actions"><button type="button" data-close>Cancel</button><button class="primary" value="ok">Delete</button></div>
+    </form>
   </dialog>
   <dialog id="entry">
     <form method="dialog">

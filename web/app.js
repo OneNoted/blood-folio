@@ -45,6 +45,34 @@ function ask(title,initial="") {
   })
 }
 
+function confirmDelete(title) {
+  return new Promise(resolve => {
+    const box = $("confirm")
+    $("confirm-title").textContent = title
+    box.returnValue = ""
+    box.onclose = () => resolve(box.returnValue === "ok")
+    box.showModal()
+  })
+}
+
+async function arrange(op) {
+  const title = current().name
+  const area = range()
+  if (op === "rename" || op === "duplicate") {
+    const other = await ask(op === "rename" ? "Rename sheet" : "Name the copy",op === "rename" ? title : title + " copy")
+    if (other) await change(op,title,other,other,start)
+  } else if (op === "remove") {
+    if (await confirmDelete("Delete sheet “"+title+"”?")) await change(op,title,"","",cell(1,1))
+  } else if (op === "sort") {
+    const spec = await ask("Sort "+area.name+" by columns · e.g. A -D",letters(area.a.x))
+    if (spec) await edit(op,spec)
+  } else if (op.startsWith("delete-")) {
+    const which = op==="delete-rows" ? "rows "+area.a.y+"–"+area.b.y : "columns "+letters(area.a.x)+"–"+letters(area.b.x)
+    if (await confirmDelete("Delete entire "+which+"?")) await edit(op)
+  } else if (op) await edit(op)
+  focus()
+}
+
 async function action(task) {
   if (busy) return
   busy = true
@@ -302,6 +330,14 @@ for (const id of ["format","tone"]) {
       await edit("style",spec)
     })
   }
+}
+$("structure").onchange = e => {
+  const op = e.target.value
+  e.target.value = ""
+  action(async () => {
+    if (editing) await commit()
+    await arrange(op)
+  })
 }
 $("file").onchange = e => {
   const file = e.target.files[0]
