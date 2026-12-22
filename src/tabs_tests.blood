@@ -1,0 +1,35 @@
+namespace folio
+
+test "Quoted rename updates qualified references even inside the renamed sheet" {
+    let b = load("[View]\nA1 =SUM('Old sheet'!\$A1:A2)\nA2 =\"Old sheet!A1\"\n[Old sheet]\nA1 3\nA2 5\nA3 ='OLD SHEET'!A1+A2")?
+    let _ = script(mut b,"rename 'Old sheet' Sam's jobs")?
+    assert source(b,"A1")? == "=SUM('Sam''s jobs'!\$A1:A2)"
+    assert source(b,"A2")? == "=\"Old sheet!A1\""
+    assert source(b,"'Sam''s jobs'!A3")? == "='Sam''s jobs'!A1+A2"
+    assert get(mut b,"A1")?.n == 8
+}
+
+test "Duplicate copies local data, widths and styles while retaining explicit links" {
+    let b = load("[Rates]\n@width A 20\nA1@input 2\nA2 =A1+Rates!A1")?
+    let _ = script(mut b,"duplicate Rates New rates\nset 'New rates'!A1 10")?
+    assert get(mut b,"'New rates'!A2")?.n == 12 && get(mut b,"Rates!A2")?.n == 4
+    let copy = read_xlsx(xlsx(mut b)?)?
+    assert save(copy)? == save(b)?
+}
+
+test "Removing a sheet preserves unrelated grid coordinates and undo restores links" {
+    let s = session(load("[First]\nA1 =Second!A1\n[Second]\nA1 3\n[Third]\nA1 7\nB1 =A1+First!A1")?)?
+    revise(mut s,0,"remove","Second","")?
+    assert source(s.book,"A1")? == "=#REF!" && display(get(mut s.book,"Third!B1")?) == "#REF!"
+    assert get(mut s.book,"Third!A1")?.n == 7
+    revise(mut s,1,"undo","","")?
+    assert get(mut s.book,"Third!B1")?.n == 10
+}
+
+test "Invalid sheet operations leave all existing content intact" {
+    let b = load("[Only]\nA1 5")?
+    for op in ["remove Only","duplicate Only ONLY","rename Only bad/name","remove 'Only' more"] {
+        let bad = try { let _ = command(mut b,op)?; false } catch { Invalid { why } => why != "" }
+        assert bad && save(b)? == "[Only]\nA1 5\n"
+    }
+}

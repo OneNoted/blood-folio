@@ -1,0 +1,67 @@
+namespace folio
+
+fn tab_operation(op: str) -> bool {
+    op == "rename" || op == "duplicate" || op == "remove"
+}
+
+fn tab_operand(text: str) -> str fails { Invalid } {
+    if !text.starts_with("'") { return text.clone() }
+    let end = quoted_end(text,0)?
+    if end != text.len() { fail Invalid { why: "unexpected content after sheet name" } }
+    text[1..end-1].replace("''","'")
+}
+
+fn tab_formula(cell: Cell, prior: str, replacement: str) -> str fails { Invalid } {
+    let source = cell.input
+    let pos: u64 = 0
+    let out = ""
+    for node in cell.tree.nodes {
+        if node.op != "ref" || node.region.tab == "" || node.region.tab.to_ascii_uppercase() != prior { continue }
+        out.push(source[pos..node.start])
+        if replacement == "" { out.push("#REF!") }
+        else {
+            let ref = node.region.clone()
+            ref.tab = replacement.clone()
+            out.push(translate(ref,0,0)?)
+        }
+        pos = node.end
+    }
+    if pos == 0 { return source.clone() }
+    out.push(source[pos..source.len()])
+    out
+}
+
+pub fn change_sheet(mut book: Book, op: str, title: str, name: str) fails { Invalid } {
+    if !tab_operation(op) { fail Invalid { why: "unknown sheet operation '$op'" } }
+    validate_sheet(title)?
+    let target = sheet_index(book,title,0)?
+    if op == "remove" {
+        if name != "" { fail Invalid { why: "remove expects one sheet name" } }
+        if book.sheets.len() == 1 { fail Invalid { why: "cannot remove the only sheet" } }
+    } else { validate_sheet(name)? }
+    let next = Book {}
+    for i in 0..book.sheets.len() {
+        if i == target && op == "remove" { continue }
+        let sheet = book.sheets[i]
+        let label = if i == target && op == "rename" { name.clone() } else { sheet.name.clone() }
+        let tab = add_sheet(mut next,label)?
+        next.sheets[tab].widths = sheet.widths.clone()
+    }
+    let copy = next.sheets.len()
+    if op == "duplicate" {
+        let _ = add_sheet(mut next,name)?
+        next.sheets[copy].widths = book.sheets[target].widths.clone()
+    }
+    let prior = title.to_ascii_uppercase()
+    for cell in book.cells {
+        if !stored(cell) || (cell.tab == target && op == "remove") { continue }
+        let tab = if cell.tab > target && op == "remove" { cell.tab-1 } else { cell.tab }
+        let input = if op == "duplicate" { cell.input.clone() } else { tab_formula(cell,prior,name)? }
+        rebuild_cell(mut next,cell,tab,cell.at,input)?
+        if op == "duplicate" && cell.tab == target {
+            rebuild_cell(mut next,cell,copy,cell.at,input)?
+        }
+    }
+    ensure_graph(mut next)?
+    book = move next
+}
