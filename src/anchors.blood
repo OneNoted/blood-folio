@@ -1,0 +1,27 @@
+namespace folio
+
+fn cycle_anchor(cell: Address) -> str {
+    let next = cell
+    next.fixed_column = !cell.fixed_column
+    next.fixed_row = cell.fixed_column == cell.fixed_row
+    cell_name(next)
+}
+
+fn anchor_help(mut out: Assistance, text: str, token: Token, caret: u64) -> bool {
+    let start = token.start
+    let stop = token.end
+    for i in token.start..token.end {
+        if text.byte(i) == '!' { start = i+1 }
+    }
+    if caret < start { return false }
+    for i in start..token.end {
+        if text.byte(i) != ':' { continue }
+        if caret > i { start = i+1 } else { stop = i }
+        break
+    }
+    let at = address(text[start..stop]) ?? return false
+    out.start = utf16_size(text[0..start])
+    out.end = out.start+stop-start
+    out.anchor = cycle_anchor(at)
+    true
+}

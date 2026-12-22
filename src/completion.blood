@@ -12,6 +12,7 @@ pub struct Assistance {
     end: u64 = 0
     function: str = ""
     argument: u64 = 0
+    anchor: str = ""
     suggestions: Vec<Suggestion> = []
 }
 
@@ -71,12 +72,13 @@ fn suggest_targets(mut out: Assistance, book: Book, prefix: str) {
 }
 
 fn complete_token(mut out: Assistance, book: Book, text: str, token: Token, caret: u64) {
-    if token.tag != "word" || !plain_name(token.text) { return }
-    let prefix = text[token.start..caret].to_ascii_uppercase()
-    if prefix == "" { return }
     let next = token.end
     while next < text.len() && blank(text.byte(next)) { next += 1 }
     let open = next < text.len() && text.byte(next) == '('
+    if !open && anchor_help(mut out,text,token,caret) { return }
+    if !plain_name(token.text) { return }
+    let prefix = text[token.start..caret].to_ascii_uppercase()
+    if prefix == "" { return }
     out.start = utf16_size(text[0..token.start])
     out.end = utf16_size(text[0..if open { next+1 } else { token.end }])
     suggest_functions(mut out,prefix,open)
@@ -91,9 +93,9 @@ pub fn assist(book: Book, text: str, offset: u64) -> Assistance fails { Invalid 
     let stack: Vec<CallFrame> = []
     let pos: u64 = 1
     let previous = ""
-    while pos < caret {
+    while pos <= caret && pos < text.len() {
         let t = scan(text,pos) ?? break
-        if t.start >= caret { break }
+        if t.start > caret { break }
         if t.end >= caret && t.tag == "word" {
             complete_token(mut result,book,text,t,caret)
             break
