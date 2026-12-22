@@ -1,0 +1,70 @@
+namespace folio
+
+struct Change {
+    input: u64
+    slot: u64
+    prior: Vec<Rect> = []
+    next: Vec<Rect> = []
+}
+
+fn plan_changes(book: Book, cells: Vec<Cell>) -> Vec<Change> fails { Invalid } {
+    let count = book.graph.count
+    let used = book.cells.len()
+    let seen = Map.new<u64,bool>()
+    let changes: Vec<Change> = []
+    for n in 0..cells.len() {
+        let cell = cells[n]
+        if cell.tab >= book.sheets.len() { fail Invalid { why: "invalid sheet index" } }
+        let id = key(cell.tab,cell.at)
+        if seen.lookup(id) is .Some(_) { fail Invalid { why: "duplicate batch destination" } }
+        seen.insert(id,true)
+        let i = book.index.lookup(id) ?? used
+        let change = Change { input: n, slot: i }
+        if i == used {
+            if cell.input == "" { continue }
+            used += 1
+            if used > 100000 { fail Invalid { why: "workbook exceeds 100000 cells" } }
+        } else {
+            if book.cells[i].input == cell.input { continue }
+            change.prior = precedents(book,book.cells[i])
+        }
+        change.next = precedents(book,cell)
+        count = count-tile_count(change.prior)+tile_count(change.next)
+        changes.push(move change)
+    }
+    if count > 500000 { fail Invalid { why: "dependency index exceeds 500000 entries" } }
+    changes
+}
+
+fn apply_changes(mut book: Book, cells: Vec<Cell>) -> u64 fails { Invalid } {
+    ensure_graph(mut book)?
+    let changes = plan_changes(book,cells)?
+    for edit in changes {
+        detach(mut book.graph,edit.slot,edit.prior)
+    }
+    let resize: [bool;256] = [false;256]
+    let changed: Vec<u64> = []
+    for edit in changes {
+        let cell = cells[edit.input]
+        let tab = cell.tab
+        let i = edit.slot
+        if i == book.cells.len() { insert_cell(mut book,cell)? }
+        else {
+            book.cells[i] = cell.clone()
+            if cell.input == "" {
+                if book.sheets[tab].rows == cell.at.row || book.sheets[tab].columns == cell.at.column { resize[tab] = true }
+            } else {
+                if cell.at.row > book.sheets[tab].rows { book.sheets[tab].rows = cell.at.row }
+                if cell.at.column > book.sheets[tab].columns { book.sheets[tab].columns = cell.at.column }
+            }
+        }
+        attach(mut book.graph,i,edit.next)?
+        changed.push(i)
+    }
+    for tab in 0..book.sheets.len() {
+        if resize[tab] { resize_sheet(mut book,tab) }
+    }
+    let stale = invalidate(mut book,changed)
+    if book.graph.buckets.len() > book.graph.count*2+1024 { book.graph.ready = false }
+    stale
+}

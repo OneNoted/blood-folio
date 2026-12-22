@@ -33,6 +33,10 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if op == "inputs" || op == "dependents" { return connections(mut book,arg,op == "inputs")? }
     if op == "clear" { let _ = set_cell(mut book,arg,"")?; return "" }
     let parts = fields(arg)?
+    if op == "paste" || op == "fill" {
+        let _ = fill(mut book,parts.head,parts.tail,op == "paste")?
+        return ""
+    }
     if op == "set" {
         if parts.tail == "" { fail Invalid { why: "expected cell input after ${parts.head}" } }
         let _ = set_cell(mut book,parts.head,parts.tail)?

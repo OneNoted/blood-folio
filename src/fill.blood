@@ -1,0 +1,49 @@
+namespace folio
+
+fn tile_destination(source: Rect, destination: Rect, paste: bool) -> Rect fails { Invalid } {
+    let result = destination
+    let width = source.right-source.left+1
+    let height = source.bottom-source.top+1
+    if paste {
+        if extent(destination) != 1 { fail Invalid { why: "paste expects one destination cell" } }
+        result.right += width-1
+        result.bottom += height-1
+        if result.right > MAX_COLUMN || result.bottom > MAX_ROW { fail Invalid { why: "paste exceeds grid" } }
+    }
+    if (result.right-result.left+1)%width != 0 || (result.bottom-result.top+1)%height != 0 {
+        fail Invalid { why: "fill needs a whole number of source tiles" }
+    }
+    if extent(result) > 100000 { fail Invalid { why: "fill exceeds 100000 cells" } }
+    result
+}
+
+fn copy_input(book: Book, tab: u64, origin: Address, at: Address) -> str fails { Invalid } {
+    let i = book.index.lookup(key(tab,origin)) ?? return ""
+    let text = book.cells[i].input
+    if !text.starts_with("=") { return text.clone() }
+    copy_formula(text,at.row.to_i64()-origin.row.to_i64(),at.column.to_i64()-origin.column.to_i64())?
+}
+
+pub fn fill(mut book: Book, from: str, to: str, paste: bool) -> u64 fails { Invalid } {
+    let src = rectangle(book,area(from)?,0)?
+    let dest = tile_destination(src,rectangle(book,area(to)?,0)?,paste)?
+    let cells: Vec<Cell> = []
+    let bytes: u64 = 0
+    let nodes: u64 = 0
+    for row in dest.top..dest.bottom+1 {
+        for col in dest.left..dest.right+1 {
+            let at = Address { row: row, column: col }
+            let origin = Address {
+                row: src.top+(row-dest.top)%(src.bottom-src.top+1)
+                column: src.left+(col-dest.left)%(src.right-src.left+1)
+            }
+            let input = copy_input(book,src.tab,origin,at)?
+            bytes += input.len()
+            let cell = parse_cell(dest.tab,at,input)?
+            nodes += cell.tree.nodes.len()
+            if bytes > 4194304 || nodes > 100000 { fail Invalid { why: "fill exceeds 4 MiB or 100000 formula nodes" } }
+            cells.push(move cell)
+        }
+    }
+    apply_changes(mut book,cells)?
+}

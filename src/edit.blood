@@ -26,10 +26,10 @@ fn detach(mut graph: Graph, owner: u64, regions: Vec<Rect>) {
     }
 }
 
-fn invalidate(mut book: Book, root: u64) -> u64 {
-    let changed = [root]
+fn invalidate(mut book: Book, roots: Vec<u64>) -> u64 {
+    let changed = roots.clone()
     let seen = Map.new<u64,bool>()
-    seen.insert(root,true)
+    for root in roots { seen.insert(root,true) }
     let cursor: u64 = 0
     let stale: u64 = 0
     while cursor < changed.len() {
@@ -59,41 +59,12 @@ fn resize_sheet(mut book: Book, tab: u64) {
     book.sheets[tab].columns = columns
 }
 
-fn update(mut book: Book, cell: Cell) -> u64 fails { Invalid } {
-    let tab = cell.tab
-    if tab >= book.sheets.len() { fail Invalid { why: "invalid sheet index" } }
-    let i = book.index.lookup(key(tab,cell.at)) ?? book.cells.len()
-    let fresh = i == book.cells.len()
-    if fresh && cell.input == "" { return 0 }
-    if !fresh && book.cells[i].input == cell.input { return 0 }
-    ensure_graph(mut book)?
-    let before: Vec<Rect> = []
-    if !fresh { before = precedents(book,book.cells[i]) }
-    let after = precedents(book,cell)
-    if book.graph.count-tile_count(before)+tile_count(after) > 500000 {
-        fail Invalid { why: "dependency index exceeds 500000 entries" }
-    }
-    if fresh { insert_cell(mut book,cell)? }
-    else {
-        detach(mut book.graph,i,before)
-        book.cells[i] = cell.clone()
-        if cell.input == "" && (book.sheets[tab].rows == cell.at.row || book.sheets[tab].columns == cell.at.column) {
-            resize_sheet(mut book,tab)
-        }
-        if cell.at.row > book.sheets[tab].rows && cell.input != "" { book.sheets[tab].rows = cell.at.row }
-        if cell.at.column > book.sheets[tab].columns && cell.input != "" { book.sheets[tab].columns = cell.at.column }
-    }
-    attach(mut book.graph,i,after)?
-    let stale = invalidate(mut book,i)
-    if book.graph.buckets.len() > book.graph.count*2+1024 { book.graph.ready = false }
-    stale
-}
 
 pub fn set_cell(mut book: Book, reference: str, input: str) -> u64 fails { Invalid } {
     let a = single_cell(reference)?
     let tab = sheet_index(book,a.tab,0)?
     let cell = parse_cell(tab,a.start,input)?
-    update(mut book,cell)?
+    apply_changes(mut book,[cell])?
 }
 
 pub fn recalculate(mut book: Book) -> u64 {
