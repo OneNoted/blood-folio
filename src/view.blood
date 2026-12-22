@@ -65,6 +65,8 @@ pub struct SelectionStats {
     average: str = ""
     low: str = ""
     high: str = ""
+    distribution: Distribution = Distribution {}
+    fit: Fit = Fit {}
     inputs: str = ""
     dependents: str = ""
 }
@@ -72,7 +74,8 @@ pub struct SelectionStats {
 pub fn inspect_range(mut book: Book, location: str) -> SelectionStats fails { Invalid } {
     let r = region_for(book,location)?
     let stats = SelectionStats {}
-    let f = Fold {}
+    let f = Fold { keep: true }
+    let data = PairedData {}
     for i in 0..book.cells.len() {
         let at = book.cells[i].at
         if book.cells[i].tab != r.tab || !in_rect(r,at) || book.cells[i].input == "" { continue }
@@ -80,8 +83,16 @@ pub fn inspect_range(mut book: Book, location: str) -> SelectionStats fails { In
         if book.cells[i].tree.nodes.len() > 0 { stats.formulas += 1 }
         let v = cell_value(mut book,r.tab,at,0)
         if v.tag == "error" { stats.errors += 1 }
-        if v.tag == "number" { summarize(mut f,"SUM",v,false) }
+        if v.tag == "number" {
+            summarize(mut f,"STDEV",v,false)
+            if r.right == r.left+1 && at.column == r.left {
+                let other = cell_value(mut book,r.tab,Address { row: at.row, column: r.right },0)
+                if other.tag == "number" { pair_observation(mut data,v.n,other.n) }
+            }
+        }
     }
+    stats.distribution = distribution(mut f)
+    stats.fit = summarize_fit(data)
     if f.count > 0 {
         stats.numbers = f.count
         stats.total = display(number(f.sum))
