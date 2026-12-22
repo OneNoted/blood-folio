@@ -25,6 +25,7 @@ struct ImportBudget {
 fn input_value(cell: InputCell, strings: Vec<str>) -> str fails { Invalid } {
     let v = cell.value.trim()
     let kind = cell.kind
+    if kind == "d" { return iso_serial(v)? }
     if kind == "inlineStr" { return input_string(cell.literal) }
     if kind == "str" { return input_string(office_decode(cell.value)?) }
     if kind == "s" {
@@ -83,6 +84,9 @@ fn import_cell(mut book: Book, tab: u64, at: Address, cell: InputCell, strings: 
     if budget.bytes > 16777216 { fail Invalid { why: "expanded workbook exceeds 16 MiB" } }
     let parsed = parse_cell(tab,at,raw)?
     parsed.style = cell.style.clone()
+    if cell.kind == "d" && parsed.style.format == "general" {
+        parsed.style.format = if cell.value.contains("T") { "datetime" } else { "date" }
+    }
     budget.nodes += parsed.tree.nodes.len()
     if budget.nodes > 500000 { fail Invalid { why: "expanded workbook exceeds 500000 formula nodes" } }
     insert_cell(mut book,parsed)?

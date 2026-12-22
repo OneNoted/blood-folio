@@ -16,11 +16,14 @@ fn imported_format(id: str, custom: Map<str,str>) -> str {
         if code == "0.00%" { return "percent" }
         if code == "#,##0.00" { return "decimal" }
         if code == "#,##0" { return "integer" }
-        return "general"
+        return imported_calendar(code)
     }
     if id == "3" { return "integer" }
     if id == "4" { return "decimal" }
     if id == "10" { return "percent" }
+    if id == "14" || id == "15" || id == "16" || id == "17" { return "date" }
+    if id == "18" || id == "19" || id == "20" || id == "21" { return "time" }
+    if id == "22" { return "datetime" }
     "general"
 }
 

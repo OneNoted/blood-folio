@@ -6,7 +6,7 @@ fn palette() -> Vec<str> { ["17483D","E2F2E9","FFF3D2","EAF3FF"] }
 
 fn tone_names() -> Vec<str> { ["plain","header","total","note","input"] }
 
-fn format_names() -> Vec<str> { ["general","integer","decimal","percent","money"] }
+fn format_names() -> Vec<str> { ["general","integer","decimal","percent","money","date","time","datetime"] }
 
 fn style_index(style: Style) -> u64 {
     let tones = tone_names()
@@ -40,7 +40,10 @@ fn font_record(color: str, bold: bool) -> str {
 
 fn excel_styles() -> str {
     let text = "$XML_HEADER<styleSheet xmlns=\"$SHEET_NS\">"
-    text.push("<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"${xml_text(MONEY_CODE)}\"/></numFmts>")
+    text.push("<numFmts count=\"4\"><numFmt numFmtId=\"164\" formatCode=\"${xml_text(MONEY_CODE)}\"/>")
+    text.push("<numFmt numFmtId=\"165\" formatCode=\"yyyy-mm-dd\"/>")
+    text.push("<numFmt numFmtId=\"166\" formatCode=\"hh:mm:ss\"/>")
+    text.push("<numFmt numFmtId=\"167\" formatCode=\"yyyy-mm-dd hh:mm:ss\"/></numFmts>")
     text.push("<fonts count=\"5\">")
     text.push(font_record("1B2F29",false))
     text.push(font_record("FFFFFF",true))
@@ -54,7 +57,7 @@ fn excel_styles() -> str {
     }
     text.push("</fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>")
     text.push("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>")
-    let formats: Vec<u64> = [0,3,4,10,164]
+    let formats: Vec<u64> = [0,3,4,10,164,165,166,167]
     let tones = tone_names()
     text.push("<cellXfs count=\"${tones.len()*formats.len()}\">")
     for tone in 0..tones.len() {

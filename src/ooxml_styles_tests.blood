@@ -7,12 +7,12 @@ test "XLSX style records have matching format and fill indices" {
     assert read_part(archive,"[Content_Types].xml")?.contains("/xl/styles.xml")
     let records = read_part(archive,"xl/styles.xml")?
     parse_xml(records)?
-    assert records.contains("cellXfs count=\"25\"")
+    assert records.contains("cellXfs count=\"40\"")
     assert records.contains("numFmtId=\"164\" fontId=\"2\" fillId=\"3\"")
     let sheet = read_part(archive,"xl/worksheets/sheet1.xml")?
-    assert sheet.contains("<c r=\"A1\" s=\"5\" t=\"inlineStr\">")
-    assert sheet.contains("<c r=\"B1\" s=\"20\"/>")
-    assert sheet.contains("<c r=\"A2\" s=\"14\" t=\"n\"><f>12+1</f><v>13</v>")
+    assert sheet.contains("<c r=\"A1\" s=\"8\" t=\"inlineStr\">")
+    assert sheet.contains("<c r=\"B1\" s=\"32\"/>")
+    assert sheet.contains("<c r=\"A2\" s=\"20\" t=\"n\"><f>12+1</f><v>13</v>")
 }
 
 test "Every tone and number format survives workbook exchange" {
@@ -42,4 +42,14 @@ test "Dollar format survives Calc escaping of its literal symbol" {
     }
     custom.insert("165","\\€#,##0.00")
     assert imported_format("165",custom) == "general"
+}
+
+test "Typed ISO cells keep their calendar values through numeric XLSX serialization" {
+    let b = import_row("<c r='A1' t='d'><v>2024-02-29</v></c><c r='A2' t='d'><v>2024-02-29T18:30:45</v></c>")?
+    let s = session(read_xlsx(xlsx(mut b)?)?)?
+    let view = grid_view(mut s,"A1:A2")?
+    assert view.cells[0].label == "2024-02-29" && view.cells[0].display == "45351"
+    assert view.cells[1].label == "2024-02-29 18:30:45"
+    let rejected = try { let _ = iso_serial("2024-02-29T13:00:00Z")?; false } catch { Invalid { why } => why.contains("time") }
+    assert rejected
 }
