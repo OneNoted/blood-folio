@@ -64,3 +64,15 @@ mise run run -- run examples/press.folio examples/reprint.plan build/reprint.fol
 ```
 
 The native writer sorts cells by row and column, preserving sheet order and formulas. Use the escaped form `A1: "text\nwith a line break"` for inputs with significant outer whitespace, tabs or line breaks. It accepts backslash escapes for double quote, backslash, n, r and t.
+
+## XLSX interchange
+
+```sh
+mise run run -- xlsx examples/press.folio estimate.xlsx
+mise run run -- get estimate.xlsx F5
+mise run run -- run estimate.xlsx examples/reprint.plan revised.xlsx
+mise run run -- import revised.xlsx revised.folio
+mise run exchange
+```
+
+All commands can open .xlsx files. Use a fresh destination. Folio preserves supported cell values and formulas, discarding presentation and other workbook features. See the [interchange guide](docs/releases/v0.3.0.md) for limitations and the independent LibreOffice recalculation test.
