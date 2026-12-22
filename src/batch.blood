@@ -56,9 +56,7 @@ fn apply_tracked(mut book: Book, cells: Vec<Cell>) -> Impact fails { Invalid } {
 }
 
 fn commit_changes(mut book: Book, cells: Vec<Cell>, changes: Vec<Change>) -> Impact fails { Invalid } {
-    for edit in changes {
-        detach(mut book.graph,edit.slot,edit.prior)
-    }
+    detach_changes(mut book.graph,changes)
     let resize: [bool;256] = [false;256]
     let changed: Vec<u64> = []
     for edit in changes {

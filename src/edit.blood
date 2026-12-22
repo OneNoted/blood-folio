@@ -6,22 +6,27 @@ fn tile_count(regions: Vec<Rect>) -> u64 {
     count
 }
 
-fn detach(mut graph: Graph, owner: u64, regions: Vec<Rect>) {
+fn detach_changes(mut graph: Graph, changes: Vec<Change>) {
+    let owners = Map.new<u64,bool>()
+    for edit in changes {
+        if edit.prior.len() != 0 { owners.insert(edit.slot,true) }
+    }
     let touched = Map.new<u64,bool>()
-    for r in regions {
-        for id in region_tiles(r) {
-            if touched.lookup(id) is .Some(_) { continue }
-            touched.insert(id,true)
-            let slot = graph.slots.lookup(id) ?? continue
-            let keep: Vec<Link> = []
-            for link in graph.buckets[slot] {
-                if link.owner != owner { keep.push(link) }
-                else {
-                    graph.levels[id >> 42] -= 1
-                    graph.count -= 1
+    for edit in changes {
+        for r in edit.prior {
+            for id in region_tiles(r) {
+                if touched.lookup(id).is_some() { continue }
+                touched.insert(id,true)
+                let slot = graph.slots.lookup(id) ?? continue
+                let keep: Vec<Link> = []
+                for link in graph.buckets[slot] {
+                    if !owners.lookup(link.owner).is_some() { keep.push(link) }
                 }
+                let retired = graph.buckets[slot].len()-keep.len()
+                graph.levels[id >> 42] -= retired
+                graph.count -= retired
+                graph.buckets[slot] = move keep
             }
-            graph.buckets[slot] = move keep
         }
     }
 }
