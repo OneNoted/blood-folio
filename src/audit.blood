@@ -55,7 +55,8 @@ fn diagnostic(code: str) -> str {
     "Trace this expression to inspect its inputs"
 }
 
-pub fn audit(mut book: Book, offset: u64) -> Audit {
+pub fn audit(original: Book, offset: u64) -> Audit {
+    let book = uncached(original)
     let report = Audit {}
     for d in book.names {
         if d.broken { report.broken_names.push(d.name.clone()) }

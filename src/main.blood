@@ -28,7 +28,7 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
     if (args.len() == 2 || args.len() == 3) && args[0] == "audit" {
         let book = read_book(args[1])?
         let skip = if args.len() == 3 { std.text.parse_u64(args[2]) ?? fail Invalid { why: "invalid result offset" } } else { 0u64 }
-        std.sys.Stdio.println(std.json.encode(audit(mut book,skip)))
+        std.sys.Stdio.println(std.json.encode(audit(book,skip)))
         return
     }
     if args.len() == 3 && args[0] == "trace" {

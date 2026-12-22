@@ -67,14 +67,19 @@ fn record_node(mut book: Book, slot: u64, index: u64, depth: u64, result: Value)
     record_step(mut book,c.tab,c.at,depth,label,result)
 }
 
-pub fn explain(book: Book, location: str) -> Explanation fails { Invalid } {
-    let a = single_cell(book,location)?
-    let tab = sheet_index(book,a.tab,0)?
+fn uncached(book: Book) -> Book {
     let next = book.clone()
-    next.tracing = Tracing { active: true }
     for i in 0..next.cells.len() {
         if next.cells[i].tree.nodes.len() > 0 { next.cells[i].state = DIRTY }
     }
+    next
+}
+
+pub fn explain(book: Book, location: str) -> Explanation fails { Invalid } {
+    let a = single_cell(book,location)?
+    let tab = sheet_index(book,a.tab,0)?
+    let next = uncached(book)
+    next.tracing = Tracing { active: true }
     let value = cell_value(mut next,tab,a.start,0)
     let coord = a.start
     coord.fixed_column = false
