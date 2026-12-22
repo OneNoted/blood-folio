@@ -9,9 +9,9 @@ test "TRIM collapses spaces and CLEAN removes C0 controls" {
     assert display(calculate("TRIM(\" A \")")?) == " A "
 }
 
-test "ASCII case conversion leaves Unicode intact and EXACT is case-sensitive" {
-    assert display(calculate("UPPER(\"Åland café\")")?) == "ÅLAND CAFé"
-    assert display(calculate("LOWER(\"LAKE ÉRIE\")")?) == "lake Érie"
+test "Unicode case conversion maps individual scalars and EXACT is case-sensitive" {
+    assert display(calculate("UPPER(\"Åland café\")")?) == "ÅLAND CAFÉ"
+    assert display(calculate("LOWER(\"LAKE ÉRIE\")")?) == "lake érie"
     assert display(calculate("EXACT(12,\"12\")")?) == "TRUE"
     assert display(calculate("EXACT(\"Ab\",\"ab\")")?) == "FALSE"
     assert display(calculate("EXACT(NA(),FALSE)")?) == "#N/A"

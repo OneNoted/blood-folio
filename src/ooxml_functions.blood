@@ -1,7 +1,7 @@
 namespace folio
 
 fn future_function(name: str) -> bool {
-    name == "CONCAT" || name == "TEXTJOIN"
+    name == "CONCAT" || name == "TEXTJOIN" || name == "UNICODE" || name == "UNICHAR"
 }
 
 fn office_formula(body: str, writing: bool) -> str fails { Invalid } {

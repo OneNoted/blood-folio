@@ -4,13 +4,15 @@ fn search_function(name: str, args: Vec<Value>) -> Value fails { Invalid } {
     let pattern = display(args[0])
     let text = display(args[1])
     let start = if args.len() == 3 { text_count(args[2],1)? } else { 1u64 }
+    if name == "SEARCH" {
+        text = text_case(text,true)
+        pattern = text_case(pattern,true)
+    }
     let pos = skip_scalars(text,0,start-1)
     if pos == text.len() && start > scalar_count(text,text.len())+1 { return error("#VALUE!") }
     if pattern == "" { return number(start.to_f64()) }
     if pos == text.len() { return error("#VALUE!") }
     if name == "SEARCH" {
-        text = text.to_ascii_uppercase()
-        pattern = pattern.to_ascii_uppercase()
         if has_glob(pattern) {
             let work: u64 = 0
             let candidate = start

@@ -35,14 +35,16 @@ fn text_value(v: Value) -> Value {
 }
 
 fn text_cleaner(name: str) -> bool {
-    name == "UPPER" || name == "LOWER" || name == "TRIM" || name == "CLEAN" || name == "VALUE"
+    name == "UPPER" || name == "LOWER" || name == "TRIM" || name == "CLEAN" || name == "VALUE" ||
+    name == "UNICODE" || name == "UNICHAR"
 }
 
 fn clean_function(name: str, v: Value) -> Value {
+    if name == "UNICHAR" { return unichar_value(v) }
     if name == "VALUE" { return text_value(v) }
     let s = display(v)
-    if name == "UPPER" { return string_value(s.to_ascii_uppercase()) }
-    if name == "LOWER" { return string_value(s.to_ascii_lowercase()) }
+    if name == "UNICODE" { return unicode_value(s) }
+    if name == "UPPER" || name == "LOWER" { return string_value(text_case(s,name == "UPPER")) }
     if name == "TRIM" { return string_value(trim_spaces(s)) }
     string_value(clean_controls(s))
 }
