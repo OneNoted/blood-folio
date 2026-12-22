@@ -53,6 +53,14 @@ pub fn change_sheet(mut book: Book, op: str, title: str, name: str) fails { Inva
         next.sheets[copy].widths = book.sheets[target].widths.clone()
     }
     let prior = title.to_ascii_uppercase()
+    for d in book.names {
+        let adjusted = d.clone()
+        if !d.broken && d.target.tab.to_ascii_uppercase() == prior {
+            if op == "remove" { adjusted.broken = true }
+            if op == "rename" { adjusted.target.tab = name.clone() }
+        }
+        register_name(mut next,adjusted)?
+    }
     for cell in book.cells {
         if !stored(cell) || (cell.tab == target && op == "remove") { continue }
         let tab = if cell.tab > target && op == "remove" { cell.tab-1 } else { cell.tab }

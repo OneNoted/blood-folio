@@ -83,6 +83,7 @@ pub fn sort_range(mut book: Book, location: str, spec: str) fails { Invalid } {
         let tab = add_sheet(mut next,sheet.name)?
         next.sheets[tab].widths = sheet.widths.clone()
     }
+    for d in book.names { register_name(mut next,d)? }
     for cell in book.cells {
         if !stored(cell) { continue }
         let input = cell.input.clone()

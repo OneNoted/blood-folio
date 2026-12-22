@@ -30,3 +30,20 @@ test "Names reject ambiguous identifiers, duplicates and unresolved sheets" {
         assert bad
     }
 }
+
+test "Named ranges expand and shrink with structural edits and retain broken definitions" {
+    let b = load("@name Series Source!A1:A2\n[Other]\nA1 =SUM(Series)\n[Source]\nA1 2\nA2 7")?
+    let _ = script(mut b,"insert-rows Source!A2\nset Source!A2 3\nexpect A1 12\ninsert-cols Source!A1\nrename Source Series data")?
+    assert save(b)?.starts_with("@name Series 'Series data'!\$B\$1:\$B\$3")
+    let _ = script(mut b,"delete-rows 'Series data'!B1\nexpect A1 10\ndelete-cols 'Series data'!B1\nexpect A1 #REF!")?
+    assert save(b)?.starts_with("@name Series #REF!")
+    let copy = load(save(b)?)?
+    assert display(get(mut copy,"A1")?) == "#REF!"
+}
+
+test "Names stay fixed during sorts and copying a tab retains workbook scope" {
+    let b = load("@name First Data!A1\n[Data]\nA1 7\nA2 4\nB1 =First")?
+    let _ = script(mut b,"sort A1:A2 A\nexpect B1 4\nduplicate Data Next\nset Next!A1 3\nexpect Next!B1 4\nremove Data")?
+    assert display(get(mut b,"Next!B1")?) == "#REF!"
+    assert b.names.len() == 1 && b.names[0].broken
+}

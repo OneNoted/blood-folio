@@ -61,6 +61,14 @@ pub fn reshape(mut book: Book, op: str, location: str) fails { Invalid } {
             next.sheets[i].widths = shifted_widths(sheet,edit)?
         } else { next.sheets[i].widths = sheet.widths.clone() }
     }
+    for d in book.names {
+        let adjusted = d.clone()
+        if !d.broken && d.target.tab == book.sheets[r.tab].name {
+            try { adjusted.target = axis_region(edit,d.target)? }
+            catch { Invalid { why } => { adjusted.broken = true } }
+        }
+        register_name(mut next,adjusted)?
+    }
     for cell in book.cells {
         if !stored(cell) { continue }
         let at = cell.at
