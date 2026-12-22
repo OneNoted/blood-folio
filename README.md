@@ -102,3 +102,7 @@ Use the Arrange menu or run `mise run priority` for a scripted copy, sort, inser
 ## Schedules
 
 Try `mise run editor -- examples/bindery.folio` or `mise run schedule` to see holiday-aware deadlines. Use `label FILE CELL` for formatted results and `get` for numeric serials. The [calendar guide](docs/releases/v0.8.0.md) covers date and time entry, month boundaries and business days. `mise run dates` checks 280 expressions against Python.
+
+## Named ranges
+
+Run `mise run market` or open `mise run editor -- examples/market.folio` and type Tickets in the address box. Use **Arrange → Named ranges** to choose, rename or reassign a range. The [names guide](docs/releases/v0.9.0.md) covers formula uses, scripted edits, tracing, and Excel import limits.

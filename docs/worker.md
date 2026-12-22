@@ -21,6 +21,9 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 | sheet | | new name | revision |
 | insert-rows, delete-rows, insert-cols, delete-cols | range specifying entire rows or columns | | revision |
 | sort | range | column keys such as -G A | revision |
+| define | workbook name | cell or rectangle | revision |
+| rename-name | current name | replacement name | revision |
+| undefine | workbook name | empty | revision |
 | rename, duplicate | source sheet name | new sheet name | revision |
 | remove | sheet name | | revision |
 | undo, redo | | | revision |
@@ -31,3 +34,5 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 All operations except view require the current revision. An unchanged edit keeps the revision and the redo branch. The current workbook survives a failed open. A successful replacement can be undone. Views accept any unsigned revision, so a client can recover from a stale edit. Supply fully qualified locations on sheets other than the first.
 
 Run `mise run protocol` for executable framing examples in [tools/protocol.py](../tools/protocol.py).
+
+Views include a `names` array with `name` and `reference` strings. A deleted target has reference `#REF!`. Resolve locations on other tabs with qualified ranges when defining names.
