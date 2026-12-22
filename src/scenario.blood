@@ -51,7 +51,7 @@ fn scenario_result(mut book: Book, output: Coordinate, cells: Vec<Cell>) -> Outc
     Outcome {
         tag: value.tag.clone()
         n: value.n
-        result: excerpt(display(value),"")
+        result: display(value)
         label: excerpt(formatted(value,book.cells[slot].style),"")
     }
 }

@@ -53,13 +53,17 @@ pub fn sweep(original: Book, target: str, axes: Vec<Series>) -> Sensitivity fail
         if width*report.rows.len() > 1024 { fail Invalid { why: "scenario grid exceeds 1024 combinations" } }
     }
     let book = original.clone()
+    let bytes: u64 = 0
     for x in report.rows {
         let results: Vec<Outcome> = []
         let first = scenario_input(book,row,x)?
         for j in 0..width {
             let cells = [first.clone()]
             if axes.len() == 2 { cells.push(scenario_input(book,column,report.columns[j])?) }
-            results.push(scenario_result(mut book,output,cells)?)
+            let value = scenario_result(mut book,output,cells)?
+            bytes += value.result.len()
+            if bytes > 4194304 { fail Invalid { why: "scenario output exceeds 4 MiB" } }
+            results.push(move value)
         }
         report.results.push(move results)
     }
