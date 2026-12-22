@@ -1,0 +1,95 @@
+namespace folio
+
+struct Catalog {
+    worksheets: Map<str,str> = Map.new<str,str>()
+    strings: str = ""
+}
+
+fn sheet_path(target: str) -> str fails { Invalid } {
+    if target.contains(":") || target.contains("\\") || target.contains("?") || target.contains("#") {
+        fail Invalid { why: "unsupported relationship target '$target'" }
+    }
+    let path = if target.starts_with("/") { target[1..target.len()] } else { "xl/$target" }
+    for segment in path.split("/") {
+        if segment == ".." || segment == "." || segment == "" {
+            fail Invalid { why: "invalid package path '$target'" }
+        }
+    }
+    path
+}
+
+fn read_catalog(s: str) -> Catalog fails { Invalid } {
+    let reader = xml_reader(s)
+    let catalog = Catalog {}
+    let ids = Map.new<str,bool>()
+    let count: u64 = 0
+    loop {
+        let e = next_xml(mut reader)?
+        if e.kind == "eof" { break }
+        if e.kind != "start" || reader.path != "/Relationships/Relationship" { continue }
+        count += 1
+        if count > 1024 { fail Invalid { why: "too many workbook relationships" } }
+        let id = attr(e,"Id")
+        if id == "" || ids.lookup(id).is_some() { fail Invalid { why: "empty or duplicate relationship ID '$id'" } }
+        ids.insert(id,true)
+        let mode = attr(e,"TargetMode")
+        if mode != "" && mode != "Internal" { fail Invalid { why: "external workbook relationship '$id'" } }
+        let kind = attr(e,"Type")
+        if kind == "$OFFICE_RELS/worksheet" {
+            catalog.worksheets.insert(id,sheet_path(attr(e,"Target"))?)
+        } else if kind == "$OFFICE_RELS/sharedStrings" {
+            if catalog.strings != "" { fail Invalid { why: "multiple shared string tables" } }
+            catalog.strings = sheet_path(attr(e,"Target"))?
+        } else if kind.ends_with("/externalLink") {
+            fail Invalid { why: "external workbook links are unsupported" }
+        }
+    }
+    if reader.root != "Relationships" { fail Invalid { why: "invalid workbook relationships part" } }
+    catalog
+}
+
+fn read_sheets(mut book: Book, catalog: Catalog, s: str) -> Vec<str> fails { Invalid } {
+    let reader = xml_reader(s)
+    let paths: Vec<str> = []
+    let used = Map.new<str,bool>()
+    loop {
+        let e = next_xml(mut reader)?
+        if e.kind == "eof" { break }
+        if e.kind != "start" { continue }
+        if reader.path == "/workbook/workbookPr" {
+            let epoch = attr(e,"date1904")
+            if epoch == "1" || epoch == "true" { fail Invalid { why: "1904 date system is unsupported" } }
+        }
+        if reader.path != "/workbook/sheets/sheet" { continue }
+        let id = attr(e,"r:id")
+        let path = catalog.worksheets.lookup(id) ?? fail Invalid { why: "worksheet relationship '$id' not found" }
+        if used.lookup(path).is_some() { fail Invalid { why: "multiple sheets target '$path'" } }
+        used.insert(path,true)
+        let title = office_decode(attr(e,"name"))?
+        let _ = add_sheet(mut book,title)?
+        paths.push(path)
+    }
+    if paths.len() == 0 { fail Invalid { why: "no supported sheets in workbook" } }
+    paths
+}
+
+fn read_strings(s: str) -> Vec<str> fails { Invalid } {
+    let reader = xml_reader(s)
+    let strings: Vec<str> = []
+    let text = ""
+    loop {
+        let e = next_xml(mut reader)?
+        if e.kind == "eof" { break }
+        if e.kind == "text" && (reader.path == "/sst/si/t" || reader.path == "/sst/si/r/t") {
+            text.push(office_decode(e.value)?)
+            if text.len() > 32768 { fail Invalid { why: "shared string exceeds 32768 bytes" } }
+        }
+        if e.kind == "end" && e.value == "si" && reader.path == "/sst" {
+            if strings.len() >= 100000 { fail Invalid { why: "too many shared strings" } }
+            strings.push(text.clone())
+            text = ""
+        }
+    }
+    if reader.root != "sst" { fail Invalid { why: "invalid shared strings part" } }
+    strings
+}

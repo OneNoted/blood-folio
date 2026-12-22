@@ -1,0 +1,23 @@
+namespace folio
+
+test "Worksheet part order follows IDs and workbook order" {
+    let source = relationship_xml("${relationship(7,"worksheet","/xl/s/one")}${relationship(2,"worksheet","s/two")}${relationship(3,"sharedStrings","strings")}")
+    let catalog = read_catalog(source)?
+    let book = Book {}
+    let parts = read_sheets(mut book,catalog,"<workbook><sheets><sheet name='B&amp;B' r:id='rId2'/><sheet name='Q' r:id='rId7'/></sheets></workbook>")?
+    assert catalog.strings == "xl/strings" && parts == ["xl/s/two","xl/s/one"]
+    assert book.sheets[0].name == "B&B"
+}
+
+test "Shared string run order excludes phonetic annotations" {
+    let strings = read_strings("<sst><si><r><t>red</t></r><rPh><t>extra</t></rPh><r><t> &amp; blue</t></r></si><si/><si><t>_x0041_</t></si></sst>")?
+    assert strings == ["red & blue","","A"]
+}
+
+test "Ambiguous and external relationships are refused" {
+    let part = relationship(1,"worksheet","s")
+    for links in ["$part$part",relationship(1,"worksheet","../s"),relationship(1,"worksheet","file:/s"),"<Relationship Id='a' TargetMode='External'/>"] {
+        let bad = try { let _ = read_catalog(relationship_xml(links))?; false } catch { Invalid { why } => why != "" }
+        assert bad
+    }
+}
