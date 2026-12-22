@@ -17,7 +17,7 @@ fn excel_formula(book: Book, cell: Cell) -> str fails { Invalid } {
         if node.op == "call" {
             if node.args.len() > 255 { fail Invalid { why: "too many Excel function arguments" } }
             let name = node.name
-            if !is_aggregate(name) && name != "ROUND" && name != "IF" && name != "IFERROR" && name != "TRUE" && name != "FALSE" {
+            if family(name) == "" {
                 fail Invalid { why: "unsupported Excel function '$name'" }
             }
         }

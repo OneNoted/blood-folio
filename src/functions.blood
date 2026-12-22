@@ -1,0 +1,28 @@
+namespace folio
+
+fn family(name: str) -> str {
+    if is_aggregate(name) { return "aggregate" }
+    if name == "IF" || name == "IFERROR" || name == "TRUE" || name == "FALSE" { return "control" }
+    if name == "ROUND" { return "round" }
+    if name == "AND" || name == "OR" { return "logical" }
+    if name == "NOT" || name == "ISNUMBER" || name == "ISTEXT" || name == "ISBLANK" || name == "ISLOGICAL" ||
+       name == "ISERROR" || name == "ISERR" || name == "ISNA" || name == "NA" { return "predicate" }
+    ""
+}
+
+fn structural_error(v: Value) -> bool {
+    v.tag == "error" && (v.text == "#CYCLE!" || v.text == "#LIMIT!")
+}
+
+fn argument_rect(book: Book, owner: u64, arg: u64) -> Rect fails { Invalid } {
+    let n = book.cells[owner].tree.nodes[arg]
+    if n.op == "error" { fail Invalid { why: n.name.clone() } }
+    if n.op != "ref" { fail Invalid { why: "#VALUE!" } }
+    rectangle(book,n.region,book.cells[owner].tab) ?? fail Invalid { why: "#REF!" }
+}
+
+fn region_value(mut book: Book, r: Rect, index: u64, depth: u64) -> Value {
+    let width = r.right-r.left+1
+    let at = Address { row: r.top+index/width, column: r.left+index%width }
+    cell_value(mut book,r.tab,at,depth)
+}

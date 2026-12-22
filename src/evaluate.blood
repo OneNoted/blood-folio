@@ -28,8 +28,11 @@ fn reference_value(mut book: Book, owner: u64, region: Area, depth: u64) -> Valu
 }
 
 fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
-    if is_aggregate(node.name) { return aggregate(mut book,owner,node,depth) }
-    if node.name == "ROUND" { return round_value(mut book,owner,node,depth) }
+    let kind = family(node.name)
+    if kind == "aggregate" { return aggregate(mut book,owner,node,depth) }
+    if kind == "logical" { return logical_fold(mut book,owner,node,depth) }
+    if kind == "predicate" { return predicate(mut book,owner,node,depth) }
+    if kind == "round" { return round_value(mut book,owner,node,depth) }
     let count = node.args.len()
     if node.name == "IF" {
         if count < 2 || count > 3 { return error("#VALUE!") }
@@ -42,7 +45,7 @@ fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     if node.name == "IFERROR" {
         if count != 2 { return error("#VALUE!") }
         let value = evaluate(mut book,owner,node.args[0],depth)
-        if value.tag != "error" || value.text == "#CYCLE!" || value.text == "#LIMIT!" { return value }
+        if value.tag != "error" || structural_error(value) { return value }
         return evaluate(mut book,owner,node.args[1],depth)
     }
     if node.name == "TRUE" || node.name == "FALSE" {
