@@ -37,3 +37,6 @@ run = "python tools/exchange.py"
 
 [tasks.libreoffice]
 run = "python tools/exchange.py --libreoffice"
+
+[tasks.protocol]
+run = "python tools/protocol.py"
