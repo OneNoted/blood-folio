@@ -44,9 +44,6 @@ fn validated_input(sheet: Sheet, at: Address, text: str) -> str fails { Invalid 
 fn validate_changes(mut book: Book, cells: Vec<Cell>, changes: Vec<Change>) fails { Invalid } {
     for edit in changes {
         let c = cells[edit.input]
-        if c.input == "" || !has_rule(book.sheets[c.tab],c.at) { continue }
-        let v = cell_value(mut book,c.tab,c.at,0)
-        let warning = validation_warning(book.sheets[c.tab],c.at,v)
-        if warning != "" { fail Invalid { why: "${qualified(book,c.tab,c.at)}: $warning" } }
+        if c.input != "" { check_rule_at(mut book,c.tab,c.at)? }
     }
 }

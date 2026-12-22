@@ -1,0 +1,29 @@
+namespace folio
+
+test "Row and column shifts resize constraints and remove empty rules" {
+    let b = load("@validate B2:B4 integer 1 4\nB2 1")?
+    let _ = script(mut b,"insert-rows B3\ninsert-cols A1\nduplicate Sheet1 Backup\nrename Sheet1 Data")?
+    assert save(b)?.contains("@validate C2:C5 integer 1 4")
+    assert b.sheets[1].rules.len() == 1
+    let _ = script(mut b,"delete-rows Data!C3:C5\ndelete-cols Backup!C2")?
+    assert save(b)?.contains("@validate C2 integer 1 4") && b.sheets[1].rules.len() == 0
+    let _ = script(mut b,"remove Backup")?
+    assert b.sheets.len() == 1 && b.sheets[0].rules.len() == 1
+}
+
+test "Sort keeps rules fixed and rejects invalid destinations as a unit" {
+    let b = load("@validate B1 list Green\nA1 2\nA2 1\nB1 Green\nB2 Red")?
+    let before = save(b)?
+    let failed = try { sort_range(mut b,"A1:B2","A")?; false }
+                 catch { Invalid { why } => why.contains("Sheet1!B1") }
+    assert failed && save(b)? == before
+    let _ = script(mut b,"validate B1 list Green,Red\nsort A1:B2 A")?
+    assert get(mut b,"B1")?.text == "Red" && b.sheets[0].rules.len() == 1
+}
+
+test "Insertion cannot silently clip a validation range" {
+    let b = load("@validate A1:A1048576 integer 0 1")?
+    let failed = try { reshape(mut b,"insert-rows","A9")?; false }
+                 catch { Invalid { why } => why.contains("validation") }
+    assert failed && save(b)?.contains("@validate A1:A1048576")
+}

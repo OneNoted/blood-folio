@@ -57,6 +57,7 @@ pub fn reshape(mut book: Book, op: str, location: str) fails { Invalid } {
     for i in 0..book.sheets.len() {
         let sheet = book.sheets[i]
         let _ = add_sheet(mut next,sheet.name)?
+        next.sheets[i].rules = if i == r.tab { shifted_rules(sheet,edit)? } else { sheet.rules.clone() }
         if i == r.tab && !edit.rows {
             next.sheets[i].widths = shifted_widths(sheet,edit)?
         } else { next.sheets[i].widths = sheet.widths.clone() }

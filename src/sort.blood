@@ -82,14 +82,17 @@ pub fn sort_range(mut book: Book, location: str, spec: str) fails { Invalid } {
     for sheet in book.sheets {
         let tab = add_sheet(mut next,sheet.name)?
         next.sheets[tab].widths = sheet.widths.clone()
+        next.sheets[tab].rules = sheet.rules.clone()
     }
     for d in book.names { register_name(mut next,d)? }
+    let moved: Vec<Address> = []
     for cell in book.cells {
         if !stored(cell) { continue }
         let input = cell.input.clone()
         let at = cell.at
         if cell.tab == r.tab && in_rect(r,at) {
             at.row = rows[at.row-r.top]
+            if at.row != cell.at.row && input != "" { moved.push(at) }
             if at.row != cell.at.row && input.starts_with("=") {
                 input = copy_formula(input,at.row.to_i64()-cell.at.row.to_i64(),0)?
             }
@@ -97,5 +100,6 @@ pub fn sort_range(mut book: Book, location: str, spec: str) fails { Invalid } {
         rebuild_cell(mut next,cell,cell.tab,at,input)?
     }
     ensure_graph(mut next)?
+    for at in moved { check_rule_at(mut next,r.tab,at)? }
     book = move next
 }
