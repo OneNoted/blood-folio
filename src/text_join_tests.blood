@@ -1,0 +1,21 @@
+namespace folio
+
+test "Joins flatten names and ranges in row-major order including blanks" {
+    let b = load("@name Lines B1:C2\nA1 =TEXTJOIN(\"-\",FALSE,Lines,\"!\")\nA2 =TEXTJOIN(\"/\",TRUE,\"\",Lines,0)\nA3 =CONCAT(\"[\",Lines,\"]\")\nC1 Å\nB2 2")?
+    assert display(get(mut b,"A1")?) == "-Å-2--!"
+    assert display(get(mut b,"A2")?) == "Å/2/0"
+    assert display(get(mut b,"A3")?) == "[Å2]"
+    assert set_cell(mut b,"C2","=NA()")? == 3
+    assert display(get(mut b,"A3")?) == "#N/A"
+    assert display(calculate("TEXTJOIN(\"\",TRUE,A1)")?) == "#CYCLE!"
+    assert display(calculate("TEXTJOIN(\"\",TRUE,B1:B100001)")?) == "#LIMIT!"
+}
+
+test "Excel future-function markers wrap calls only and survive nested round trips" {
+    let b = load("@name Concat B1\nB1 6\nA1 =TextJoin (\" \",TRUE,CONCAT(Concat,\"_xlfn.TEXTJOIN(\"),B1)")?
+    let body = excel_formula(b,b.cells[1])?
+    assert body.contains("_xlfn.TextJoin (") && body.contains("_xlfn.CONCAT(Concat,")
+    let copy = read_xlsx(xlsx(mut b)?)?
+    assert source(copy,"A1")? == source(b,"A1")?
+    assert display(get(mut copy,"A1")?) == "6_xlfn.TEXTJOIN( 6"
+}

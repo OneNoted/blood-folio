@@ -1,0 +1,52 @@
+namespace folio
+
+struct JoinedText {
+    delimiter: str = ""
+    skip: bool = false
+    started: bool = false
+    text: str = ""
+}
+
+fn append_joined(mut result: JoinedText, value: Value) fails { Invalid } {
+    if value.tag == "error" { fail Invalid { why: value.text.clone() } }
+    let text = display(value)
+    if result.skip && text == "" { return }
+    let bytes = text.len() + if result.started { result.delimiter.len() } else { 0u64 }
+    if result.text.len()+bytes > 32768 { fail Invalid { why: "#VALUE!" } }
+    if result.started { result.text.push(result.delimiter) }
+    result.text.push(text)
+    result.started = true
+}
+
+fn join_text(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { Invalid } {
+    let count = node.args.len()
+    let first = if node.name == "TEXTJOIN" { 2u64 } else { 0u64 }
+    if count <= first || count > 255 { return error("#VALUE!") }
+    let result = JoinedText {}
+    if first != 0 {
+        let delim = evaluate(mut book,owner,node.args[0],depth)
+        if delim.tag == "error" { return delim }
+        result.delimiter = display(delim)
+        let skip = truth(evaluate(mut book,owner,node.args[1],depth))
+        if skip.tag == "error" { return skip }
+        result.skip = skip.n != 0.0
+    }
+    let seen: u64 = 0
+    for i in first..count {
+        let arg = node.args[i]
+        let n = resolved_node(book,book.cells[owner].tree.nodes[arg])
+        if n.op == "ref" {
+            let r = argument_rect(book,owner,arg)?
+            seen += extent(r)
+            if seen > 100000 { return error("#LIMIT!") }
+            for j in 0..extent(r) {
+                let v = region_value(mut book,r,j,depth)
+                append_joined(mut result,v)?
+            }
+        } else {
+            let v = evaluate(mut book,owner,arg,depth)
+            append_joined(mut result,v)?
+        }
+    }
+    string_value(result.text)
+}

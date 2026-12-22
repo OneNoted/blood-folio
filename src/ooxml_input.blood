@@ -56,7 +56,7 @@ fn inside(rect: Rect, at: Address) -> bool {
 }
 
 fn input_formula(book: Book, tab: u64, at: Address, cell: InputCell, mut groups: Map<u64,SharedFormula>) -> str fails { Invalid } {
-    let body = cell.expression.trim()
+    let body = office_formula(cell.expression.trim(),false)?
     if cell.mode == "normal" {
         if body == "" { fail Invalid { why: "missing formula" } }
         return "=$body"
