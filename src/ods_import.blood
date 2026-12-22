@@ -1,0 +1,100 @@
+namespace folio
+
+const ODS_ROOT: str = "/office:document-content/office:body/office:spreadsheet"
+
+fn expand_ods_cell(mut book: Book, cell: Cell, rows: u64, columns: u64, mut budget: ImportBudget) fails { Invalid } {
+    if !stored(cell) { return }
+    let count = rows*columns
+    if count > 1 && cell.tree.nodes.len() != 0 { fail Invalid { why: "repeated formula cells are unsupported" } }
+    if count+book.cells.len() > 100000 { fail Invalid { why: "expanded workbook exceeds 100000 cells" } }
+    budget.bytes += count*cell.input.len()
+    budget.nodes += cell.tree.nodes.len()
+    if budget.bytes > 16777216 { fail Invalid { why: "expanded workbook exceeds 16 MiB" } }
+    if budget.nodes > 500000 { fail Invalid { why: "expanded workbook exceeds 500000 formula nodes" } }
+    let next = cell.clone()
+    for y in 0..rows {
+        next.at.row = cell.at.row+y
+        for x in 0..columns {
+            next.at.column = cell.at.column+x
+            insert_cell(mut book,next)?
+        }
+    }
+}
+
+fn ods_row(mut book: Book, tab: u64, row: u64, repeat: u64, mut reader: XmlReader, mut budget: ImportBudget) fails { Invalid } {
+    let column: u64 = 1
+    loop {
+        let e = next_xml(mut reader)?
+        if e.kind == "end" && e.value == "table:table-row" { break }
+        if e.kind == "text" && e.value.trim() == "" { continue }
+        if e.kind != "start" || e.value != "table:table-cell" { fail Invalid { why: "expected a table cell in row $row" } }
+        if attr(e,"table:content-validation-name") != "" { fail Invalid { why: "unsupported ODS validation" } }
+        let count = odf_count(e,"table:number-columns-repeated",MAX_COLUMN)?
+        if column+count-1 > MAX_COLUMN { fail Invalid { why: "row $row exceeds grid width" } }
+        let at = Address { row: row, column: column }
+        try {
+            let item = ods_input(mut reader,e,tab,at)?
+            expand_ods_cell(mut book,item,repeat,count,mut budget)?
+        } catch { Invalid { why } => fail Invalid { why: "${cell_name(at)}: $why" } }
+        column += count
+    }
+}
+
+fn ods_table(mut book: Book, name: str, mut reader: XmlReader, mut budget: ImportBudget) fails { Invalid } {
+    let tab = add_sheet(mut book,name)?
+    let row: u64 = 1
+    loop {
+        let e = next_xml(mut reader)?
+        if e.kind == "end" && e.value == "table:table" { break }
+        if e.kind == "eof" { fail Invalid { why: "incomplete ODS table" } }
+        if e.kind != "start" { continue }
+        if e.value == "table:table-row" {
+            let count = odf_count(e,"table:number-rows-repeated",MAX_ROW)?
+            if row+count-1 > MAX_ROW { fail Invalid { why: "row count exceeds grid height" } }
+            ods_row(mut book,tab,row,count,mut reader,mut budget)?
+            row += count
+        } else if e.value == "table:named-expressions" || e.value == "table:table" || e.value == "table:table-source" {
+            fail Invalid { why: "unsupported table feature '${e.value}'" }
+        }
+    }
+}
+
+fn ods_definition(mut book: Book, e: XmlEvent) fails { Invalid } {
+    let name = attr(e,"table:name")
+    let target = odf_range(attr(e,"table:cell-range-address"))?
+    if target.tab == "" || !target.start.fixed_row || !target.start.fixed_column ||
+       (target.range && (!target.stop.fixed_row || !target.stop.fixed_column)) {
+        fail Invalid { why: "expected a sheet-qualified absolute range for '$name'" }
+    }
+    let d = definition(book,name,translate(target,0,0)?)?
+    register_name(mut book,d)?
+}
+
+fn ods_document(text: str) -> Book fails { Invalid } {
+    let reader = xml_reader(text)
+    let book = Book {}
+    let budget = ImportBudget {}
+    loop {
+        let e = next_xml(mut reader)?
+        if e.kind == "eof" { break }
+        if e.kind != "start" { continue }
+        if reader.path == "$ODS_ROOT/table:table" {
+            let name = attr(e,"table:name")
+            try { ods_table(mut book,name,mut reader,mut budget)? }
+            catch { Invalid { why } => fail Invalid { why: "sheet '$name': $why" } }
+        } else if reader.path == "$ODS_ROOT/table:named-expressions/table:named-range" {
+            ods_definition(mut book,e)?
+        } else if e.value == "table:named-expression" { fail Invalid { why: "unsupported named expression" } }
+        else if e.value == "table:null-date" && attr(e,"table:date-value") != "1899-12-30" {
+            fail Invalid { why: "unsupported date origin" }
+        }
+    }
+    if book.sheets.len() == 0 { fail Invalid { why: "expected an OpenDocument spreadsheet with tables" } }
+    book
+}
+
+pub fn read_ods(bytes: Vec<u8>) -> Book fails { Invalid } {
+    let archive = open_package(bytes)?
+    if read_part(archive,"mimetype")? != ODS_TYPE { fail Invalid { why: "expected an ODS spreadsheet package" } }
+    ods_document(read_part(archive,"content.xml")?)?
+}
