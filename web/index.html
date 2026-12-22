@@ -20,11 +20,12 @@
     <span id="session"><span></span>Local session</span>
     <button id="new" data-icon="new" title="New workbook"><span>New</span></button>
     <button id="open" data-icon="folder" title="Open a local file"><span>Open</span></button>
-    <input id="file" type="file" accept=".folio,.xlsx,.csv,.tsv" hidden>
+    <input id="file" type="file" accept=".folio,.xlsx,.ods,.csv,.tsv" hidden>
     <div class="menu-anchor">
       <button id="save" class="primary" data-icon="download" aria-haspopup="true" aria-expanded="false"><span>Download</span><i data-icon="down"></i></button>
       <div id="save-menu" class="menu" hidden>
         <button data-save="xlsx">Excel workbook <small>.xlsx</small></button>
+        <button data-save="ods">OpenDocument <small>.ods</small></button>
         <button data-save="folio">Folio source <small>.folio</small></button>
         <button data-save="csv">Current sheet <small>.csv</small></button>
       </div>

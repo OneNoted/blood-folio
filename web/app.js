@@ -348,7 +348,7 @@ async function save(type) {
 
 async function openFile(file) {
   const type = file.name.split(".").pop().toLowerCase()
-  if (!["xlsx","folio","tsv","csv"].includes(type)) throw new Error("Choose a Folio, XLSX, CSV or TSV file")
+  if (!["xlsx","ods","folio","tsv","csv"].includes(type)) throw new Error("Choose a Folio, XLSX, ODS, CSV or TSV file")
   if (file.size>33554432) throw new Error("File exceeds 32 MiB")
   await change("open",type,file,"",cell(1,1))
   $("title").value = file.name.slice(0,-type.length-1)

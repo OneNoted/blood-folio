@@ -91,3 +91,7 @@ run = "python tools/finance.py"
 run = "transfusion run -- run examples/kiln.folio examples/kiln.plan"
 [tasks.whatif]
 run = "python tools/whatif.py"
+[tasks.odf]
+run = "python tools/odf.py"
+[tasks.calc-odf]
+run = "python tools/odf.py --libreoffice"
