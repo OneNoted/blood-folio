@@ -20,10 +20,11 @@ fn line_field(data: Vec<u8>, mut offset: u64) -> str fails { Invalid } {
 
 fn input_book(kind: str, data: Vec<u8>) -> Book fails { Invalid } {
     if kind == "xlsx" { return read_xlsx(data)? }
+    if kind == "ods" { return read_ods(data)? }
     if kind == "folio" { return load(utf8(data)?)? }
     if kind == "csv" { return table_book(utf8(data)?,44,"auto")? }
     if kind == "tsv" { return table_book(utf8(data)?,9,"auto")? }
-    fail Invalid { why: "expected folio, xlsx, csv or tsv data" }
+    fail Invalid { why: "expected folio, xlsx, ods, csv or tsv data" }
 }
 
 pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
@@ -48,6 +49,7 @@ pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
     }
     if cmd == "folio" { return state.snapshot.as_bytes().to_vec() }
     if cmd == "xlsx" { return xlsx(mut state.book)? }
+    if cmd == "ods" { return ods(mut state.book)? }
     if cmd == "csv" { return csv(mut state.book,where_to)?.as_bytes().to_vec() }
     let body = data.slice(pos,data.len())
     if cmd == "sweep" || cmd == "seek" {

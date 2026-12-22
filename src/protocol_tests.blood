@@ -29,3 +29,16 @@ test "Framing rejects huge input before buffering data" {
     let bad = try { let _ = frame_size([0u8,0u8,0u8,3u8])?; false } catch { Invalid { why } => why.contains("limit") }
     assert bad
 }
+
+test "ODS worker edits and restores formulas through open and undo" {
+    let s = session(load("A1 15\nB1 =A1*2")?)?
+    let blob = request(mut s,"ods\n0\n\n".as_bytes().to_vec())?
+    assert ask(mut s,"set\n0\nA1\n9")? == "1"
+    let command = "open\n1\nods\n".as_bytes().to_vec()
+    command.push_bytes(blob)
+    assert utf8(request(mut s,command)?)? == "2"
+    assert ask(mut s,"csv\n2\nA1:B1\n")? == "15,30\r\n"
+    assert ask(mut s,"undo\n2\n\n")? == "3"
+    assert ask(mut s,"csv\n3\nA1:B1\n")? == "9,18\r\n"
+    assert workbook_kind("Data.ODS") == "ods" && workbook_kind("Data.ods.old") == "folio"
+}

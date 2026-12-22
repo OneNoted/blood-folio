@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio seek FILE TARGET INPUT GOAL LOW HIGH [integer]\n       folio sweep FILE TARGET INPUT FIRST LAST COUNT [INPUT FIRST LAST COUNT]\n       folio profile FILE [CELL [INPUT]]\n       folio rules FILE\n       folio impact FILE CELL [OFFSET]\n       folio path FILE SOURCE TARGET\n       folio audit FILE [OFFSET]\n       folio trace FILE CELL\n       folio map FILE RANGE DICTIONARY OUTPUT [exact|fold|trim]\n       folio replace FILE QUERY REPLACEMENT OUTPUT [MODE [RANGE]]\n       folio find FILE QUERY [MODE [RANGE [OFFSET]]]\n       folio preview FILE CELL INPUT\n       folio functions [QUERY]\n       folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio uses FILE NAME\n       folio worker [FILE]"
+    "usage: folio seek FILE TARGET INPUT GOAL LOW HIGH [integer]\n       folio sweep FILE TARGET INPUT FIRST LAST COUNT [INPUT FIRST LAST COUNT]\n       folio profile FILE [CELL [INPUT]]\n       folio rules FILE\n       folio impact FILE CELL [OFFSET]\n       folio path FILE SOURCE TARGET\n       folio audit FILE [OFFSET]\n       folio trace FILE CELL\n       folio map FILE RANGE DICTIONARY OUTPUT [exact|fold|trim]\n       folio replace FILE QUERY REPLACEMENT OUTPUT [MODE [RANGE]]\n       folio find FILE QUERY [MODE [RANGE [OFFSET]]]\n       folio preview FILE CELL INPUT\n       folio functions [QUERY]\n       folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|ods|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio uses FILE NAME\n       folio worker [FILE]"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -61,7 +61,7 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         if sep == 0 { fail Invalid { why: "expected a .csv or .tsv dictionary" } }
         let table = parse_table(std.sys.Fs.read_text(args[3])?,sep)?
         let report = remap(mut book,args[2],table,mode)?
-        write_book(mut book,args[4],is_excel(args[4]))?
+        write_book(mut book,args[4],workbook_kind(args[4]))?
         std.sys.Stdio.println(std.json.encode(report))
         return
     }
@@ -70,7 +70,7 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         let mode = if args.len() > 5 { args[5].clone() } else { "text" }
         let location = if args.len() > 6 { args[6].clone() } else { "" }
         let report = replace_all(mut book,args[2],args[3],mode,location)?
-        write_book(mut book,args[4],is_excel(args[4]))?
+        write_book(mut book,args[4],workbook_kind(args[4]))?
         std.sys.Stdio.println(std.json.encode(report))
         return
     }
@@ -120,19 +120,19 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         if sep == 0 { fail Invalid { why: "expected .csv or .tsv input" } }
         let table = parse_table(std.sys.Fs.read_text(args[3])?,sep)?
         let _ = paste_table(mut book,args[2],table,mode)?
-        write_book(mut book,args[4],is_excel(args[4]))?
+        write_book(mut book,args[4],workbook_kind(args[4]))?
         return
     }
-    if args.len() == 3 && (args[0] == "xlsx" || args[0] == "import") {
+    if args.len() == 3 && (args[0] == "xlsx" || args[0] == "ods" || args[0] == "import") {
         let book = read_book(args[1])?
-        write_book(mut book,args[2],args[0] == "xlsx")?
+        write_book(mut book,args[2],args[0])?
         return
     }
     if (args.len() == 3 || args.len() == 4) && args[0] == "run" {
         let book = read_book(args[1])?
         let text = script(mut book,std.sys.Fs.read_text(args[2])?)?
         if args.len() == 4 {
-            write_book(mut book,args[3],is_excel(args[3]))?
+            write_book(mut book,args[3],workbook_kind(args[3]))?
         }
         std.sys.Stdio.write_out(text.view_of())?
         return
