@@ -1,0 +1,123 @@
+namespace folio
+
+pub struct Suggestion {
+    name: str
+    kind: str
+    insert: str
+    description: str
+}
+
+pub struct Assistance {
+    start: u64 = 0
+    end: u64 = 0
+    function: str = ""
+    argument: u64 = 0
+    suggestions: Vec<Suggestion> = []
+}
+
+struct CallFrame {
+    name: str
+    argument: u64 = 1
+}
+
+fn caret_byte(text: str, offset: u64) -> u64 fails { Invalid } {
+    let pos: u64 = 0
+    let units: u64 = 0
+    while pos < text.len() && units < offset {
+        units += if text.byte(pos) < 240 { 1u64 } else { 2u64 }
+        pos = next_scalar(text,pos)
+    }
+    if offset != units { fail Invalid { why: "invalid UTF-16 cursor position" } }
+    pos
+}
+
+fn suggest_functions(mut out: Assistance, prefix: str, open: bool) {
+    let entries = directory()
+    entries.sort_by_key(|s: Signature| -> u64 { s.name.len() })
+    for s in entries {
+        if !s.name.starts_with(prefix) { continue }
+        let insert = if !open && s.arguments == "" { "${s.name}()" } else { "${s.name}(" }
+        out.suggestions.push(Suggestion {
+            name: s.name.clone()
+            kind: "function"
+            insert: insert
+            description: s.purpose.clone()
+        })
+        if out.suggestions.len() == 12 { break }
+    }
+}
+
+fn suggest_targets(mut out: Assistance, book: Book, prefix: str) {
+    for d in book.names {
+        if !d.name.to_ascii_uppercase().starts_with(prefix) { continue }
+        out.suggestions.push(Suggestion {
+            name: d.name.clone()
+            kind: "name"
+            insert: d.name.clone()
+            description: definition_text(d)
+        })
+        if out.suggestions.len() == 12 { return }
+    }
+    for sheet in book.sheets {
+        if !sheet.name.to_ascii_uppercase().starts_with(prefix) { continue }
+        out.suggestions.push(Suggestion {
+            name: sheet.name.clone()
+            kind: "sheet"
+            insert: sheet_prefix(sheet.name)
+            description: "Insert sheet reference"
+        })
+        if out.suggestions.len() == 12 { return }
+    }
+}
+
+fn complete_token(mut out: Assistance, book: Book, text: str, token: Token, caret: u64) {
+    if token.tag != "word" || !plain_name(token.text) { return }
+    let prefix = text[token.start..caret].to_ascii_uppercase()
+    if prefix == "" { return }
+    let next = token.end
+    while next < text.len() && blank(text.byte(next)) { next += 1 }
+    let open = next < text.len() && text.byte(next) == '('
+    out.start = utf16_size(text[0..token.start])
+    out.end = utf16_size(text[0..if open { next+1 } else { token.end }])
+    suggest_functions(mut out,prefix,open)
+    if !open && out.suggestions.len() < 12 { suggest_targets(mut out,book,prefix) }
+}
+
+pub fn assist(book: Book, text: str, offset: u64) -> Assistance fails { Invalid } {
+    if text.len() > 32768 { fail Invalid { why: "expression exceeds 32768 bytes" } }
+    let caret = caret_byte(text,offset)?
+    let result = Assistance { start: offset, end: offset }
+    if !text.starts_with("=") { return result }
+    let stack: Vec<CallFrame> = []
+    let pos: u64 = 1
+    let previous = ""
+    while pos < caret {
+        let t = scan(text,pos) ?? break
+        if t.start >= caret { break }
+        if t.end >= caret && t.tag == "word" {
+            complete_token(mut result,book,text,t,caret)
+            break
+        }
+        if t.end > caret { break }
+        pos = t.end
+        if t.text == "(" {
+            if stack.len() >= 64 { break }
+            stack.push(CallFrame { name: previous.clone() })
+        } else if t.text == ")" {
+            if stack.len() == 0 { break }
+            let _ = stack.pop()
+        } else if t.text == "," && stack.len() > 0 {
+            stack[stack.len()-1].argument += 1
+        }
+        previous = if t.tag == "word" && plain_name(t.text) { t.text.to_ascii_uppercase() } else { "" }
+    }
+    while stack.len() > 0 {
+        let frame = stack.pop() ?? break
+        if frame.name != "" {
+            result.function = frame.name.clone()
+            result.argument = frame.argument
+            break
+        }
+    }
+    result
+}

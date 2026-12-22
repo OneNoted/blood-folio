@@ -1,0 +1,27 @@
+namespace folio
+
+test "Completion tracks nested calls and quoted punctuation" {
+    let b = load("@name Route B1\n[Route list]\nA1 2")?
+    let s = "=IF(A1,\"🐙,(\", ROUND((A1+1),su"
+    let help = assist(b,s,utf16_size(s))?
+    assert help.function == "ROUND" && help.argument == 2
+    assert help.start == utf16_size(s)-2 && help.suggestions[0].insert == "SUM("
+    let f = "=IF(ROUND(A1,1)>0,\"hello, route"
+    let inner = assist(b,f,utf16_size(f))?
+    assert inner.function == "IF" && inner.argument == 2 && inner.suggestions.len() == 0
+    let names = assist(b,"=rou",4)?
+    assert names.suggestions[0].kind == "function"
+    assert names.suggestions[1].insert == "Route" && names.suggestions[2].insert == "'Route list'!"
+}
+
+test "Completion preserves suffixes and excludes sheet qualifiers and literals" {
+    let b = load("[SUM]\nB1 7")?
+    let h = assist(b,"=IF(1,SUxx (B1),0)",8)?
+    assert h.start == 6 && h.end == 12 && h.suggestions[0].insert == "SUM("
+    assert assist(b,"=SUM!B1",4)?.suggestions.len() == 0
+    assert assist(b,"=\"SUM\"",5)?.suggestions.len() == 0
+    assert assist(b,"=sum(B1:B2)",10)?.suggestions.len() == 0
+    assert assist(b,"=TRU",4)?.suggestions[0].insert == "TRUE()"
+    let bad = try { let _ = assist(b,"=\"🐙\"",3)?; false } catch { Invalid { why } => true }
+    assert bad
+}
