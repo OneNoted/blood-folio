@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio find FILE QUERY [MODE [RANGE [OFFSET]]]\n       folio preview FILE CELL INPUT\n       folio functions [QUERY]\n       folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio uses FILE NAME\n       folio worker [FILE]"
+    "usage: folio replace FILE QUERY REPLACEMENT OUTPUT [MODE [RANGE]]\n       folio find FILE QUERY [MODE [RANGE [OFFSET]]]\n       folio preview FILE CELL INPUT\n       folio functions [QUERY]\n       folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio uses FILE NAME\n       folio worker [FILE]"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -14,6 +14,15 @@ fn offset(s: str) -> i64 fails { Invalid } {
 
 fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     if args.len() == 1 && args[0] == "--help" { std.sys.Stdio.println(usage()); return }
+    if args.len() >= 5 && args.len() <= 7 && args[0] == "replace" {
+        let book = read_book(args[1])?
+        let mode = if args.len() > 5 { args[5].clone() } else { "text" }
+        let location = if args.len() > 6 { args[6].clone() } else { "" }
+        let report = replace_all(mut book,args[2],args[3],mode,location)?
+        write_book(mut book,args[4],is_excel(args[4]))?
+        std.sys.Stdio.println(std.json.encode(report))
+        return
+    }
     if args.len() >= 3 && args.len() <= 6 && args[0] == "find" {
         let book = read_book(args[1])?
         let mode = if args.len() > 3 { args[3].clone() } else { "text" }
