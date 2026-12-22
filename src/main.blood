@@ -1,0 +1,29 @@
+namespace folio
+
+fn usage() -> str {
+    "usage: folio shift REFERENCE ROWS COLUMNS"
+}
+
+fn offset(s: str) -> i64 fails { Invalid } {
+    let negative = s.starts_with("-")
+    let digits = if negative || s.starts_with("+") { s[1..s.len()] } else { s.clone() }
+    let n = std.text.parse_u64(digits) ?? fail Invalid { why: "expected an integer offset" }
+    if n > MAX_ROW { fail Invalid { why: "offset exceeds grid" } }
+    if negative { -n.to_i64() } else { n.to_i64() }
+}
+
+fn dispatch(args: Vec<str>) needs { std.sys.Stdio } fails { Invalid } {
+    if args.len() == 1 && args[0] == "--help" { std.sys.Stdio.println(usage()); return }
+    if args.len() == 4 && args[0] == "shift" {
+        std.sys.Stdio.println(translate(area(args[1])?,offset(args[2])?,offset(args[3])?)?)
+        return
+    }
+    fail Invalid { why: usage() }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.os.Libc } {
+        try { dispatch(std.os.args())?; 0u8 }
+        catch { Invalid { why } => { std.sys.Stdio.eprintln(why); 2u8 } }
+    }
+}

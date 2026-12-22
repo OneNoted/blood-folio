@@ -1,0 +1,86 @@
+namespace folio
+
+pub struct Invalid { why: str }
+
+const MAX_ROW: u64 = 1048576
+const MAX_COLUMN: u64 = 16384
+
+@derive(Copy)
+pub struct Address {
+    column: u64 = 1
+    row: u64 = 1
+    fixed_column: bool = false
+    fixed_row: bool = false
+}
+
+pub struct Area {
+    tab: str = ""
+    start: Address = Address {}
+    stop: Address = Address {}
+    range: bool = false
+}
+
+fn letter(c: u8) -> bool {
+    (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+}
+
+fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+pub fn column_name(n: u64) -> str {
+    if n == 0 || n > MAX_COLUMN { return "#REF!" }
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let text = ""
+    let k = n
+    while k > 0 {
+        let i = (k-1)%26
+        text = "${letters[i..i+1]}$text"
+        k = (k-1)/26
+    }
+    text
+}
+
+pub fn cell_name(a: Address) -> str {
+    if a.row == 0 || a.row > MAX_ROW || a.column == 0 || a.column > MAX_COLUMN { return "#REF!" }
+    let c = if a.fixed_column { "\$" } else { "" }
+    let r = if a.fixed_row { "\$" } else { "" }
+    "$c${column_name(a.column)}$r${a.row}"
+}
+
+fn dollars(text: str, mut i: u64) -> bool {
+    if i == text.len() || text.byte(i) != 36 { return false }
+    i += 1
+    true
+}
+
+pub fn address(text: str) -> Address fails { Invalid } {
+    let i: u64 = 0
+    let x = dollars(text,mut i)
+    let column: u64 = 0
+    while i < text.len() && letter(text.byte(i)) {
+        column = column*26+(text.byte(i).to_u64() & 31)
+        if column > MAX_COLUMN { fail Invalid { why: "column beyond XFD in '$text'" } }
+        i += 1
+    }
+    let y = dollars(text,mut i)
+    let row: u64 = 0
+    while i < text.len() && digit(text.byte(i)) {
+        row = row*10+text.byte(i).to_u64()-48
+        if row > MAX_ROW { fail Invalid { why: "row beyond 1048576 in '$text'" } }
+        i += 1
+    }
+    if i != text.len() || column == 0 || row == 0 { fail Invalid { why: "expected A1 address, got '$text'" } }
+    Address { column: column, row: row, fixed_row: y, fixed_column: x }
+}
+
+pub fn shifted(a: Address, rows: i64, columns: i64) -> Address fails { Invalid } {
+    let b = a
+    if !a.fixed_row {
+        if rows <= -a.row.to_i64() || rows > (MAX_ROW-a.row).to_i64() { fail Invalid { why: "#REF!" } }
+        b.row = (rows+a.row.to_i64()).to_u64()
+    }
+    if !a.fixed_column {
+        if columns <= -a.column.to_i64() || columns > (MAX_COLUMN-a.column).to_i64() { fail Invalid { why: "#REF!" } }
+        b.column = (columns+a.column.to_i64()).to_u64()
+    }
+    b
+}
