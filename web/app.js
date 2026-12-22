@@ -113,6 +113,7 @@ async function arrange(op) {
 async function action(task) {
   if (busy) return
   busy = true
+  sheet.setAttribute("aria-busy","true")
   try {
     await task()
   } catch (err) {
@@ -123,6 +124,7 @@ async function action(task) {
     }
   } finally {
     busy = false
+    sheet.setAttribute("aria-busy","false")
   }
 }
 
