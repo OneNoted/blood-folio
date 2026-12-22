@@ -1,0 +1,35 @@
+namespace folio
+
+test "Changing presentation leaves the dependency cache untouched" {
+    let s = session(load("A1 21\nB1 =A1*2")?)?
+    assert recalculate(mut s.book) == 1
+    revise(mut s,0,"style","A1:C1","money")?
+    revise(mut s,1,"style","B1:C1","total")?
+    let v = grid_view(mut s,"A1:C1")?
+    assert v.recalculated == 0 && v.cells.len() == 3 && v.cells[1].label == "\$42.00"
+    assert v.cells[1].style.tone == "total"
+    revise(mut s,2,"undo","","")?
+    assert grid_view(mut s,"C1")?.cells[0].style.tone == "plain"
+    assert s.book.sheets[0].columns == 3
+}
+
+test "Fill, clear and replacement preserve destination formats" {
+    let b = load("A1 4\nB1@header Hello")?
+    let _ = script(mut b,"style B1:C2 decimal\nfill A1 B1:C2\nclear B1:B2\nset B1 5")?
+    assert save(b)?.contains("B1@header.decimal 5")
+    assert save(b)?.contains("B2@decimal: \"\"")
+    assert save(b)?.contains("C2@decimal 4")
+    let _ = clear_range(mut b,"B1:C2")?
+    assert b.sheets[0].columns == 3
+    style_range(mut b,"A1:XFD1048576","reset")?
+    assert b.sheets[0].columns == 1 && save(b)? == "[Sheet1]\nA1 4\n"
+}
+
+test "Oversized and invalid styles leave the workbook unchanged" {
+    let b = load("A1@note 5")?
+    let expected = save(b)?
+    for spec in ["input","note.typo"] {
+        let rejected = try { style_range(mut b,"A1:A100001",spec)?; false } catch { Invalid { why } => why != "" }
+        assert rejected && save(b)? == expected
+    }
+}

@@ -33,6 +33,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if op == "inputs" || op == "dependents" { return connections(mut book,arg,op == "inputs")? }
     if op == "clear" { let _ = clear_range(mut book,arg)?; return "" }
     let parts = fields(arg)?
+    if op == "style" { style_range(mut book,parts.head,parts.tail)?; return "" }
     if op == "paste" || op == "fill" {
         let _ = fill(mut book,parts.head,parts.tail,op == "paste")?
         return ""

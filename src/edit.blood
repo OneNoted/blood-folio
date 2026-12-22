@@ -51,7 +51,7 @@ fn resize_sheet(mut book: Book, tab: u64) {
     let rows: u64 = 0
     let columns: u64 = 0
     for cell in book.cells {
-        if cell.tab != tab || cell.input == "" { continue }
+        if cell.tab != tab || !stored(cell) { continue }
         if cell.at.row > rows { rows = cell.at.row }
         if cell.at.column > columns { columns = cell.at.column }
     }

@@ -50,7 +50,9 @@ fn apply_changes(mut book: Book, cells: Vec<Cell>) -> u64 fails { Invalid } {
         let i = edit.slot
         if i == book.cells.len() { insert_cell(mut book,cell)? }
         else {
+            let style = book.cells[i].style.clone()
             book.cells[i] = cell.clone()
+            book.cells[i].style = style
             if cell.input == "" {
                 if book.sheets[tab].rows == cell.at.row || book.sheets[tab].columns == cell.at.column { resize[tab] = true }
             } else {
