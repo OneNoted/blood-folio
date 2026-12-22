@@ -1,7 +1,7 @@
 namespace folio
 
 fn ordered_function(name: str) -> bool {
-    name == "MEDIAN" || name == "SMALL" || name == "LARGE" ||
+    list_statistic(name) || name == "TRIMMEAN" || name == "MEDIAN" || name == "SMALL" || name == "LARGE" ||
     name == "PERCENTILE" || name == "QUARTILE" || name == "RANK"
 }
 
@@ -32,10 +32,10 @@ fn order_statistics(mut book: Book, owner: u64, node: Node, depth: u64) -> Value
     let count = node.args.len()
     let name = node.name
     let rank = name == "RANK"
-    let median = name == "MEDIAN"
-    if count == 0 || (!median && count != 2 && !(rank && count == 3)) { return error("#VALUE!") }
+    let list = name == "MEDIAN" || list_statistic(name)
+    if count == 0 || (!list && count != 2 && !(rank && count == 3)) { return error("#VALUE!") }
     let from = if rank { 1u64 } else { 0u64 }
-    let end = if median { count } else { from+1 }
+    let end = if list { count } else { from+1 }
     let f = try { collect_fold(mut book,owner,node,depth,from,end,true)? }
             catch { Invalid { why } => return error(why) }
     let data = move f.values
@@ -47,9 +47,11 @@ fn order_statistics(mut book: Book, owner: u64, node: Node, depth: u64) -> Value
         return rank_of(data,x.n,order.n != 0.0)
     }
     data.sort()
-    if median { return percentile(data,0.5) }
+    if name == "MEDIAN" { return percentile(data,0.5) }
+    if list { return list_summary(name,data) }
     let p = numeric(evaluate(mut book,owner,node.args[1],depth))
     if p.tag == "error" { return p }
+    if name == "TRIMMEAN" { return trimmed_mean(data,p.n) }
     if name == "PERCENTILE" { return percentile(data,p.n) }
     if name == "QUARTILE" { return percentile(data,p.n.floor()/4.0) }
     if p.n < 1.0 || p.n >= (data.len()+1).to_f64() { return error("#NUM!") }
