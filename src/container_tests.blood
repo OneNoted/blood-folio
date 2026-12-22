@@ -1,0 +1,31 @@
+namespace folio
+
+test "Stored Office parts preserve byte sizes and Unicode" {
+    let writer = PackageWriter {}
+    add_part(mut writer,"xl/a","Sjö")?
+    add_part(mut writer,"xl/b","")?
+    let data = writer.archive.to_bytes()
+    assert data.len() == writer.total
+    let archive = open_package(data)?
+    assert read_part(archive,"xl/a")? == "Sjö"
+    assert read_part(archive,"xl/b")? == ""
+}
+
+test "Missing, duplicate, corrupt and oversized parts fail" {
+    let writer = PackageWriter {}
+    add_part(mut writer,"a","value")?
+    let dup = try { add_part(mut writer,"a","other")?; false } catch { Invalid { why } => why.contains("duplicate") }
+    assert dup
+    let data = writer.archive.to_bytes()
+    data[31] = 0u8
+    let parts = open_package(data)?
+    let crc = try { let _ = read_part(parts,"a")?; false } catch { Invalid { why } => why.contains("corrupt") }
+    assert crc
+    let missing = try { let _ = read_part(parts,"b")?; false } catch { Invalid { why } => why.contains("missing") }
+    assert missing
+    writer.total = 33554431
+    let full = try { add_part(mut writer,"b","")?; false } catch { Invalid { why } => why.contains("limit") }
+    assert full
+    let bad = try { let _ = open_package([])?; false } catch { Invalid { why } => why.contains("ZIP") }
+    assert bad
+}

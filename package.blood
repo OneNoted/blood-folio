@@ -2,5 +2,6 @@ Package {
     name: "folio"
     version: "0.2.0"
     src: "src"
+    deps: [Dep { name: "zip" }]
     entry: "folio.main"
 }

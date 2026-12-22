@@ -1,0 +1,48 @@
+namespace folio
+
+fn package_limits() -> zip.Options {
+    zip.Options {
+        max_entries: 1024
+        max_archive_bytes: 33554432
+        max_entry_bytes: 16777216
+        max_inflate_bytes: 16777216
+        max_inflated_bytes: 33554432
+    }
+}
+
+struct PackageWriter {
+    archive: zip.Archive = zip.Archive {}
+    total: u64 = 22
+}
+
+fn add_part(mut writer: PackageWriter, path: str, text: str) fails { Invalid } {
+    let limits = package_limits()
+    let size = text.len()
+    let total = writer.total + size + 76 + 2*path.len()
+    if size > limits.max_entry_bytes || total > limits.max_archive_bytes || writer.archive.items.len() >= limits.max_entries {
+        fail Invalid { why: "package size limit exceeded at '$path'" }
+    }
+    let entry = zip.Entry {
+        path: path.clone()
+        crc32: std.hash.crc32(text.as_bytes())
+        uncompressed_size: size
+        raw_compressed: text.as_bytes().to_vec()
+    }
+    try { writer.archive.put_entry(move entry)? }
+    catch { _ => fail Invalid { why: "duplicate or invalid package part '$path'" } }
+    writer.total = total
+}
+
+fn open_package(bytes: Vec<u8>) -> zip.Archive fails { Invalid } {
+    try { zip.Archive.from_bytes_with(bytes.view_of(),package_limits())? }
+    catch { _ => fail Invalid { why: "invalid, unsupported or oversized ZIP package" } }
+}
+
+fn read_part(archive: zip.Archive, path: str) -> str fails { Invalid } {
+    let slot = archive.find(path) ?? fail Invalid { why: "missing package part '$path'" }
+    let bytes = try { archive.bytes_at(slot,package_limits())? }
+                catch { _ => fail Invalid { why: "corrupt package part '$path'" } }
+    let text = std.text.from_utf8_lossy(bytes.view_of())
+    if text.as_bytes().to_vec() != bytes { fail Invalid { why: "part '$path' requires UTF-8" } }
+    text
+}
