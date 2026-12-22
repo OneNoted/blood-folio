@@ -1,0 +1,65 @@
+namespace folio
+
+pub struct MappingReport {
+    matched: u64 = 0
+    changed: u64 = 0
+    downstream: u64 = 0
+    unmatched: u64 = 0
+    unused: u64 = 0
+    hits: Vec<u64> = []
+}
+
+fn dictionary_key(text: str, mode: str) -> str {
+    if mode == "exact" { return text.clone() }
+    if mode == "trim" { return text_case(trim_spaces(text),true) }
+    text_case(text,true)
+}
+
+fn prepare_mapping(rows: Vec<Vec<str>>, mode: str) -> Map<str,u64> fails { Invalid } {
+    if mode != "exact" && mode != "fold" && mode != "trim" {
+        fail Invalid { why: "expected exact, fold or trim dictionary matching" }
+    }
+    if rows.len() == 0 { fail Invalid { why: "empty dictionary" } }
+    let rules = Map.new<str,u64>()
+    for i in 0..rows.len() {
+        let row = rows[i]
+        if row.len() != 2 { fail Invalid { why: "dictionary row ${i+1} must have two columns" } }
+        let key = dictionary_key(row[0],mode)
+        if key == "" { fail Invalid { why: "empty dictionary key at row ${i+1}" } }
+        if rules.lookup(key) is .Some(prior) {
+            fail Invalid { why: "dictionary rows ${prior+1} and ${i+1} have the same key" }
+        }
+        rules.insert(key,i)
+    }
+    rules
+}
+
+pub fn remap(mut book: Book, location: str, table: Table, mode: str) -> MappingReport fails { Invalid } {
+    let area = region_for(book,location)?
+    let rules = prepare_mapping(table.rows,mode)?
+    let result = MappingReport { unused: table.rows.len() }
+    for _ in table.rows { result.hits.push(0) }
+    let changes: Vec<Cell> = []
+    let size: u64 = 0
+    for cell in book.cells {
+        if cell.tab != area.tab || !in_rect(area,cell.at) || cell.tree.nodes.len() > 0 { continue }
+        if cell.result.tag != "text" { continue }
+        let key = dictionary_key(cell.result.text,mode)
+        let i = rules.lookup(key) ?? {
+            result.unmatched += 1
+            continue
+        }
+        if result.hits[i] == 0 { result.unused -= 1 }
+        result.hits[i] += 1
+        result.matched += 1
+        let text = table.rows[i][1]
+        if text == cell.result.text { continue }
+        let input = input_string(text)
+        size += input.len()
+        if size > 16777216 { fail Invalid { why: "dictionary expansion exceeds 16 MiB" } }
+        changes.push(parse_cell(cell.tab,cell.at,input)?)
+    }
+    result.changed = changes.len()
+    result.downstream = replace_batch(mut book,changes)?
+    result
+}

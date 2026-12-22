@@ -68,10 +68,15 @@ pub fn replace_all(mut book: Book, query: str, replacement: str, mode: str, loca
         result.occurrences += parts.len()-1
     }
     result.changed = changes.len()
-    if changes.len() == 0 { return result }
+    result.downstream = replace_batch(mut book,changes)?
+    result
+}
+
+fn replace_batch(mut book: Book, changes: Vec<Cell>) -> u64 fails { Invalid } {
+    if changes.len() == 0 { return 0 }
     let next = book.clone()
-    result.downstream = apply_tracked(mut next,changes)?.downstream
+    let count = apply_tracked(mut next,changes)?.downstream
     let _ = save(next)?
     book = move next
-    result
+    count
 }
