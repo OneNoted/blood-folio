@@ -48,3 +48,12 @@ test "New sheets activate previously unresolved formulas and their dependents" {
     let _ = set_cell(mut b,"Orders!C2","21")?
     assert get(mut b,"A2")?.n == 42
 }
+test "Adding a sheet dirties only newly resolved formulas and their dependents" {
+    let b = load("A1 =Orders!C2\nA2 =A1*2\nB1 =1+4\nC1 =SUM(orders!B2:D4)")?
+    assert recalculate(mut b) == 4
+    let _ = add_sheet(mut b,"Notes")?
+    assert recalculate(mut b) == 0
+    let _ = add_sheet(mut b,"ORDERS")?
+    assert recalculate(mut b) == 3 && display(get(mut b,"A2")?) == "0"
+    assert connections(mut b,"Orders!C2",false)? == "Sheet1!A1\nSheet1!C1\n"
+}

@@ -38,12 +38,23 @@ pub fn add_sheet(mut book: Book, name: str) -> u64 fails { Invalid } {
     if book.tabs.lookup(tag) is .Some(_) { fail Invalid { why: "duplicate sheet '$name'" } }
     let i = book.sheets.len()
     if i >= 256 { fail Invalid { why: "workbook exceeds 256 sheets" } }
-    if book.recalculations > 0 {
+    if book.graph.ready || book.recalculations > 0 {
+        let resolved: Vec<u64> = []
         for j in 0..book.cells.len() {
-            if book.cells[j].tree.nodes.len() > 0 { book.cells[j].state = DIRTY }
+            for node in book.cells[j].tree.nodes {
+                if node.op == "ref" && node.region.tab.to_ascii_uppercase() == tag {
+                    resolved.push(j)
+                    break
+                }
+            }
+        }
+        if resolved.len() > 0 {
+            ensure_graph(mut book)?
+            for j in resolved { book.cells[j].state = DIRTY }
+            let _ = invalidate(mut book,resolved)
+            book.graph.ready = false
         }
     }
-    book.graph.ready = false
     book.tabs.insert(tag,i)
     book.sheets.push(Sheet { name: name.clone() })
     i
