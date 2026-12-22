@@ -19,6 +19,10 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 | table | cell | TSV with formulas | revision |
 | literal | cell | TSV with automatic types | revision |
 | sheet | | new name | revision |
+| insert-rows, delete-rows, insert-cols, delete-cols | range specifying entire rows or columns | | revision |
+| sort | range | column keys such as -G A | revision |
+| rename, duplicate | source sheet name | new sheet name | revision |
+| remove | sheet name | | revision |
 | undo, redo | | | revision |
 | open | folio, xlsx, csv or tsv | file bytes | revision |
 | folio, xlsx | | | file bytes |

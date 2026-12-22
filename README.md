@@ -94,3 +94,7 @@ Use `view FILE RANGE` for sparse JSON data, `inspect FILE RANGE` for statistics,
 ## Lookups and conditional summaries
 
 Run `mise run dispatch` or `mise run editor -- examples/dispatch.folio` for an eight-stop delivery manifest. The [lookup guide](docs/releases/v0.6.0.md) covers exact and approximate matches, INDEX, conditional totals, wildcards, logic and reference functions. Run `mise run queries` for the Python comparison.
+
+## Arrange rows, columns and sheets
+
+Use the Arrange menu or run `mise run priority` for a scripted copy, sort, insertion and rename. The [structural editing guide](docs/releases/v0.7.0.md) explains how references move and when edits fail. Run `mise run structure` to check against independent row and column models.
