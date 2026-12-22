@@ -16,7 +16,7 @@ struct OdsDefaults {
 }
 
 fn width_chars(s: str) -> u64 {
-    if s.len() < 3 { return 0 }
+    if s.len() < 3 || s.byte(s.len()-2) >= 128 { return 0 }
     let amount = std.num.parse_f64(s[0..s.len()-2]) ?? return 0
     if !amount.is_finite() || amount <= 0.0 { return 0 }
     let unit = s[s.len()-2..s.len()]

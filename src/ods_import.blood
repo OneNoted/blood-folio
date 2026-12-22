@@ -36,11 +36,15 @@ fn ods_row(mut book: Book, tab: u64, row: u64, repeat: u64, mut reader: XmlReade
         if e.kind != "start" || e.value != "table:table-cell" { fail Invalid { why: "expected a table cell in row $row" } }
         let count = odf_count(e,"table:number-columns-repeated",MAX_COLUMN)?
         if column+count-1 > MAX_COLUMN { fail Invalid { why: "row $row exceeds grid width" } }
-        span_cell(mut spans,attr(e,"table:content-validation-name"),column,count)?
+        let validation = attr(e,"table:content-validation-name")
+        span_cell(mut spans,validation,column,count)?
         let at = Address { row: row, column: column }
         try {
             let item = ods_input(mut reader,e,tab,at)?
             let style = attr(e,"table:style-name")
+            if style == "" && item.input == "" && validation != "" && count == 1 && repeat == 1 {
+                style = if defaults.row != "" { defaults.row.clone() } else { defaults.cells.lookup(column) ?? "" }
+            }
             if style != "" { odf_assign_style(mut item,styles,style) }
             expand_ods_cell(mut book,item,repeat,count,defaults,styles,style == "",mut budget)?
         } catch { Invalid { why } => fail Invalid { why: "${cell_name(at)}: $why" } }
