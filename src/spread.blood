@@ -1,0 +1,36 @@
+namespace folio
+
+struct Moments {
+    origin: f64 = 0.0
+    mean: f64 = 0.0
+    scale: f64 = 0.0
+    squares: f64 = 0.0
+}
+
+fn observe(mut m: Moments, x: f64, n: u64) {
+    if n == 1 { m.origin = x; return }
+    let delta = (x-m.origin)-m.mean
+    m.mean += delta/n.to_f64()
+    let magnitude = delta.abs()
+    if magnitude == 0.0 { return }
+    if magnitude > m.scale {
+        let factor = m.scale/magnitude
+        m.squares *= factor*factor
+        m.scale = magnitude
+    }
+    let unit = magnitude/m.scale
+    m.squares += unit*unit*(n-1).to_f64()/n.to_f64()
+}
+
+fn is_spread(name: str) -> bool {
+    name == "VAR" || name == "VARP" || name == "STDEV" || name == "STDEVP"
+}
+
+fn spread(name: str, moments: Moments, n: u64) -> Value {
+    let sample = name == "STDEV" || name == "VAR"
+    if n == 0 || (sample && n == 1) { return error("#DIV/0!") }
+    let denominator = if sample { n-1 } else { n }
+    let variance = moments.squares/denominator.to_f64()
+    if name == "VAR" || name == "VARP" { return number(variance*moments.scale*moments.scale) }
+    number(variance.sqrt()*moments.scale)
+}

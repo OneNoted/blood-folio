@@ -7,6 +7,7 @@ struct Fold {
     low: f64 = 0.0
     high: f64 = 0.0
     product: f64 = 1.0
+    moments: Moments = Moments {}
     failure: str = ""
 }
 
@@ -32,6 +33,7 @@ fn summarize(mut f: Fold, op: str, value: Value, direct: bool) {
     if f.count == 0 || f.high < x.n { f.high = x.n }
     f.count += 1
     f.sum += x.n
+    if is_spread(op) { observe(mut f.moments,x.n,f.count) }
     if op == "PRODUCT" { f.product *= x.n }
 }
 
@@ -56,6 +58,7 @@ fn aggregate(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
             if f.failure != "" { return error(f.failure) }
         }
     }
+    if is_spread(node.name) { return spread(node.name,f.moments,f.count) }
     if node.name == "SUM" { return number(f.sum) }
     if node.name == "MIN" { return number(f.low) }
     if node.name == "MAX" { return number(f.high) }
@@ -68,7 +71,7 @@ fn aggregate(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
 }
 
 fn is_aggregate(name: str) -> bool {
-    name == "SUM" || name == "MIN" || name == "MAX" || name == "AVERAGE" || name == "PRODUCT" ||
+    is_spread(name) || name == "SUM" || name == "MIN" || name == "MAX" || name == "AVERAGE" || name == "PRODUCT" ||
         name == "COUNT" || name == "COUNTA" || name == "COUNTBLANK"
 }
 
