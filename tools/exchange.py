@@ -49,12 +49,13 @@ def revise(path, edited, drop_caches):
 def libreoffice(root, edited):
     folder = root/"recalculated"
     folder.mkdir()
-    styled = root/"harbor.xlsx"
-    folio("xlsx","examples/harbor.folio",styled)
+    styled = [root/"harbor.xlsx",root/"bindery.xlsx"]
+    for path in styled:
+        folio("xlsx",Path("examples")/(path.stem+".folio"),path)
     profile = (root/"profile").as_uri()
     subprocess.run(["libreoffice",f"-env:UserInstallation={profile}","--headless",
                     "--norestore","--nodefault","--convert-to","xlsx","--outdir",
-                    folder,edited,styled], env={**os.environ,"SAL_USE_VCLPLUGIN":"svp"},
+                    folder,edited,*styled], env={**os.environ,"SAL_USE_VCLPLUGIN":"svp"},
                    capture_output=True, check=True, timeout=40)
     recalculated = folder/edited.name
     cells = inspect(recalculated)
@@ -63,10 +64,11 @@ def libreoffice(root, edited):
     assert cells["B8"].findtext("{*}v") == "Order paper"
     assert table(recalculated) == table(edited)
     assert folio("source",recalculated,"D3") == folio("source",SOURCE,"D3")
-    folio("import",styled,root/"before.folio")
-    folio("import",folder/styled.name,root/"after.folio")
-    assert (root/"before.folio").read_bytes() == (root/"after.folio").read_bytes()
-    print("Styles, widths, cells and formulas survived the Harbor workbook round trip")
+    for path in styled:
+        folio("import",path,root/"before.folio")
+        folio("import",folder/path.name,root/"after.folio")
+        assert (root/"before.folio").read_bytes() == (root/"after.folio").read_bytes()
+        print(f"Styles, widths, cells and formulas survived the {path.name} round trip")
     print("LibreOffice recalculated the revised budget from formulas and Folio read it back")
 
 

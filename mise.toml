@@ -62,3 +62,6 @@ run = "transfusion run -- run examples/dispatch.folio examples/priority.plan"
 
 [tasks.dates]
 run = "python tools/date_cases.py"
+
+[tasks.schedule]
+run = "transfusion run -- run examples/bindery.folio examples/closure.plan"
