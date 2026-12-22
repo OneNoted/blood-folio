@@ -39,8 +39,8 @@ Every response starts with `ok N\n` or `error N\n` followed by N bytes. Errors a
 | rename, duplicate | source sheet name | new sheet name | revision |
 | remove | sheet name | | revision |
 | undo, redo | | | revision |
-| open | folio, xlsx, csv or tsv | file bytes | revision |
-| folio, xlsx | | | file bytes |
+| open | folio, xlsx, ods, csv or tsv | file bytes | revision |
+| folio, xlsx, ods | | | file bytes |
 | csv | range or empty | | UTF-8 CSV bytes |
 
 All operations except view require the current revision. An unchanged edit keeps the revision and the redo branch. The current workbook survives a failed open. A successful replacement can be undone. Views accept any unsigned revision, so a client can recover from a stale edit. Supply fully qualified locations on sheets other than the first.

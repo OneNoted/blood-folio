@@ -1,6 +1,6 @@
 # Folio
 
-An offline spreadsheet with a Blood calculation engine, browser editor and command line. Work across linked sheets, trace dependencies and exchange live formulas with XLSX.
+An offline spreadsheet with a Blood calculation engine, browser editor and command line. Work across linked sheets, trace dependencies and exchange live formulas with XLSX and ODS.
 
 ![Folio showing the Harbor editions workbook with a selection chart](docs/editor.png)
 
@@ -72,6 +72,10 @@ mise run run -- run examples/press.folio examples/reprint.plan build/reprint.fol
 ```
 
 The native writer sorts cells by row and column, preserving sheet order and formulas. Use the escaped form `A1: "text\nwith a line break"` for inputs with significant outer whitespace, tabs or line breaks. It accepts backslash escapes for double quote, backslash, n, r and t.
+
+## OpenDocument interchange
+
+Use `mise run run -- ods examples/market.folio settlement.ods` to export a linked spreadsheet, or open .ods files directly in the editor and CLI. Keep the original file when converting. The [OpenDocument guide](docs/releases/v0.19.0.md) covers supported formats, omitted features and the independent checks in `mise run odf` and `mise run calc-odf`.
 
 ## XLSX interchange
 
