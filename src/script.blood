@@ -29,6 +29,7 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
     if op == "csv" { return csv(mut book,arg)? }
     if arg == "" { fail Invalid { why: "expected a cell after $op" } }
     if op == "get" { return "${display(get(mut book,arg)?)}\n" }
+    if op == "label" { return "${label(mut book,arg)?}\n" }
     if op == "source" { return "${source(book,arg)?}\n" }
     if op == "inputs" || op == "dependents" { return connections(mut book,arg,op == "inputs")? }
     if op == "clear" { let _ = clear_range(mut book,arg)?; return "" }
@@ -47,8 +48,8 @@ pub fn command(mut book: Book, line: str) -> str fails { Invalid } {
         let _ = set_cell(mut book,parts.head,parts.tail)?
         return ""
     }
-    if op == "expect" {
-        let actual = display(get(mut book,parts.head)?)
+    if op == "expect" || op == "expect-label" {
+        let actual = if op == "expect-label" { label(mut book,parts.head)? } else { display(get(mut book,parts.head)?) }
         if actual != parts.tail { fail Invalid { why: "${parts.head}: expected '${parts.tail}', got '$actual'" } }
         return ""
     }

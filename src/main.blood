@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio worker [FILE]"
+    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio worker [FILE]"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -70,9 +70,12 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         std.sys.Stdio.println(display(calculate(args[1])?))
         return
     }
-    if args.len() >= 3 && args[0] == "get" {
+    if args.len() >= 3 && (args[0] == "get" || args[0] == "label") {
         let book = read_book(args[1])?
-        for i in 2..args.len() { std.sys.Stdio.println(display(get(mut book,args[i])?)) }
+        for i in 2..args.len() {
+            let text = if args[0] == "label" { label(mut book,args[i])? } else { display(get(mut book,args[i])?) }
+            std.sys.Stdio.println(text)
+        }
         return
     }
     if args.len() == 3 && args[0] == "source" {

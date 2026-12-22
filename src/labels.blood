@@ -1,0 +1,21 @@
+namespace folio
+
+fn calendar_input(format: str, input: str) -> str fails { Invalid } {
+    if input.starts_with("=") || input.starts_with("'") { return input.clone() }
+    if format == "time" && input.contains(":") {
+        let ticks = parse_clock(input) ?? fail Invalid { why: "expected HH:MM or HH:MM:SS" }
+        return (ticks.to_f64()/86400.0).to_string()
+    }
+    if (format == "date" || format == "datetime") && input.len() >= 10 && input.byte(4) == '-' && input.byte(7) == '-' {
+        return iso_serial(input.replace(" ","T"))?
+    }
+    input.clone()
+}
+
+pub fn label(mut book: Book, location: str) -> str fails { Invalid } {
+    let a = single_cell(location)?
+    let tab = sheet_index(book,a.tab,0)?
+    let slot = book.index.lookup(key(tab,a.start)) ?? return ""
+    let v = cell_value(mut book,tab,a.start,0)
+    formatted(v,book.cells[slot].style)
+}

@@ -62,7 +62,9 @@ fn resize_sheet(mut book: Book, tab: u64) {
 pub fn set_cell(mut book: Book, reference: str, input: str) -> u64 fails { Invalid } {
     let a = single_cell(reference)?
     let tab = sheet_index(book,a.tab,0)?
-    let cell = parse_cell(tab,a.start,input)?
+    let value = input.clone()
+    if book.index.lookup(key(tab,a.start)) is .Some(i) { value = calendar_input(book.cells[i].style.format,input)? }
+    let cell = parse_cell(tab,a.start,value)?
     apply_changes(mut book,[cell])?
 }
 
