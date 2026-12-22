@@ -1,0 +1,80 @@
+[Delivery]
+@width A 20
+@width B 16
+@width C 11
+@width D 16
+@width E 15
+@width F 25
+A1@header Stage
+B1@header Start
+C1@header Days
+D1@header Finish
+E1@header Handoff
+F1@header Due by
+
+A2 Copy check
+B2@input.date =DATE(2028,2,24)
+C2@input 2
+D2@date =WORKDAY(B2-1,C2,Closed!$A$2:$A$6)
+E2@time =TIME(16,30,0)
+F2@datetime =D2+E2
+
+A3 Layout
+B3@date =WORKDAY(D2,1,Closed!$A$2:$A$6)
+C3@input 3
+D3@date =WORKDAY(B3-1,C3,Closed!$A$2:$A$6)
+E3@time =TIME(13,0,0)
+F3@datetime =D3+E3
+
+A4 Proof
+B4@date =WORKDAY(D3,1,Closed!$A$2:$A$6)
+C4@input 1
+D4@date =WORKDAY(B4-1,C4,Closed!$A$2:$A$6)
+E4@time =TIME(11,30,0)
+F4@datetime =D4+E4
+
+A5 Print
+B5@date =WORKDAY(D4,1,Closed!$A$2:$A$6)
+C5@input 2
+D5@date =WORKDAY(B5-1,C5,Closed!$A$2:$A$6)
+E5@time =TIME(17,0,0)
+F5@datetime =D5+E5
+
+A6 Fold and bind
+B6@date =WORKDAY(D5,1,Closed!$A$2:$A$6)
+C6@input 3
+D6@date =WORKDAY(B6-1,C6,Closed!$A$2:$A$6)
+E6@time =TIME(14,0,0)
+F6@datetime =D6+E6
+
+A7 Dispatch
+B7@date =WORKDAY(D6,1,Closed!$A$2:$A$6)
+C7@input 1
+D7@date =WORKDAY(B7-1,C7,Closed!$A$2:$A$6)
+E7@time =TIME(10,15,0)
+F7@datetime =D7+E7
+
+A8@total Job
+B8@total.date =B2
+C8@total =NETWORKDAYS(B2,D7,Closed!$A$2:$A$6)
+D8@total.date =D7
+E8@total.time =E7
+F8@total.datetime =F7
+
+A10@note Calendar days
+B10@note =D7-B2+1
+A11@note Invoice due
+B11@note.date =EOMONTH(D7,0)
+
+[Closed]
+@width A 16
+@width B 24
+A1@header Date
+B1@header Reason
+A2@input.date =DATE(2028,2,28)
+B2 Press maintenance
+A3@input.date =DATE(2028,3,3)
+B3 Staff workshop
+A4@input.date: ""
+A5@input.date: ""
+A6@input.date: ""
