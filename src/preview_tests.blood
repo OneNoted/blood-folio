@@ -1,0 +1,24 @@
+namespace folio
+
+test "Preview reports downstream cells independent of cache state and leaves graph untouched" {
+    let b = load("@name Ticket A1\nA1@money 7\nB1 =Ticket*2\nC1 =Ticket+B1\nD1 =C1")?
+    let cold = preview(b,"Ticket","=A2+3")?
+    assert cold.changed && cold.downstream == 3 && cold.inputs == "Sheet1!A2\n"
+    assert cold.label == "\$3.00" && cold.display == "3"
+    assert b.recalculations == 0 && !b.graph.ready
+    assert recalculate(mut b) == 3
+    assert preview(b,"A1","8")?.downstream == 3
+    assert !preview(b,"A1","7")?.changed && preview(b,"A1","7")?.downstream == 0
+    assert preview(b,"A1","=D1")?.display == "#CYCLE!"
+    assert get(mut b,"D1")?.n == 21 && connections(mut b,"A2",false)? == ""
+}
+
+test "Worker preview cannot commit or discard existing undo history" {
+    let s = session(load("A1 7")?)?
+    revise(mut s,0,"set","A1","4")?
+    let answer = utf8(request(mut s,"preview\n1\nA1\n=3+2".as_bytes().to_vec())?)?
+    assert answer.contains("\"display\":\"5\"")
+    let failed = try { let _ = preview(s.book,"A1","=SUM(")?; false } catch { Invalid { why } => true }
+    assert failed && s.revision == 1 && s.undo.entries.len() == 1
+    assert get(mut s.book,"A1")?.n == 4
+}

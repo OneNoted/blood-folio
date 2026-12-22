@@ -37,6 +37,10 @@ fn plan_changes(book: Book, cells: Vec<Cell>) -> Vec<Change> fails { Invalid } {
 }
 
 fn apply_changes(mut book: Book, cells: Vec<Cell>) -> u64 fails { Invalid } {
+    apply_tracked(mut book,cells)?.stale
+}
+
+fn apply_tracked(mut book: Book, cells: Vec<Cell>) -> Impact fails { Invalid } {
     ensure_graph(mut book)?
     let changes = plan_changes(book,cells)?
     for edit in changes {
@@ -66,7 +70,7 @@ fn apply_changes(mut book: Book, cells: Vec<Cell>) -> u64 fails { Invalid } {
     for tab in 0..book.sheets.len() {
         if resize[tab] { resize_sheet(mut book,tab) }
     }
-    let stale = invalidate(mut book,changed)
+    let impact = invalidate(mut book,changed)
     if book.graph.buckets.len() > book.graph.count*2+1024 { book.graph.ready = false }
-    stale
+    impact
 }

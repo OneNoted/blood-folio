@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio functions [QUERY]\n       folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio uses FILE NAME\n       folio worker [FILE]"
+    "usage: folio preview FILE CELL INPUT\n       folio functions [QUERY]\n       folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS\n       folio source FILE CELL\n       folio calc FORMULA\n       folio get|label FILE CELL ...\n       folio csv FILE [RANGE]\n       folio inputs|dependents FILE CELL\n       folio run FILE SCRIPT [OUTPUT]\n       folio xlsx|import INPUT OUTPUT\n       folio paste FILE CELL TABLE OUTPUT [auto|text|formulas]\n       folio view|inspect FILE RANGE\n       folio names FILE\n       folio uses FILE NAME\n       folio worker [FILE]"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -14,6 +14,11 @@ fn offset(s: str) -> i64 fails { Invalid } {
 
 fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     if args.len() == 1 && args[0] == "--help" { std.sys.Stdio.println(usage()); return }
+    if args.len() == 4 && args[0] == "preview" {
+        let book = read_book(args[1])?
+        std.sys.Stdio.println(std.json.encode(preview(book,args[2],args[3])?))
+        return
+    }
     if (args.len() == 1 || args.len() == 2) && args[0] == "functions" {
         let text = function_help(if args.len() == 2 { args[1].clone() } else { "" })
         std.sys.Stdio.write_out(text.view_of())?

@@ -26,7 +26,13 @@ fn detach(mut graph: Graph, owner: u64, regions: Vec<Rect>) {
     }
 }
 
-fn invalidate(mut book: Book, roots: Vec<u64>) -> u64 {
+struct Impact {
+    changed: bool
+    stale: u64
+    downstream: u64
+}
+
+fn invalidate(mut book: Book, roots: Vec<u64>) -> Impact {
     let changed = roots.clone()
     let seen = Map.new<u64,bool>()
     for root in roots { seen.insert(root,true) }
@@ -44,7 +50,7 @@ fn invalidate(mut book: Book, roots: Vec<u64>) -> u64 {
             changed.push(owner)
         }
     }
-    stale
+    Impact { changed: roots.len() > 0, stale: stale, downstream: changed.len()-roots.len() }
 }
 
 fn resize_sheet(mut book: Book, tab: u64) {
@@ -60,12 +66,16 @@ fn resize_sheet(mut book: Book, tab: u64) {
 }
 
 pub fn set_cell(mut book: Book, reference: str, input: str) -> u64 fails { Invalid } {
+    edit_cell(mut book,reference,input)?.stale
+}
+
+fn edit_cell(mut book: Book, reference: str, input: str) -> Impact fails { Invalid } {
     let a = single_cell(book,reference)?
     let tab = sheet_index(book,a.tab,0)?
     let value = input.clone()
     if book.index.lookup(key(tab,a.start)) is .Some(i) { value = calendar_input(book.cells[i].style.format,input)? }
     let cell = parse_cell(tab,a.start,value)?
-    apply_changes(mut book,[cell])?
+    apply_tracked(mut book,[cell])?
 }
 
 pub fn recalculate(mut book: Book) -> u64 {
