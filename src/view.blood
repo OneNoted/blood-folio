@@ -5,6 +5,8 @@ pub struct DisplayCell {
     input: str
     tag: str
     display: str
+    label: str
+    style: Style
 }
 
 pub struct GridView {
@@ -32,13 +34,15 @@ pub fn grid_view(mut state: Session, selection: str) -> GridView fails { Invalid
     for i in 0..state.book.cells.len() {
         let tab = state.book.cells[i].tab
         let at = state.book.cells[i].at
-        if tab != r.tab || !in_rect(r,at) || state.book.cells[i].input == "" { continue }
+        if tab != r.tab || !in_rect(r,at) || !stored(state.book.cells[i]) { continue }
         let value = cell_value(mut state.book,tab,at,0)
         let entry = DisplayCell {
             address: cell_name(at)
             input: state.book.cells[i].input.clone()
             tag: value.tag.clone()
             display: display(value)
+            label: formatted(value,state.book.cells[i].style)
+            style: state.book.cells[i].style.clone()
         }
         size += std.json.encode(entry).len()+1
         if size > 8388608 || view.cells.len() >= 20000 {

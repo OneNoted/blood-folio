@@ -1,0 +1,63 @@
+namespace folio
+
+pub struct Style {
+    tone: str = "plain"
+    format: str = "general"
+}
+
+fn apply_style(existing: Style, spec: str) -> Style fails { Invalid } {
+    let style = existing.clone()
+    if spec == "reset" { return Style {} }
+    for word in spec.split(".") {
+        if word == "plain" || word == "header" || word == "total" || word == "note" || word == "input" {
+            style.tone = word.clone()
+        } else if word == "general" || word == "decimal" || word == "integer" || word == "money" || word == "percent" {
+            style.format = word.clone()
+        } else { fail Invalid { why: "unknown style '$word'" } }
+    }
+    style
+}
+
+fn style_suffix(style: Style) -> str {
+    if style.tone == "plain" {
+        if style.format == "general" { return "" }
+        return "@${style.format}"
+    }
+    if style.format == "general" { return "@${style.tone}" }
+    "@${style.tone}.${style.format}"
+}
+
+fn stored(cell: Cell) -> bool {
+    cell.input != "" || cell.style.tone != "plain" || cell.style.format != "general"
+}
+
+fn grouped(value: u64) -> str {
+    let digits = value.to_string()
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len()-i)%3 == 0 { out.push(",") }
+        out.push(digits[i..i+1])
+    }
+    out
+}
+
+pub fn formatted(value: Value, style: Style) -> str {
+    let format = style.format
+    if value.tag != "number" || format == "general" { return display(value) }
+    let factor = if format == "integer" { 1.0 } else if format == "percent" { 10000.0 } else { 100.0 }
+    let scaled = (value.n.abs()*factor).round()
+    if scaled > 9007199254740991.0 { return display(value) }
+    let v = scaled.to_u64()
+    let result = if value.n < 0.0 && v != 0 { "-" } else { "" }
+    if format == "money" { result.push("\$") }
+    if format == "integer" {
+        result.push(grouped(v))
+        return result
+    }
+    result.push(grouped(v/100))
+    result.push(".")
+    if v%100 < 10 { result.push("0") }
+    result.push((v%100).to_string())
+    if format == "percent" { result.push("%") }
+    result
+}

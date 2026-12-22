@@ -8,6 +8,7 @@ pub struct Cell {
     tab: u64
     at: Address
     input: str
+    style: Style = Style {}
     tree: Formula = Formula {}
     result: Value = Value {}
     state: u64 = CLEAN

@@ -28,7 +28,7 @@ fn decode_input(raw: str) -> str fails { Invalid } {
 }
 
 fn encode_input(text: str) -> str {
-    if text.trim() == text && !text.contains("\r") && !text.contains("\n") && !text.contains("\t") {
+    if text != "" && text.trim() == text && !text.contains("\r") && !text.contains("\n") && !text.contains("\t") {
         return " $text"
     }
     let body = text.replace("\\","\\\\").replace("\"","\\\"").replace("\r","\\r").replace("\n","\\n").replace("\t","\\t")
@@ -45,7 +45,7 @@ fn cell_order(book: Book) -> Vec<OrderedCell> {
     let order: Vec<OrderedCell> = []
     for i in 0..book.cells.len() {
         let cell = book.cells[i]
-        if cell.input == "" { continue }
+        if !stored(cell) { continue }
         order.push(OrderedCell { id: key(cell.tab,cell.at), slot: i })
     }
     order.sort_by_key(|item: OrderedCell| -> u64 { item.id })
@@ -62,7 +62,7 @@ pub fn save(book: Book) -> str fails { Invalid } {
         while pos < order.len() {
             let cell = book.cells[order[pos].slot]
             if cell.tab != tab { break }
-            text.push("${cell_name(cell.at)}${encode_input(cell.input)}\n")
+            text.push("${cell_name(cell.at)}${style_suffix(cell.style)}${encode_input(cell.input)}\n")
             pos += 1
             if text.len() > 16777216 { fail Invalid { why: "saved workbook exceeds 16 MiB" } }
         }

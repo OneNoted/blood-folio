@@ -12,10 +12,13 @@ fn load_row(mut book: Book, row: str) fails { Invalid } {
     if i == row.len() { fail Invalid { why: "expected an A1 address and input separated by whitespace" } }
     let quoted = i > 0 && row.byte(i-1) == 58
     let end = if quoted { i-1 } else { i }
-    let at = address(row[0..end])?
+    let pieces = row[0..end].split("@")
+    if pieces.len() > 2 { fail Invalid { why: "expected one style suffix" } }
+    let at = address(pieces[0])?
     let input = row[i..row.len()].trim()
     if quoted { input = decode_input(input)? }
     let cell = parse_cell(book.sheets.len()-1,at,input)?
+    if pieces.len() == 2 { cell.style = apply_style(Style {},pieces[1])? }
     insert_cell(mut book,cell)?
 }
 
