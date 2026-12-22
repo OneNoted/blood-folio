@@ -20,6 +20,7 @@ pub struct Sheet {
 }
 
 pub struct Book {
+    graph: Graph = Graph {}
     recalculations: u64 = 0
     sheets: Vec<Sheet> = []
     cells: Vec<Cell> = []
@@ -37,6 +38,7 @@ pub fn add_sheet(mut book: Book, name: str) -> u64 fails { Invalid } {
     if book.tabs.lookup(tag) is .Some(_) { fail Invalid { why: "duplicate sheet '$name'" } }
     let i = book.sheets.len()
     if i >= 256 { fail Invalid { why: "workbook exceeds 256 sheets" } }
+    book.graph.ready = false
     book.tabs.insert(tag,i)
     book.sheets.push(Sheet { name: name.clone() })
     i

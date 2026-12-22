@@ -1,0 +1,136 @@
+namespace folio
+
+@derive(Copy)
+struct Link {
+    owner: u64
+    region: Rect
+}
+
+struct Graph {
+    ready: bool = false
+    count: u64 = 0
+    slots: Map<u64,u64> = Map.new<u64,u64>()
+    buckets: Vec<Vec<Link>> = []
+    levels: [u64;21] = [0;21]
+}
+
+fn tile(tab: u64, row: u64, column: u64, level: u64) -> u64 {
+    let y = (row-1) >> level
+    let x = (column-1) >> level
+    (level << 42) | (tab << 34) | (y << 14) | x
+}
+
+fn region_tiles(r: Rect) -> Vec<u64> {
+    let level: u64 = 0
+    while (1u64 << level) <= r.right-r.left || (1u64 << level) <= r.bottom-r.top { level += 1 }
+    let ids: Vec<u64> = []
+    let first = tile(r.tab,r.top,r.left,level)
+    let last = tile(r.tab,r.bottom,r.right,level)
+    ids.push(first)
+    let horizontal = ((r.left-1) >> level) != ((r.right-1) >> level)
+    let vertical = ((r.top-1) >> level) != ((r.bottom-1) >> level)
+    if horizontal && vertical {
+        ids.push(tile(r.tab,r.top,r.right,level))
+        ids.push(tile(r.tab,r.bottom,r.left,level))
+    }
+    if last != first { ids.push(last) }
+    ids
+}
+
+fn in_rect(r: Rect, at: Address) -> bool {
+    at.row >= r.top && at.row <= r.bottom && at.column >= r.left && at.column <= r.right
+}
+
+fn link_slot(mut g: Graph, id: u64) -> u64 {
+    if g.slots.lookup(id) is .Some(i) { return i }
+    let i = g.buckets.len()
+    g.slots.insert(id,i)
+    g.buckets.push([])
+    i
+}
+
+fn precedents(book: Book, cell: Cell) -> Vec<Rect> {
+    let links: Vec<Rect> = []
+    for node in cell.tree.nodes {
+        if node.op != "ref" { continue }
+        let r = rectangle(book,node.region,cell.tab) ?? continue
+        links.push(r)
+    }
+    links
+}
+
+fn attach(mut g: Graph, owner: u64, regions: Vec<Rect>) fails { Invalid } {
+    for r in regions {
+        for id in region_tiles(r) {
+            if g.count >= 500000 { fail Invalid { why: "dependency index exceeds 500000 entries" } }
+            let slot = link_slot(mut g,id)
+            g.buckets[slot].push(Link { owner: owner, region: r })
+            g.levels[id >> 42] += 1
+            g.count += 1
+        }
+    }
+}
+
+fn ensure_graph(mut book: Book) fails { Invalid } {
+    if book.graph.ready { return }
+    let graph = Graph {}
+    for i in 0..book.cells.len() {
+        if book.cells[i].tree.nodes.len() == 0 { continue }
+        attach(mut graph,i,precedents(book,book.cells[i]))?
+    }
+    graph.ready = true
+    book.graph = move graph
+}
+
+fn dependents(g: Graph, tab: u64, at: Address) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    let seen = Map.new<u64,bool>()
+    for level in 0..21 {
+        if g.levels[level] == 0 { continue }
+        let index = g.slots.lookup(tile(tab,at.row,at.column,level)) ?? continue
+        for link in g.buckets[index] {
+            if !in_rect(link.region,at) { continue }
+            if seen.lookup(link.owner) is .Some(_) { continue }
+            seen.insert(link.owner,true)
+            ids.push(link.owner)
+        }
+    }
+    ids.sort_by_key(|i: u64| -> u64 { i })
+    ids
+}
+
+fn qualified(book: Book, tab: u64, at: Address) -> str {
+    "${sheet_prefix(book.sheets[tab].name)}${cell_name(at)}"
+}
+
+fn range_name(book: Book, r: Rect) -> str {
+    let name = qualified(book,r.tab,Address { row: r.top, column: r.left })
+    if extent(r) > 1 {
+        let last = Address { row: r.bottom, column: r.right }
+        name.push(":${cell_name(last)}")
+    }
+    name
+}
+
+pub fn connections(mut book: Book, location: str, inputs: bool) -> str fails { Invalid } {
+    let a = single_cell(location)?
+    let tab = sheet_index(book,a.tab,0)?
+    let text = ""
+    if inputs {
+        let i = book.index.lookup(key(tab,a.start)) ?? return ""
+        let seen = Map.new<str,bool>()
+        for r in precedents(book,book.cells[i]) {
+            let name = range_name(book,r)
+            if seen.lookup(name) is .Some(_) { continue }
+            seen.insert(name,true)
+            text.push("$name\n")
+        }
+    } else {
+        ensure_graph(mut book)?
+        for i in dependents(book.graph,tab,a.start) {
+            let cell = book.cells[i]
+            text.push("${qualified(book,cell.tab,cell.at)}\n")
+        }
+    }
+    text
+}
