@@ -1,0 +1,57 @@
+namespace folio
+
+fn substitute(args: Vec<Value>) -> Value fails { Invalid } {
+    let source = display(args[0])
+    let old = display(args[1])
+    let replacement = display(args[2])
+    let occurrence = if args.len() == 4 { text_count(args[3],1)? } else { 0u64 }
+    if old == "" { return string_value(source) }
+    let parts = source.split(old)
+    let matches = parts.len()-1
+    if matches == 0 || occurrence > matches { return string_value(source) }
+    let count = if occurrence == 0 { matches } else { 1u64 }
+    if source.len() - old.len()*count + replacement.len()*count > 32768 { return error("#VALUE!") }
+    let out = parts[0].clone()
+    for i in 1..parts.len() {
+        if occurrence == 0 || occurrence == i { out.push(replacement) }
+        else { out.push(old) }
+        out.push(parts[i])
+    }
+    string_value(out)
+}
+
+fn replace_span(args: Vec<Value>) -> Value fails { Invalid } {
+    let source = display(args[0])
+    let start = skip_scalars(source,0,text_count(args[1],1)?-1)
+    let end = skip_scalars(source,start,text_count(args[2],0)?)
+    let replacement = display(args[3])
+    if start+replacement.len()+source.len()-end > 32768 { return error("#VALUE!") }
+    string_value("${source[0..start]}$replacement${source[end..source.len()]}")
+}
+
+fn repeat_text(args: Vec<Value>) -> Value fails { Invalid } {
+    let text = display(args[0])
+    let count = text_count(args[1],0)?
+    if text == "" { return string_value("") }
+    if text.len()*count > 32768 { return error("#VALUE!") }
+    let out = ""
+    let block = text.clone()
+    while count > 0 {
+        if count%2 == 1 { out.push(block) }
+        count /= 2
+        if count > 0 { block = "$block$block" }
+    }
+    string_value(out)
+}
+
+fn concatenate(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
+    let out = ""
+    for arg in node.args {
+        let v = evaluate(mut book,owner,arg,depth)
+        if v.tag == "error" { return v }
+        let text = display(v)
+        if out.len()+text.len() > 32768 { return error("#VALUE!") }
+        out.push(text)
+    }
+    string_value(out)
+}

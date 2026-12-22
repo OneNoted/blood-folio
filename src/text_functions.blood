@@ -7,9 +7,12 @@ struct TextArity {
 }
 
 fn text_arity(name: str) -> TextArity {
+    if name == "CONCATENATE" { return TextArity { minimum: 1, maximum: 255 } }
+    if name == "SUBSTITUTE" { return TextArity { minimum: 3, maximum: 4 } }
+    if name == "REPLACE" { return TextArity { minimum: 4, maximum: 4 } }
     if name == "LEN" || text_cleaner(name) { return TextArity { minimum: 1, maximum: 1 } }
     if name == "FIND" || name == "SEARCH" { return TextArity { minimum: 2, maximum: 3 } }
-    if name == "EXACT" { return TextArity { minimum: 2, maximum: 2 } }
+    if name == "EXACT" || name == "REPT" { return TextArity { minimum: 2, maximum: 2 } }
     if name == "LEFT" || name == "RIGHT" { return TextArity { minimum: 1, maximum: 2 } }
     if name == "MID" { return TextArity { minimum: 3, maximum: 3 } }
     TextArity {}
@@ -18,12 +21,16 @@ fn text_arity(name: str) -> TextArity {
 fn text_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value fails { Invalid } {
     let arity = text_arity(node.name)
     if node.args.len() < arity.minimum || node.args.len() > arity.maximum { return error("#VALUE!") }
+    if node.name == "CONCATENATE" { return concatenate(mut book,owner,node,depth) }
     let args: Vec<Value> = []
     for arg in node.args {
         let v = evaluate(mut book,owner,arg,depth)
         if v.tag == "error" { return v }
         args.push(move v)
     }
+    if node.name == "SUBSTITUTE" { return substitute(args)? }
+    if node.name == "REPLACE" { return replace_span(args)? }
+    if node.name == "REPT" { return repeat_text(args)? }
     if text_cleaner(node.name) { return clean_function(node.name,args[0]) }
     if node.name == "FIND" || node.name == "SEARCH" { return search_function(node.name,args)? }
     if node.name == "EXACT" { return boolean(display(args[0]) == display(args[1])) }
