@@ -40,7 +40,11 @@ pub fn paste_table(mut book: Book, location: str, table: Table, mode: str) -> u6
         if origin.column+row.len() > MAX_COLUMN+1 { fail Invalid { why: "table exceeds column limit" } }
         for x in 0..row.len() {
             let at = Address { row: origin.row+y, column: origin.column+x }
-            let cell = try { parse_cell(tab,at,table_input(row[x],mode))? }
+            let cell = try {
+                let raw = table_input(row[x],mode)
+                let text = if mode == "text" { raw } else { validated_input(book.sheets[tab],at,raw)? }
+                parse_cell(tab,at,text)?
+            }
                        catch { Invalid { why } => fail Invalid { why: "${cell_name(at)}: $why" } }
             nodes += cell.tree.nodes.len()
             if nodes > 500000 || cells.len() >= 100000 { fail Invalid { why: "table expansion exceeds workbook limits" } }

@@ -1,0 +1,52 @@
+namespace folio
+
+fn same_area(a: Area, b: Area) -> bool {
+    a.start.column == b.start.column && a.start.row == b.start.row &&
+    a.stop.column == b.stop.column && a.stop.row == b.stop.row
+}
+
+pub fn edit_rule(mut book: Book, location: str, spec: str, remove: bool) fails { Invalid } {
+    let r = rectangle(book,book_area(book,location)?,0)?
+    let area = normalized_area(r)
+    let next = book.sheets[r.tab].clone()
+    let found = false
+    for i in 0..next.rules.len() {
+        let other = next.rules[i].area
+        if !overlaps(area,other) { continue }
+        if !same_area(area,other) { fail Invalid { why: "select the exact validation range ${translate(other,0,0)?}" } }
+        if remove { let _ = next.rules.remove(i) }
+        else { next.rules[i] = parse_rule(r,spec)? }
+        found = true
+        break
+    }
+    if remove {
+        if spec != "" || !found { fail Invalid { why: "expected an existing validation range" } }
+    } else if !found { register_rule(mut next,parse_rule(r,spec)?)? }
+    book.sheets[r.tab] = move next
+}
+
+fn has_rule(sheet: Sheet, at: Address) -> bool {
+    for rule in sheet.rules {
+        if applies(rule.area,at) { return true }
+    }
+    false
+}
+
+fn validated_input(sheet: Sheet, at: Address, text: str) -> str fails { Invalid } {
+    if text.len() == 10 && text.byte(4) == '-' && text.byte(7) == '-' {
+        for rule in sheet.rules {
+            if rule.kind == "date" && applies(rule.area,at) { return calendar_input("date",text)? }
+        }
+    }
+    text.clone()
+}
+
+fn validate_changes(mut book: Book, cells: Vec<Cell>, changes: Vec<Change>) fails { Invalid } {
+    for edit in changes {
+        let c = cells[edit.input]
+        if c.input == "" || !has_rule(book.sheets[c.tab],c.at) { continue }
+        let v = cell_value(mut book,c.tab,c.at,0)
+        let warning = validation_warning(book.sheets[c.tab],c.at,v)
+        if warning != "" { fail Invalid { why: "${qualified(book,c.tab,c.at)}: $warning" } }
+    }
+}

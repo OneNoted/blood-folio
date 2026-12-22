@@ -1,0 +1,37 @@
+namespace folio
+
+test "Scripted rules are editable by exact range and enforce typed bounds" {
+    let b = load("A1 2\nA2 3")?
+    let _ = script(mut b,"validate A1:A2 integer 2 4\nvalidate B1 list Green,Blue\nset B1 blue")?
+    for line in ["set A1 7","set A2 2.5","set B1 Yellow","unvalidate A2","validate A1:A3 length 1 4"] {
+        let bad = try { let _ = command(mut b,line)?; false } catch { Invalid { why } => true }
+        assert bad
+    }
+    let _ = script(mut b,"validate A1:A2 integer 0 7\nset A1 7\nunvalidate B1\nset B1 Yellow\nclear A2")?
+    assert get(mut b,"A2")?.tag == "blank" && b.sheets[0].rules.len() == 1
+}
+
+test "Pasted formulas check the final transaction and invalid writes never enter history" {
+    let s = session(load("B1 7")?)?
+    revise(mut s,0,"validate","A1:A2","integer 0 5")?
+    revise(mut s,1,"table","A1","=B1\t4\n=B2\t5")?
+    let original = s.snapshot.clone()
+    let bad = try { revise(mut s,2,"table","A1","=B1+1\t3\n=B2+1\t8")?; false }
+              catch { Invalid { why } => why.contains("Sheet1!A2") }
+    assert bad && s.snapshot == original && s.revision == 2 && s.undo.entries.len() == 2
+    assert get(mut s.book,"A2")?.n == 5 && get(mut s.book,"B1")?.n == 4
+    revise(mut s,2,"set","B1","8")?
+    assert audit(s.book,0).warnings == 1
+    revise(mut s,3,"undo","","")?
+    assert audit(s.book,0).warnings == 0
+}
+
+test "Date and length constraints bound ordinary input and bulk replacement" {
+    let b = load("@validate A1:A2 date 2028-01-01 2028-02-29\n@validate B1 length 2 3\nB1 🐙A")?
+    let _ = set_cell(mut b,"A1","2028-01-10")?
+    let _ = paste_table(mut b,"A2",parse_table("2028-02-29",9)?,"auto")?
+    assert get(mut b,"A2")?.n-get(mut b,"A1")?.n == 50
+    let bad = try { let _ = replace_all(mut b,"A","ABC","text","")?; false }
+              catch { Invalid { why } => why.contains("length") }
+    assert bad && get(mut b,"B1")?.text == "🐙A"
+}

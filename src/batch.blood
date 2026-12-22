@@ -43,6 +43,19 @@ fn apply_changes(mut book: Book, cells: Vec<Cell>) -> u64 fails { Invalid } {
 fn apply_tracked(mut book: Book, cells: Vec<Cell>) -> Impact fails { Invalid } {
     ensure_graph(mut book)?
     let changes = plan_changes(book,cells)?
+    for change in changes {
+        let c = cells[change.input]
+        if c.input == "" || !has_rule(book.sheets[c.tab],c.at) { continue }
+        let next = book.clone()
+        let impact = commit_changes(mut next,cells,changes)?
+        validate_changes(mut next,cells,changes)?
+        book = move next
+        return impact
+    }
+    commit_changes(mut book,cells,changes)?
+}
+
+fn commit_changes(mut book: Book, cells: Vec<Cell>, changes: Vec<Change>) -> Impact fails { Invalid } {
     for edit in changes {
         detach(mut book.graph,edit.slot,edit.prior)
     }

@@ -74,6 +74,7 @@ fn edit_cell(mut book: Book, reference: str, input: str) -> Impact fails { Inval
     let tab = sheet_index(book,a.tab,0)?
     let value = input.clone()
     if book.index.lookup(key(tab,a.start)) is .Some(i) { value = calendar_input(book.cells[i].style.format,input)? }
+    value = validated_input(book.sheets[tab],a.start,value)?
     let cell = parse_cell(tab,a.start,value)?
     apply_tracked(mut book,[cell])?
 }
