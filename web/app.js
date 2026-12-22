@@ -55,7 +55,44 @@ function confirmDelete(title) {
   })
 }
 
+async function manageNames() {
+  const box = $("names")
+  const list = $("definitions")
+  const target = qualified(range().name)
+  $("name-this").textContent = "Name " + target
+  list.replaceChildren(...view.names.map(d => new Option(d.name+"   ·   "+d.reference,d.name)))
+  if (list.length) list.selectedIndex = 0
+  else list.append(new Option("No names yet"))
+  list.disabled = view.names.length===0
+  for (const b of box.querySelectorAll(".actions button")) b.disabled = list.disabled
+  box.returnValue = ""
+  const choice = await new Promise(resolve => {
+    box.onclose = () => resolve(box.returnValue)
+    list.ondblclick = () => box.close("go")
+    box.showModal()
+  })
+  const name = list.value
+  if (choice==="go") await jump(name)
+  if (choice==="new") {
+    const next = await ask("Name this selection")
+    if (!next) return
+    if (findName(next)) throw new Error("Name already exists. Choose Use selection to move it.")
+    await change("define",next,target)
+  }
+  if (choice==="replace") await change("define",name,target)
+  if (choice==="rename") {
+    const next = await ask("Rename “"+name+"”",name)
+    if (next) await change("rename-name",name,next)
+  }
+  if (choice==="delete" && await confirmDelete("Delete name “"+name+"”?")) await change("undefine",name)
+}
+
+function findName(text) {
+  return view.names.find(d => d.name.toUpperCase()===text.trim().toUpperCase())
+}
+
 async function arrange(op) {
+  if (op === "names") return manageNames()
   const title = current().name
   const area = range()
   if (op === "rename" || op === "duplicate") {
@@ -178,7 +215,9 @@ async function navigate(tab,a,b=a) {
 }
 
 async function jump(text) {
-  const target = parseLocation(text,view.sheets,view.window.tab)
+  const named = findName(text)
+  if (named?.reference==="#REF!") throw new Error("Use Named ranges to choose a new target for "+named.name)
+  const target = parseLocation(named?.reference ?? text,view.sheets,view.window.tab)
   await navigate(target.tab,target.start,target.end)
   if (innerWidth<=780) togglePanel(false)
 }

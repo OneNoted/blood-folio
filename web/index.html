@@ -69,6 +69,7 @@
       <span class="divider"></span>
       <select id="structure" aria-label="Change workbook structure">
         <option value="">Arrange</option>
+        <option value="names">Named ranges…</option>
         <optgroup label="Rows and columns">
           <option value="insert-rows">Insert rows above</option>
           <option value="insert-cols">Insert columns left</option>
@@ -87,7 +88,7 @@
     <button id="inspector" data-icon="side" aria-pressed="true" title="Toggle selection details">Details</button>
   </nav>
   <div id="bar">
-    <input id="address" aria-label="Jump to address" spellcheck="false" autocomplete="off">
+    <input id="address" aria-label="Jump to address or name" spellcheck="false" autocomplete="off">
     <span id="fx">ƒx</span>
     <textarea id="formula" rows="1" autocomplete="off" spellcheck="false" aria-label="Formula or value"></textarea>
     <button id="cancel" data-icon="x" title="Cancel (Escape)"></button>
@@ -119,6 +120,21 @@
     <span class="spacer"></span>
     <button id="help" data-icon="keyboard">Shortcuts</button>
   </footer>
+  <dialog id="names">
+    <form method="dialog">
+      <div class="dialog-title">Named ranges<button type="button" data-close data-icon="x" title="Close"></button></div>
+      <p>Use a name in a formula or type it in the address box to jump across sheets.</p>
+      <button value="new" id="name-this" class="primary"></button>
+      <select id="definitions" size="7" aria-label="Workbook names"></select>
+      <div class="actions">
+        <button value="delete">Delete</button>
+        <span class="spacer"></span>
+        <button value="rename">Rename</button>
+        <button value="replace">Use selection</button>
+        <button value="go" class="primary">Go to</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="guide">
     <div class="dialog-title">Working in Folio<button data-close data-icon="x" title="Close"></button></div>
     <p>Click a cell and type, or double-click to edit in the formula bar. Drag across cells to select a range. Drag a column edge to resize it.</p>

@@ -161,3 +161,8 @@ dd { margin: 0; text-align: right; color: var(--green); font-size: 12px }
 
 #structure { width: 90px }
 #confirm .primary { background: #a43636 }
+
+#definitions { display: block; width: 100%; margin: 14px 0; height: auto; padding: 5px; border: 1px solid var(--border); border-radius: 6px }
+#definitions option { font: 13px ui-monospace, monospace; padding: 6px 8px; border-radius: 4px }
+#name-this { max-width: 100%; overflow-wrap: anywhere; height: auto; padding: 8px 12px }
+#names .actions { flex-wrap: wrap }
