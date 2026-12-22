@@ -89,3 +89,5 @@ run = "python tools/depth.py"
 run = "python tools/finance.py"
 [tasks.kiln]
 run = "transfusion run -- run examples/kiln.folio examples/kiln.plan"
+[tasks.whatif]
+run = "python tools/whatif.py"

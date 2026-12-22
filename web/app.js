@@ -1,3 +1,4 @@
+import {scenarios} from "./scenario.js"
 import {ruleDialog,decorateRules} from "./rules.js"
 import {diagnose} from "./audit.js"
 import {findDialog} from "./find.js"
@@ -107,6 +108,14 @@ async function review(tab) {
 }
 
 async function arrange(op) {
+  if (op === "study") {
+    if (editing) await commit()
+    const proposal = await scenarios(revision,qualified(address(start)),text =>
+      !text || text.includes("!") || findName(text) ? text : qualified(text))
+    if (proposal) await change("set",proposal.input,proposal.value)
+    else focus()
+    return
+  }
   if (op === "validation") {
     const request = await ruleDialog(range().name,view.rules)
     if (request) await edit(request.op,request.spec,request.target)

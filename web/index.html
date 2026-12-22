@@ -71,6 +71,7 @@
       <select id="structure" aria-label="Change workbook structure">
         <option value="">Arrange</option>
         <option value="validation">Validate inputs…</option>
+        <option value="study">What if…</option>
         <option value="audit">Review workbook…</option>
         <option value="names">Named ranges…</option>
         <optgroup label="Rows and columns">
@@ -152,6 +153,38 @@
         <button id="save-rule" class="primary">Apply</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="study">
+    <div class="dialog-title"><span id="study-heading"></span><button data-close data-icon="x" title="Close"></button></div>
+    <form id="study-form">
+      <select id="study-mode" aria-label="Analysis">
+        <option value="seek">Goal seek</option>
+        <option value="sweep">One input</option>
+        <option value="pair">Two inputs</option>
+      </select>
+      <div id="study-goal">
+        <label>Desired result<input id="goal-value" value="0"></label>
+        <label><input id="whole" type="checkbox">Whole numbers only</label>
+      </div>
+      <div class="study-axis">
+        <label>Change cell or name<input id="row-ref" placeholder="B2" required></label>
+        <label>From<input id="row-first" required></label>
+        <label>To<input id="row-last" required></label>
+        <label id="study-steps">Samples<input id="row-count" value="5"></label>
+      </div>
+      <div class="study-axis" id="study-column" hidden>
+        <label>Second input<input id="col-ref" placeholder="B3"></label>
+        <label>From<input id="col-first"></label>
+        <label>To<input id="col-last"></label>
+        <label>Samples<input id="col-count" value="5"></label>
+      </div>
+      <div class="actions">
+        <button id="study-calc" class="primary">Calculate</button>
+        <button id="study-apply" type="button" hidden>Apply result</button>
+      </div>
+    </form>
+    <p id="study-info" role="status"></p>
+    <div id="study-result"></div>
   </dialog>
   <dialog id="diagnostics">
     <div class="dialog-title"><span id="diagnostic-title"></span><button data-close data-icon="x" title="Close"></button></div>

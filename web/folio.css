@@ -248,3 +248,17 @@ td .dropdown option { font-size: 14px; color: var(--ink) }
 .profile-row code { display: block; margin: 4px 8px }
 .profile-row small { color: var(--subtle) }
 .profile-row meter { width: 100%; height: 9px }
+#study { width: min(660px,95vw) }
+#study-mode { padding: 8px; margin: 15px 0; border: 1px solid var(--border) }
+#study label { font-size: 12px; color: var(--subtle) }
+#study label input { display: block; margin: 4px 0 8px; font-size: 14px; color: var(--ink) }
+#study-goal, .study-axis { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px }
+#study-goal label:last-child { grid-column: span 3; align-self: center }
+#study #whole { display: inline; width: auto; margin: 0 5px }
+#study-info { margin: 8px 0; overflow-wrap: anywhere }
+#study-result { max-height: 36vh; overflow: auto }
+#study-result table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px }
+#study-result td, #study-result th { padding: 0 10px; text-align: right; cursor: default }
+#study-result tr.chosen { background: var(--mint); font-weight: 650 }
+#study .actions { margin-top: 8px; gap: 10px }
+@media (max-width: 500px) { .study-axis, #study-goal { grid-template-columns: 1fr 1fr } #study-goal label:last-child { grid-column: auto } }
