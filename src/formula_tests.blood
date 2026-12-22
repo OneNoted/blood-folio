@@ -1,0 +1,23 @@
+namespace folio
+
+test "Copy updates only reference tokens in the source spelling" {
+    let s = "=if(A1>=.5, SUM('Sam''s day'!B\$2:C5), \"A1\"\"B2\")"
+    assert copy_formula(s,2,1)? == "=if(B3>=.5, SUM('Sam''s day'!C\$2:D7), \"A1\"\"B2\")"
+    assert copy_formula("=\$A5+A\$1+B3",-1,-1)? == "=\$A4+#REF!+A2"
+    assert copy_formula("=LOG10(a2)+1.2e+3",0,1)? == "=LOG10(B2)+1.2e+3"
+}
+
+test "Precedence places comparisons after concatenation and arithmetic" {
+    let f = formula("=2+3*4^2% & 7<>TRUE")?
+    assert f.nodes[f.root].op == "<>"
+    let left = f.nodes[f.root].args[0]
+    assert f.nodes[left].op == "&"
+    assert f.nodes[f.nodes[left].args[0]].op == "+"
+}
+
+test "Syntax failures identify invalid formula fragments" {
+    for s in ["=","=1e+","=a1:","=\"open","=1 2","=a1+","=IF(1,)","=((5)","=1|0","='open!C2"] {
+        let bad = try { let _ = formula(s)?; false } catch { Invalid { why } => why.contains("byte") }
+        assert bad
+    }
+}

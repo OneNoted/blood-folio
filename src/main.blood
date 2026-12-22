@@ -1,7 +1,7 @@
 namespace folio
 
 fn usage() -> str {
-    "usage: folio shift REFERENCE ROWS COLUMNS"
+    "usage: folio shift REFERENCE ROWS COLUMNS\n       folio copy FORMULA ROWS COLUMNS"
 }
 
 fn offset(s: str) -> i64 fails { Invalid } {
@@ -14,6 +14,10 @@ fn offset(s: str) -> i64 fails { Invalid } {
 
 fn dispatch(args: Vec<str>) needs { std.sys.Stdio } fails { Invalid } {
     if args.len() == 1 && args[0] == "--help" { std.sys.Stdio.println(usage()); return }
+    if args.len() == 4 && args[0] == "copy" {
+        std.sys.Stdio.println(copy_formula(args[1],offset(args[2])?,offset(args[3])?)?)
+        return
+    }
     if args.len() == 4 && args[0] == "shift" {
         std.sys.Stdio.println(translate(area(args[1])?,offset(args[2])?,offset(args[3])?)?)
         return
