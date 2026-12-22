@@ -13,12 +13,16 @@ fn has_glob(pattern: str) -> bool {
 }
 
 fn glob(pattern: str, value: str, mut work: u64) -> bool fails { Invalid } {
-    let text = value.to_ascii_uppercase()
+    glob_at(pattern,value.to_ascii_uppercase(),0,false,mut work)?
+}
+
+fn glob_at(pattern: str, text: str, offset: u64, prefix: bool, mut work: u64) -> bool fails { Invalid } {
     let p: u64 = 0
-    let i: u64 = 0
+    let i = offset
     let retry: u64 = 0
     let start: u64 = 0
     while i < text.len() {
+        if prefix && p == pattern.len() { return true }
         work += 1
         if work > 1000000 { fail Invalid { why: "#LIMIT!" } }
         if p < pattern.len() {
