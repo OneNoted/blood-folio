@@ -88,7 +88,7 @@ fn next_xml(mut reader: XmlReader) -> XmlEvent fails { Invalid } {
             if t.kind is .Declaration { fail Invalid { why: "XML declarations and DTDs are unsupported" } }
             if t.kind is .Pi || t.kind is .Comment { continue }
             if t.kind is .Text || t.kind is .Cdata {
-                let body = reader.text[t.start..t.end].clone()
+                let body = std.text.from_utf8_lossy(t.content(reader.text))
                 if reader.stack.len() == 0 {
                     if body.trim() != "" { fail Invalid { why: "text outside XML root" } }
                     continue

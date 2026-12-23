@@ -32,10 +32,10 @@ fn try_input(mut book: Book, target: Coordinate, input: Coordinate, mut report: 
     let candidate = scenario_input(book,input,x)?
     let result = scenario_result(mut book,target,[candidate])?
     if result.tag != "number" {
-        fail Invalid { why: "expected a numeric result in ${report.target} at $x, got '${result.result}'" }
+        fail Invalid { why: "expected a numeric result in ${report.target} at ${number_text(x)}, got '${result.result}'" }
     }
     let gap = result.n-report.desired
-    if !gap.is_finite() { fail Invalid { why: "difference exceeds numeric limits at $x" } }
+    if !gap.is_finite() { fail Invalid { why: "difference exceeds numeric limits at ${number_text(x)}" } }
     let i = report.attempts.len()
     report.attempts.push(Attempt { x: x, y: result.n, label: result.label.clone(), gap: gap })
     let tolerance = 1E-10*(1.0+report.desired.abs())

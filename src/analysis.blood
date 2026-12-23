@@ -58,7 +58,7 @@ fn scenario_csv(report: Sensitivity) -> str {
     if report.column_input == "" { output.push(",${delimited_field(report.target,",")}") }
     else {
         for x in report.columns {
-            let title = "${report.column_input}=$x"
+            let title = "${report.column_input}=${number_text(x)}"
             output.push(",${delimited_field(title,",")}")
         }
     }
@@ -84,5 +84,5 @@ fn scenario_command(mut book: Book, op: str, text: str) -> str fails { Invalid }
         let _ = set_cell(mut book,answer.input,number_text(point.x))?
         status = "applied"
     }
-    "$status ${answer.input}=${point.x} ${answer.target}=${point.y} gap=${point.gap}\n"
+    "$status ${answer.input}=${number_text(point.x)} ${answer.target}=${number_text(point.y)} gap=${number_text(point.gap)}\n"
 }

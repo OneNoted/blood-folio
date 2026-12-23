@@ -9,7 +9,7 @@ fn ods_condition(rule: Rule) -> str {
         }
         return "of:cell-content-is-in-list($options)"
     }
-    let bounds = "(${rule.minimum},${rule.maximum})"
+    let bounds = "(${number_text(rule.minimum)},${number_text(rule.maximum)})"
     if rule.kind == "length" { return "of:cell-content-text-length-is-between$bounds" }
     let kind = if rule.kind == "date" { "date" } else if rule.kind == "integer" { "whole-number" } else { "decimal-number" }
     "of:cell-content-is-$kind() and cell-content-is-between$bounds"

@@ -15,7 +15,7 @@ fn excel_validations(sheet: Sheet) -> str fails { Invalid } {
             let items = xml_text(choices_text(r.choices))
             xml.push("><formula1>\"$items\"</formula1>")
         } else {
-            xml.push(" operator=\"between\"><formula1>${r.minimum}</formula1><formula2>${r.maximum}</formula2>")
+            xml.push(" operator=\"between\"><formula1>${number_text(r.minimum)}</formula1><formula2>${number_text(r.maximum)}</formula2>")
         }
         xml.push("</dataValidation>")
     }

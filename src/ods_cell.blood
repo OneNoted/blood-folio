@@ -25,8 +25,8 @@ fn ods_paragraph(text: str) -> str fails { Invalid } {
 }
 
 fn ods_numeric(n: f64, format: str) -> str fails { Invalid } {
-    if format == "money" { return "office:value-type=\"currency\" office:currency=\"USD\" office:value=\"$n\"" }
-    if format == "percent" { return "office:value-type=\"percentage\" office:value=\"$n\"" }
+    if format == "money" { return "office:value-type=\"currency\" office:currency=\"USD\" office:value=\"${number_text(n)}\"" }
+    if format == "percent" { return "office:value-type=\"percentage\" office:value=\"${number_text(n)}\"" }
     if format == "time" && n >= 0.0 && n < 1.0 {
         let ticks = day_seconds(n)?
         if n == ticks.to_f64()/86400.0 {
@@ -41,7 +41,7 @@ fn ods_numeric(n: f64, format: str) -> str fails { Invalid } {
             return "office:value-type=\"date\" office:date-value=\"$date\""
         }
     }
-    "office:value-type=\"float\" office:value=\"$n\""
+    "office:value-type=\"float\" office:value=\"${number_text(n)}\""
 }
 
 fn ods_cell(book: Book, cell: Cell, v: Value) -> str fails { Invalid } {

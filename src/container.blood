@@ -29,8 +29,9 @@ fn add_part(mut writer: PackageWriter, path: str, text: str) fails { Invalid } {
         uncompressed_size: size
         raw_compressed: std.bytes.of_str(text)
     }
+    if writer.archive.find(path).is_some() { fail Invalid { why: "duplicate package part '$path'" } }
     try { writer.archive.put_entry(move entry)? }
-    catch { _ => fail Invalid { why: "duplicate or invalid package part '$path'" } }
+    catch { _ => fail Invalid { why: "invalid package part '$path'" } }
     writer.total = total
 }
 

@@ -30,7 +30,7 @@ fn scenario_input(book: Book, ref: Coordinate, x: f64) -> Cell fails { Invalid }
     let v = number(x)
     let issue = validation_warning(book.sheets[ref.tab],ref.at,v)
     if issue != "" {
-        fail Invalid { why: "${qualified(book,ref.tab,ref.at)} at $x: $issue" }
+        fail Invalid { why: "${qualified(book,ref.tab,ref.at)} at ${number_text(x)}: $issue" }
     }
     Cell { tab: ref.tab, at: ref.at, input: number_text(x), result: move v }
 }

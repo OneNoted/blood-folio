@@ -16,7 +16,7 @@ fn rule_spec(rule: Rule) -> str {
         let high = date_text(rule.maximum.to_u64()) ?? return "#NUM!"
         return "date $low $high"
     }
-    "${rule.kind} ${rule.minimum} ${rule.maximum}"
+    "${rule.kind} ${number_text(rule.minimum)} ${number_text(rule.maximum)}"
 }
 
 fn satisfies(rule: Rule, value: Value) -> bool {
