@@ -4,13 +4,13 @@ fn iso_serial(value: str) -> str fails { Invalid } {
     let parts = value.split("T")
     if parts.len() > 2 { fail Invalid { why: "invalid date '$value'" } }
     let day = parse_date(parts[0]) ?? fail Invalid { why: "expected a valid ISO date" }
-    if parts.len() == 1 { return day.to_string() }
+    if parts.len() == 1 { return "$day" }
     let clock = parse_clock(parts[1]) ?? fail Invalid { why: "expected local time HH:MM:SS" }
-    (day.to_f64()+clock.to_f64()/86400.0).to_string()
+    number_text(day.to_f64()+clock.to_f64()/86400.0)
 }
 
 fn imported_calendar(code: str) -> str {
-    let upper = code.to_ascii_uppercase().replace("\\-","-").replace("\\ "," ")
+    let upper = code.ascii_upper_str().replace("\\-","-").replace("\\ "," ")
     if upper == "YYYY-MM-DD" || upper == "MM/DD/YYYY" || upper == "DD/MM/YYYY" { return "date" }
     if upper == "HH:MM:SS" || upper == "HH:MM" || upper == "H:MM:SS" { return "time" }
     if upper == "YYYY-MM-DD HH:MM:SS" || upper == "YYYY-MM-DD HH:MM" { return "datetime" }

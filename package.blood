@@ -2,6 +2,6 @@ Package {
     name: "folio"
     version: "0.19.0"
     src: "src"
-    deps: [Dep { name: "zip" }, Dep { name: "xml" }]
+    deps: [Dep { name: "zip", source: .Blood }, Dep { name: "xml", source: .Blood }]
     entry: "folio.main"
 }

@@ -32,7 +32,7 @@ fn argument_rect(book: Book, owner: u64, arg: u64) -> Rect fails { Invalid } {
     let n = resolved_node(book,book.cells[owner].tree.nodes[arg])
     if n.op == "error" { fail Invalid { why: n.name.clone() } }
     if n.op != "ref" { fail Invalid { why: "#VALUE!" } }
-    rectangle(book,n.region,book.cells[owner].tab) ?? fail Invalid { why: "#REF!" }
+    rectangle(book,n.span,book.cells[owner].tab) ?? fail Invalid { why: "#REF!" }
 }
 
 fn region_value(mut book: Book, r: Rect, index: u64, depth: u64) -> Value {

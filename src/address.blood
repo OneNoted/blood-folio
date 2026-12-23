@@ -41,8 +41,8 @@ pub fn column_name(n: u64) -> str {
 
 pub fn cell_name(a: Address) -> str {
     if a.row == 0 || a.row > MAX_ROW || a.column == 0 || a.column > MAX_COLUMN { return "#REF!" }
-    let c = if a.fixed_column { "\$" } else { "" }
-    let r = if a.fixed_row { "\$" } else { "" }
+    let c = if a.fixed_column { "$$" } else { "" }
+    let r = if a.fixed_row { "$$" } else { "" }
     "$c${column_name(a.column)}$r${a.row}"
 }
 

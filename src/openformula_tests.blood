@@ -1,9 +1,9 @@
 namespace folio
 
 test "OpenFormula round trips qualified regions and quoted punctuation" {
-    let b = load("[View]\nA1 =IF(B2>0,SUM('O''Neil Co.'!\$A3:C\$4),\"[,;] \"\".\")\n[O'Neil Co.]")?
+    let b = load("[View]\nA1 =IF(B2>0,SUM('O''Neil Co.'!$$A3:C$$4),\"[,;] \"\".\")\n[O'Neil Co.]")?
     let text = write_openformula(b,b.cells[0])?
-    assert text == "of:=IF([.B2]>0;SUM([\$'O''Neil Co.'.\$A3:.C\$4]);\"[,;] \"\".\")"
+    assert text == "of:=IF([.B2]>0;SUM([$$'O''Neil Co.'.$$A3:.C$$4]);\"[,;] \"\".\")"
     assert read_openformula(text)? == b.cells[0].input
 }
 
@@ -12,7 +12,7 @@ test "OpenFormula handles names, extensions and explicit boolean calls" {
     let text = write_openformula(b,b.cells[0])?
     assert text == "of:=COM.MICROSOFT.TEXTJOIN(\",\";TRUE();Jobs)"
     assert read_openformula(text)? == "=TEXTJOIN(\",\",TRUE(),Jobs)"
-    assert read_openformula("of:=[\$Other.A1:Other.B3]")? == "=Other!A1:B3"
+    assert read_openformula("of:=[$$Other.A1:Other.B3]")? == "=Other!A1:B3"
 }
 
 test "Foreign formulas and nonlocal ranges fail before formula evaluation" {

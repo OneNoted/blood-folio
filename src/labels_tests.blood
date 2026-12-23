@@ -12,7 +12,7 @@ test "Calendar edits convert ISO strings to serials in styled destinations" {
 test "Calendar edits honor text and formula markers and validate dates atomically" {
     let b = load("A1@date 1\nA2@time 0.5")?
     let bad = try { let _ = set_cell(mut b,"A1","2021-02-29")?; false } catch { Invalid { why } => why.contains("ISO") }
-    assert bad && get(mut b,"A1")?.n == 1
+    assert bad && get(mut b,"A1")?.n == 1.0
     let _ = set_cell(mut b,"A1","'2028-07-14")?
     let _ = set_cell(mut b,"A2","=TIMEVALUE(\"09:40\")")?
     let _ = set_cell(mut b,"A3","2028-07-14")?

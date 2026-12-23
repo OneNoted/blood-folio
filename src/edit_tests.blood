@@ -4,33 +4,33 @@ test "Incremental edits invalidate the exact dependency cone, including a diamon
     let b = load("A1 3\nB1 =A1+1\nC1 =A1+2\nD1 =SUM(B1:C1)\nE1 =100+200")?
     assert recalculate(mut b) == 4 && recalculate(mut b) == 0
     assert set_cell(mut b,"A1","4")? == 3
-    assert get(mut b,"E1")?.n == 300 && b.recalculations == 4
-    assert get(mut b,"D1")?.n == 11 && b.recalculations == 7
+    assert get(mut b,"E1")?.n == 300.0 && b.recalculations == 4
+    assert get(mut b,"D1")?.n == 11.0 && b.recalculations == 7
     assert set_cell(mut b,"A1","4")? == 0 && recalculate(mut b) == 0
 }
 
 test "Editing repeated range references removes obsolete reverse edges" {
     let b = load("A1 =SUM(B2:C4,B2:C4,C2)\nA2 =A1+2")?
-    assert get(mut b,"A2")?.n == 2
+    assert get(mut b,"A2")?.n == 2.0
     assert set_cell(mut b,"C2","4")? == 2
-    assert get(mut b,"A2")?.n == 14
+    assert get(mut b,"A2")?.n == 14.0
     let _ = set_cell(mut b,"A1","=F1")?
     assert connections(mut b,"C2",false)? == "" && b.graph.count == 2
     assert recalculate(mut b) == 2
     assert set_cell(mut b,"C2","3")? == 0
-    assert set_cell(mut b,"F1","7")? == 2 && get(mut b,"A2")?.n == 9
+    assert set_cell(mut b,"F1","7")? == 2 && get(mut b,"A2")?.n == 9.0
 }
 
 test "Breaking a cross-sheet cycle clears cached errors and clearing an input restores a blank" {
     let b = load("[One]\nA1 =Two!B2\n[Two]\nB2 =One!A1")?
     assert display(get(mut b,"A1")?) == "#CYCLE!"
     assert set_cell(mut b,"Two!B2","6")? == 1
-    assert get(mut b,"A1")?.n == 6
+    assert get(mut b,"A1")?.n == 6.0
     let _ = set_cell(mut b,"Two!B2","")?
     assert b.sheets[1].rows == 0 && get(mut b,"Two!B2")?.tag == "blank"
-    assert get(mut b,"One!A1")?.n == 0
+    assert get(mut b,"One!A1")?.n == 0.0
     let _ = set_cell(mut b,"Two!B2","13")?
-    assert b.sheets[1].columns == 2 && get(mut b,"A1")?.n == 13
+    assert b.sheets[1].columns == 2 && get(mut b,"A1")?.n == 13.0
 }
 
 test "Failed edits preserve cells, links and cached results" {
@@ -38,7 +38,7 @@ test "Failed edits preserve cells, links and cached results" {
     assert recalculate(mut b) == 1
     let bad = try { let _ = set_cell(mut b,"B1","=SUM(")?; false } catch { Invalid { why } => why != "" }
     assert bad && source(b,"B1")? == "=A1+2" && recalculate(mut b) == 0
-    assert set_cell(mut b,"A1","5")? == 1 && get(mut b,"B1")?.n == 7
+    assert set_cell(mut b,"A1","5")? == 1 && get(mut b,"B1")?.n == 7.0
 }
 
 test "New sheets activate previously unresolved formulas and their dependents" {
@@ -46,7 +46,7 @@ test "New sheets activate previously unresolved formulas and their dependents" {
     assert display(get(mut b,"A2")?) == "#REF!"
     let _ = add_sheet(mut b,"Orders")?
     let _ = set_cell(mut b,"Orders!C2","21")?
-    assert get(mut b,"A2")?.n == 42
+    assert get(mut b,"A2")?.n == 42.0
 }
 test "Adding a sheet dirties only newly resolved formulas and their dependents" {
     let b = load("A1 =Orders!C2\nA2 =A1*2\nB1 =1+4\nC1 =SUM(orders!B2:D4)")?

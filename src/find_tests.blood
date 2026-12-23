@@ -8,7 +8,7 @@ test "Literal search groups nonoverlapping hits by location and source type" {
     assert find_cells(mut b,"ÅÅ","text+case+whole","",0)?.cells == 1
     assert find_cells(mut b,"ÅÅ","formula","Scope",0)?.cells == 1
     assert find_cells(mut b,"ÅÅ","value","Scope",0)?.cells == 3
-    assert find_cells(mut b,"\$3.50","label","",0)?.cells == 1
+    assert find_cells(mut b,"$$3.50","label","",0)?.cells == 1
     assert find_cells(mut b,"3.5","value+whole","",0)?.cells == 1
 }
 

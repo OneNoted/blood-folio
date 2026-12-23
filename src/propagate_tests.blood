@@ -34,7 +34,7 @@ test "Partial overlaps survive tile pruning across sheets, duplicates and cycles
     let b = load(text)?
     ensure_graph(mut b)?
     for first in 0..10 {
-        let roots = [first,first+1,first+2,first+3]
+        let roots: Vec<u64> = [first,first+1,first+2,first+3]
         let wanted = reference_walk(b,roots)
         let actual = propagation(b,roots)
         let unique = Map.new<u64,bool>()
@@ -47,10 +47,10 @@ test "Partial overlaps survive tile pruning across sheets, duplicates and cycles
 }
 
 test "Changing inputs in a popular range invalidates each reader once per batch" {
-    let b = load("A1 1\nB1 =SUM(\$A\$1:\$A\$100)\nC1 =SUM(B1:B200)")?
+    let b = load("A1 1\nB1 =SUM($$A$$1:$$A$$100)\nC1 =SUM(B1:B200)")?
     let _ = fill(mut b,"B1","B1:B200",false)?
-    assert get(mut b,"C1")?.n == 200
+    assert get(mut b,"C1")?.n == 200.0
     assert fill(mut b,"A1","A1:A100",false)? == 201
-    assert get(mut b,"C1")?.n == 20000
-    assert clear_range(mut b,"A1:A100")? == 201 && get(mut b,"C1")?.n == 0
+    assert get(mut b,"C1")?.n == 20000.0
+    assert clear_range(mut b,"A1:A100")? == 201 && get(mut b,"C1")?.n == 0.0
 }

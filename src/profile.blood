@@ -15,6 +15,7 @@ struct Meter {
     suspensions: u64 = 0
 }
 
+@derive(std.Json)
 pub struct Hotspot {
     address: str
     input: str
@@ -25,6 +26,7 @@ pub struct Hotspot {
     restarts: u64
 }
 
+@derive(std.Json)
 pub struct Profile {
     mode: str
     target: str
@@ -109,7 +111,7 @@ fn summarize_cost(book: Book, mode: str, target: str) -> Profile {
 
 fn settle_formulas(mut book: Book) {
     for entry in cell_order(book) {
-        let c = book.cells[entry.slot]
+        let c = book.cells[entry.slot].clone()
         if c.state == DIRTY { let _ = cell_value(mut book,c.tab,c.at,0) }
     }
 }

@@ -9,6 +9,7 @@ pub struct Goal {
     integer: bool = false
 }
 
+@derive(std.Json)
 pub struct Attempt {
     x: f64
     y: f64
@@ -16,6 +17,7 @@ pub struct Attempt {
     gap: f64
 }
 
+@derive(std.Json)
 pub struct Solution {
     target: str
     input: str

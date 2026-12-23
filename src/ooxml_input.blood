@@ -65,9 +65,9 @@ fn input_formula(book: Book, tab: u64, at: Address, cell: InputCell, mut groups:
     let id = std.text.parse_u64(cell.group) ?? fail Invalid { why: "missing shared formula index" }
     if body != "" {
         if groups.lookup(id).is_some() { fail Invalid { why: "duplicate shared formula $id" } }
-        let region = area(cell.bounds)?
-        let rect = rectangle(book,region,tab)?
-        if region.tab != "" || !inside(rect,at) { fail Invalid { why: "invalid shared formula extent" } }
+        let span = area(cell.bounds)?
+        let rect = rectangle(book,span,tab)?
+        if span.tab != "" || !inside(rect,at) { fail Invalid { why: "invalid shared formula extent" } }
         groups.insert(id,SharedFormula { origin: at, rect: rect, source: "=$body" })
         return "=$body"
     }

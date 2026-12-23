@@ -18,8 +18,8 @@ fn ods_names(book: Book) -> str fails { Invalid } {
         if d.broken { fail Invalid { why: "broken named range '${d.name}'" } }
         let base = Area { tab: d.target.tab.clone(), start: Address { fixed_row: true, fixed_column: true } }
         let anchor = xml_text(odf_address(base))
-        let region = xml_text(odf_address(d.target))
-        text.push("<table:named-range table:name=\"${xml_text(d.name)}\" table:base-cell-address=\"$anchor\" table:cell-range-address=\"$region\"/>")
+        let span = xml_text(odf_address(d.target))
+        text.push("<table:named-range table:name=\"${xml_text(d.name)}\" table:base-cell-address=\"$anchor\" table:cell-range-address=\"$span\"/>")
     }
     text.push("</table:named-expressions>")
     text
@@ -68,7 +68,7 @@ fn ods_sheet(mut book: Book, tab: u64, order: Vec<OrderedCell>, mut pos: u64, mu
 
 pub fn ods(mut book: Book) -> Vec<u8> fails { Invalid } {
     if book.sheets.len() == 0 { fail Invalid { why: "expected a workbook with sheets" } }
-    let writer = PackageWriter {}
+    let writer = PackageWriter { archive: zip.Archive.new() }
     add_part(mut writer,"mimetype",ODS_TYPE)?
     add_part(mut writer,"META-INF/manifest.xml",ods_manifest())?
     let body = "$XML_HEADER<office:document-content office:version=\"1.3\""

@@ -41,7 +41,7 @@ fn key(tab: u64, at: Address) -> u64 {
 
 pub fn add_sheet(mut book: Book, name: str) -> u64 fails { Invalid } {
     validate_sheet(name)?
-    let tag = name.to_ascii_uppercase()
+    let tag = name.ascii_upper_str()
     if book.tabs.lookup(tag) is .Some(_) { fail Invalid { why: "duplicate sheet '$name'" } }
     let i = book.sheets.len()
     if i >= 256 { fail Invalid { why: "workbook exceeds 256 sheets" } }
@@ -49,7 +49,7 @@ pub fn add_sheet(mut book: Book, name: str) -> u64 fails { Invalid } {
         let resolved: Vec<u64> = []
         for j in 0..book.cells.len() {
             for node in book.cells[j].tree.nodes {
-                if node.op == "ref" && node.region.tab.to_ascii_uppercase() == tag {
+                if node.op == "ref" && node.span.tab.ascii_upper_str() == tag {
                     resolved.push(j)
                     break
                 }
@@ -69,7 +69,7 @@ pub fn add_sheet(mut book: Book, name: str) -> u64 fails { Invalid } {
 
 fn sheet_index(book: Book, tab: str, current: u64) -> u64 fails { Invalid } {
     if tab == "" && current < book.sheets.len() { return current }
-    book.tabs.lookup(tab.to_ascii_uppercase()) ?? fail Invalid { why: "unknown sheet '$tab'" }
+    book.tabs.lookup(tab.ascii_upper_str()) ?? fail Invalid { why: "unknown sheet '$tab'" }
 }
 
 fn parse_cell(tab: u64, at: Address, input: str) -> Cell fails { Invalid } {

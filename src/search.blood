@@ -12,7 +12,7 @@ struct Search {
 fn search_query(book: Book, query: str, mode: str, location: str) -> Search fails { Invalid } {
     if query == "" || query.len() > 32768 { fail Invalid { why: "expected 1 to 32768 search bytes" } }
     let parts = mode.split("+")
-    let kind = parts[0]
+    let kind = parts[0].clone()
     if kind != "text" && kind != "formula" && kind != "value" && kind != "label" {
         fail Invalid { why: "search in text, formula, value or label" }
     }
@@ -32,7 +32,7 @@ fn search_query(book: Book, query: str, mode: str, location: str) -> Search fail
 }
 
 fn search_subject(mut book: Book, i: u64, s: Search) -> str {
-    let c = book.cells[i]
+    let c = book.cells[i].clone()
     if c.input == "" { return "" }
     if s.scoped && (c.tab != s.limits.tab || !in_rect(s.limits,c.at)) { return "" }
     if s.kind == "formula" { return if c.input.starts_with("=") { c.input.clone() } else { "" } }

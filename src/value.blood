@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct Value {
     tag: str = "blank"
     n: f64 = 0.0
@@ -25,7 +26,7 @@ fn string_value(s: str) -> Value {
 pub fn display(value: Value) -> str {
     if value.tag == "number" {
         if value.n == 0.0 { return "0" }
-        return value.n.to_string()
+        return number_text(value.n)
     }
     if value.tag == "boolean" { return if value.n == 0.0 { "FALSE" } else { "TRUE" } }
     value.text.clone()
@@ -33,8 +34,8 @@ pub fn display(value: Value) -> str {
 
 fn typed_input(text: str) -> Value {
     if text == "" { return Value {} }
-    if text.starts_with("'") { return string_value(text[1..text.len()]) }
-    let capital = text.to_ascii_uppercase()
+    if text.starts_with("'") { return string_value(text[1..text.len()].clone()) }
+    let capital = text.ascii_upper_str()
     if capital == "TRUE" || capital == "FALSE" { return boolean(capital == "TRUE") }
     if text.starts_with("#") && (error_end(text,0) ?? 0u64) == text.len() { return error(text) }
     if text.ends_with("%") {
@@ -51,4 +52,10 @@ fn input_string(text: str) -> str {
         return text.clone()
     }
     "'$text"
+}
+
+fn number_text(n: f64) -> str {
+    let text = ""
+    text.push_f64_shortest_compact(n)
+    text
 }

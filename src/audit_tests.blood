@@ -30,7 +30,7 @@ test "Audits start from the same cache state across suspended chains" {
     let b = load(source)?
     let before = audit(b,0)
     assert before.errors == 0 && b.recalculations == 0
-    assert get(mut b,"A40")?.n == 1
+    assert get(mut b,"A40")?.n == 1.0
     let reads = b.recalculations
     let after = audit(b,0)
     assert b.recalculations == reads && std.json.encode(after) == std.json.encode(before)

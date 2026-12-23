@@ -1,6 +1,6 @@
 namespace folio
 
-@derive(Copy)
+@derive(Copy, std.Json)
 pub struct Width {
     column: u64
     chars: u64

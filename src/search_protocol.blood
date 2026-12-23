@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct SearchEdit {
     revision: u64
     report: Replacement
@@ -15,11 +16,11 @@ fn search_request(mut state: Session, cmd: str, mode: str, payload: str) -> Vec<
     if cmd == "find" {
         let start = std.text.parse_u64(fields[2]) ?? fail Invalid { why: "expected a result offset" }
         let matches = find_cells(mut state.book,fields[0],mode,fields[1],start)?
-        return std.json.encode(matches).as_bytes().to_vec()
+        return std.bytes.of_str(std.json.encode(matches))
     }
     let next = state.book.clone()
     let result = replace_all(mut next,fields[0],fields[2],mode,fields[1])?
     if cmd == "replace" && result.changed > 0 { commit_edit(mut state,move next)? }
     let reply = SearchEdit { revision: state.revision, report: result }
-    std.json.encode(reply).as_bytes().to_vec()
+    std.bytes.of_str(std.json.encode(reply))
 }

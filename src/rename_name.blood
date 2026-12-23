@@ -17,8 +17,8 @@ fn renamed_formula(cell: Cell, prior: str, replacement: str) -> str fails { Inva
 
 pub fn rename_name(mut book: Book, name: str, replacement: str) fails { Invalid } {
     valid_name(replacement)?
-    let prior = name.to_ascii_uppercase()
-    let fresh = replacement.to_ascii_uppercase()
+    let prior = name.ascii_upper_str()
+    let fresh = replacement.ascii_upper_str()
     let slot = book.bindings.lookup(prior) ?? fail Invalid { why: "unknown workbook name '$name'" }
     if prior != fresh {
         if book.bindings.lookup(fresh).is_some() { fail Invalid { why: "duplicate workbook name '$replacement'" } }
@@ -28,7 +28,7 @@ pub fn rename_name(mut book: Book, name: str, replacement: str) fails { Invalid 
     next.names[slot].name = replacement.clone()
     next.bindings = Map.new<str,u64>()
     for i in 0..next.names.len() {
-        next.bindings.insert(next.names[i].name.to_ascii_uppercase(),i)
+        next.bindings.insert(next.names[i].name.ascii_upper_str(),i)
     }
     let bytes: u64 = 0
     for i in name_roots(book,prior) {

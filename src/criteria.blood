@@ -19,13 +19,13 @@ fn criterion(value: Value) -> Criterion {
             break
         }
     }
-    let text = raw[start..raw.len()]
+    let text = raw[start..raw.len()].clone()
     let typed = typed_input(text)
     if typed.tag == "number" || typed.tag == "boolean" {
         return Criterion { op: op, target: typed }
     }
     let wildcard = (op == "=" || op == "<>") && has_glob(text)
-    Criterion { op: op, target: string_value(text.to_ascii_uppercase()), wildcard: wildcard }
+    Criterion { op: op, target: string_value(text.ascii_upper_str()), wildcard: wildcard }
 }
 
 fn matches_criterion(c: Criterion, value: Value, mut work: u64) -> bool fails { Invalid } {

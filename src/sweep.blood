@@ -7,6 +7,7 @@ pub struct Series {
     count: u64
 }
 
+@derive(std.Json)
 pub struct Sensitivity {
     target: str
     row_input: str
@@ -58,7 +59,7 @@ pub fn sweep(original: Book, target: str, axes: Vec<Series>) -> Sensitivity fail
         let results: Vec<Outcome> = []
         let first = scenario_input(book,row,x)?
         for j in 0..width {
-            let cells = [first.clone()]
+            let cells: Vec<Cell> = [first.clone()]
             if axes.len() == 2 { cells.push(scenario_input(book,column,report.columns[j])?) }
             let value = scenario_result(mut book,output,cells)?
             bytes += value.result.len()

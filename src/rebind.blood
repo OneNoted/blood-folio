@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct NameInfo {
     name: str
     reference: str
@@ -33,7 +34,7 @@ fn name_roots(book: Book, key: str) -> Vec<u64> {
 pub fn name_users(book: Book, name: str) -> str fails { Invalid } {
     valid_name(name)?
     let order: Vec<OrderedCell> = []
-    for i in name_roots(book,name.to_ascii_uppercase()) {
+    for i in name_roots(book,name.ascii_upper_str()) {
         let c = book.cells[i]
         order.push(OrderedCell { id: key(c.tab,c.at), slot: i })
     }
@@ -49,7 +50,7 @@ pub fn name_users(book: Book, name: str) -> str fails { Invalid } {
 
 pub fn rebind(mut book: Book, name: str, location: str, remove: bool) fails { Invalid } {
     valid_name(name)?
-    let key = name.to_ascii_uppercase()
+    let key = name.ascii_upper_str()
     let slot = book.bindings.lookup(key) ?? book.names.len()
     let next = book.clone()
     if remove {

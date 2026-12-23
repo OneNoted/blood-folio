@@ -38,9 +38,9 @@ fn conditional(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
     while j < stop {
         let r = try { argument_rect(book,owner,node.args[j])? } catch { Invalid { why } => return error(why) }
         if !congruent(target,r) { return error("#VALUE!") }
-        let test = evaluate(mut book,owner,node.args[j+1],depth)
-        if test.tag == "error" { return test }
-        clauses.push(Clause { range: r, criterion: criterion(test) })
+        let trial = evaluate(mut book,owner,node.args[j+1],depth)
+        if trial.tag == "error" { return trial }
+        clauses.push(Clause { range: r, criterion: criterion(trial) })
         j += 2
     }
     let f = Fold {}

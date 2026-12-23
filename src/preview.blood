@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct Preview {
     tag: str
     display: str

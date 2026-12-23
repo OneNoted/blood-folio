@@ -13,7 +13,7 @@ test "Existing out-of-range values are auditable even after reload" {
     let summary = audit(b,0)
     assert summary.warnings == 4 && summary.errors == 0 && summary.checked == 5
     assert summary.issues[0].notes[0] == "Expected integer 1 8"
-    assert get(mut b,"A1")?.n == -1
+    assert get(mut b,"A1")?.n == -1.0
 }
 
 test "Invalid rule syntax and intersecting destinations reject loading" {

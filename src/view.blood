@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct DisplayCell {
     address: str
     input: str
@@ -9,6 +10,7 @@ pub struct DisplayCell {
     style: Style
 }
 
+@derive(std.Json)
 pub struct GridView {
     revision: u64
     undo: u64
@@ -58,6 +60,7 @@ pub fn grid_view(mut state: Session, selection: str) -> GridView fails { Invalid
     view
 }
 
+@derive(std.Json)
 pub struct SelectionStats {
     count: u64 = 0
     numbers: u64 = 0

@@ -4,11 +4,11 @@ const XML_HEADER: str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"y
 const SHEET_NS: str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 
 fn excel_formula(book: Book, cell: Cell) -> str fails { Invalid } {
-    let source = office_formula(cell.input[1..cell.input.len()],true)?
+    let source = office_formula(cell.input[1..cell.input.len()].clone(),true)?
     if utf16_size(source) > 8192 { fail Invalid { why: "formula exceeds Excel length limit" } }
     for node in cell.tree.nodes {
-        if node.op == "ref" && node.region.tab != "" {
-            let _ = sheet_index(book,node.region.tab,cell.tab)?
+        if node.op == "ref" && node.span.tab != "" {
+            let _ = sheet_index(book,node.span.tab,cell.tab)?
         }
         if node.op == "error" && node.name == "#CYCLE!" { fail Invalid { why: "nonstandard error literal" } }
         if node.op == "name" && node.name != "TRUE" && node.name != "FALSE" && !book.bindings.lookup(node.name).is_some() {

@@ -34,46 +34,46 @@ pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
     let rev = std.text.parse_u64(line_field(data,mut pos)?) ?? fail Invalid { why: "invalid revision" }
     let where_to = line_field(data,mut pos)?
     if cmd == "view" {
-        return std.json.encode(grid_view(mut state,where_to)?).as_bytes().to_vec()
+        return std.bytes.of_str(std.json.encode(grid_view(mut state,where_to)?))
     }
     check_revision(state,rev)?
-    if cmd == "functions" { return std.json.encode(functions(where_to)).as_bytes().to_vec() }
-    if cmd == "profile" { return std.json.encode(profile(state.book,where_to)?).as_bytes().to_vec() }
-    if cmd == "trace" { return std.json.encode(explain(state.book,where_to)?).as_bytes().to_vec() }
+    if cmd == "functions" { return std.bytes.of_str(std.json.encode(functions(where_to))) }
+    if cmd == "profile" { return std.bytes.of_str(std.json.encode(profile(state.book,where_to)?)) }
+    if cmd == "trace" { return std.bytes.of_str(std.json.encode(explain(state.book,where_to)?)) }
     if cmd == "audit" {
         let start = std.text.parse_u64(where_to) ?? fail Invalid { why: "expected result offset" }
-        return std.json.encode(audit(state.book,start)).as_bytes().to_vec()
+        return std.bytes.of_str(std.json.encode(audit(state.book,start)))
     }
     if cmd == "inspect" {
-        return std.json.encode(inspect_range(mut state.book,where_to)?).as_bytes().to_vec()
+        return std.bytes.of_str(std.json.encode(inspect_range(mut state.book,where_to)?))
     }
-    if cmd == "folio" { return state.snapshot.as_bytes().to_vec() }
+    if cmd == "folio" { return std.bytes.of_str(state.snapshot) }
     if cmd == "xlsx" { return xlsx(mut state.book)? }
     if cmd == "ods" { return ods(mut state.book)? }
-    if cmd == "csv" { return csv(mut state.book,where_to)?.as_bytes().to_vec() }
+    if cmd == "csv" { return std.bytes.of_str(csv(mut state.book,where_to)?) }
     let body = data.slice(pos,data.len())
     if cmd == "sweep" || cmd == "seek" {
         let args = scenario_fields(utf8(body)?)?
-        return analysis_json(state.book,cmd,where_to,args)?.as_bytes().to_vec()
+        return std.bytes.of_str(analysis_json(state.book,cmd,where_to,args)?)
     }
     if cmd == "profile-edit" {
         let report = profile_edit(state.book,where_to,utf8(body)?)?
-        return std.json.encode(report).as_bytes().to_vec()
+        return std.bytes.of_str(std.json.encode(report))
     }
     if cmd == "impact" {
         let start = std.text.parse_u64(utf8(body)?) ?? fail Invalid { why: "expected result offset" }
-        return std.json.encode(downstream(mut state.book,where_to,start)?).as_bytes().to_vec()
+        return std.bytes.of_str(std.json.encode(downstream(mut state.book,where_to,start)?))
     }
-    if cmd == "path" { return std.json.encode(dependency_path(mut state.book,where_to,utf8(body)?)?).as_bytes().to_vec() }
+    if cmd == "path" { return std.bytes.of_str(std.json.encode(dependency_path(mut state.book,where_to,utf8(body)?)?)) }
     if cmd == "find" || cmd == "replace" || cmd == "propose" {
         return search_request(mut state,cmd,where_to,utf8(body)?)?
     }
     if cmd == "preview" {
-        return std.json.encode(preview(state.book,where_to,utf8(body)?)?).as_bytes().to_vec()
+        return std.bytes.of_str(std.json.encode(preview(state.book,where_to,utf8(body)?)?))
     }
     if cmd == "assist" {
         let cursor = std.text.parse_u64(where_to) ?? fail Invalid { why: "expected a cursor position" }
-        return std.json.encode(assist(state.book,utf8(body)?,cursor)?).as_bytes().to_vec()
+        return std.bytes.of_str(std.json.encode(assist(state.book,utf8(body)?,cursor)?))
     }
     if cmd == "open" {
         let book = input_book(where_to,body)?
@@ -81,5 +81,5 @@ pub fn request(mut state: Session, data: Vec<u8>) -> Vec<u8> fails { Invalid } {
     } else {
         revise(mut state,rev,cmd,where_to,utf8(body)?)?
     }
-    std.json.encode(state.revision).as_bytes().to_vec()
+    std.bytes.of_str(std.json.encode(state.revision))
 }

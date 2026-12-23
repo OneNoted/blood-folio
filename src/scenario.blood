@@ -32,9 +32,10 @@ fn scenario_input(book: Book, ref: Coordinate, x: f64) -> Cell fails { Invalid }
     if issue != "" {
         fail Invalid { why: "${qualified(book,ref.tab,ref.at)} at $x: $issue" }
     }
-    Cell { tab: ref.tab, at: ref.at, input: x.to_string(), result: move v }
+    Cell { tab: ref.tab, at: ref.at, input: number_text(x), result: move v }
 }
 
+@derive(std.Json)
 pub struct Outcome {
     tag: str
     n: f64

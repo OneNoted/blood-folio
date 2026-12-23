@@ -2,7 +2,7 @@ namespace folio
 
 const LAST_DAY: u64 = 2958465
 
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Date {
     year: u64
     month: u64
@@ -74,7 +74,7 @@ fn date_parts(year: i64, month: i64, day: i64) -> u64 fails { Invalid } {
 
 fn two_digits(n: u64) -> str {
     if n < 10 { return "0$n" }
-    n.to_string()
+    "$n"
 }
 
 pub fn date_text(n: u64) -> str fails { Invalid } {

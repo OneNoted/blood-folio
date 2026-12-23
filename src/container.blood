@@ -11,7 +11,7 @@ fn package_limits() -> zip.Options {
 }
 
 struct PackageWriter {
-    archive: zip.Archive = zip.Archive {}
+    archive: zip.Archive
     total: u64 = 22
 }
 
@@ -24,9 +24,10 @@ fn add_part(mut writer: PackageWriter, path: str, text: str) fails { Invalid } {
     }
     let entry = zip.Entry {
         path: path.clone()
-        crc32: std.hash.crc32(text.as_bytes())
+        method: .Stored
+        crc32: std.hash.crc32(text)
         uncompressed_size: size
-        raw_compressed: text.as_bytes().to_vec()
+        raw_compressed: std.bytes.of_str(text)
     }
     try { writer.archive.put_entry(move entry)? }
     catch { _ => fail Invalid { why: "duplicate or invalid package part '$path'" } }
@@ -43,6 +44,6 @@ fn read_part(archive: zip.Archive, path: str) -> str fails { Invalid } {
     let bytes = try { archive.bytes_at(slot,package_limits())? }
                 catch { _ => fail Invalid { why: "corrupt package part '$path'" } }
     let text = std.text.from_utf8_lossy(bytes.view_of())
-    if text.as_bytes().to_vec() != bytes { fail Invalid { why: "part '$path' requires UTF-8" } }
+    if std.bytes.of_str(text) != bytes { fail Invalid { why: "part '$path' requires UTF-8" } }
     text
 }

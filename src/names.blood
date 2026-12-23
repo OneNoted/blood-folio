@@ -19,14 +19,14 @@ fn axis_digits(text: str) -> bool {
 }
 
 fn valid_name(name: str) fails { Invalid } {
-    let code = name.to_ascii_uppercase()
+    let code = name.ascii_upper_str()
     if name.len() > 255 || !plain_name(name) || code == "R" || code == "C" || code == "TRUE" || code == "FALSE" {
         fail Invalid { why: "invalid or reserved workbook name '$name'" }
     }
     let is_cell = try { let _ = address(name)?; true } catch { Invalid { why } => false }
     if is_cell { fail Invalid { why: "name '$name' conflicts with a cell" } }
     if code.starts_with("R") {
-        let parts = code[1..code.len()].split("C")
+        let parts = code[1..code.len()].clone().split("C")
         if parts.len() == 2 && axis_digits(parts[0]) && axis_digits(parts[1]) {
             fail Invalid { why: "name '$name' conflicts with an R1C1 reference" }
         }
@@ -53,7 +53,7 @@ fn definition_text(d: Definition) -> str {
 
 fn register_name(mut book: Book, d: Definition) fails { Invalid } {
     if book.names.len() >= 1024 { fail Invalid { why: "workbook exceeds 1024 names" } }
-    let key = d.name.to_ascii_uppercase()
+    let key = d.name.ascii_upper_str()
     if book.bindings.lookup(key).is_some() { fail Invalid { why: "duplicate workbook name '${d.name}'" } }
     book.bindings.insert(key,book.names.len())
     book.names.push(d.clone())
@@ -69,5 +69,5 @@ fn resolved_node(book: Book, node: Node) -> Node {
     if node.op != "name" || node.name == "TRUE" || node.name == "FALSE" { return node.clone() }
     let i = book.bindings.lookup(node.name) ?? return Node { op: "error", name: "#NAME?" }
     if book.names[i].broken { return Node { op: "error", name: "#REF!" } }
-    Node { op: "ref", region: book.names[i].target.clone() }
+    Node { op: "ref", span: book.names[i].target.clone() }
 }

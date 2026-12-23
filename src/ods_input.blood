@@ -84,7 +84,7 @@ fn ods_input(mut reader: XmlReader, first: XmlEvent, tab: u64, at: Address) -> C
     } else if kind == "string" || (kind == "" && literal != "") {
         let text = first.attrs.lookup("office:string-value") ?? literal
         input = input_string(text)
-    } else if kind == "time" { input = odf_time(attr(first,"office:time-value"))?.to_string() }
+    } else if kind == "time" { input = number_text(odf_time(attr(first,"office:time-value"))?) }
     else if kind == "date" { input = iso_serial(attr(first,"office:date-value"))? }
     else if kind == "boolean" {
         input = input_value(InputCell { kind: "b", value: attr(first,"office:boolean-value") },[])?

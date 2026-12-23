@@ -86,11 +86,11 @@ pub fn recalculate(mut book: Book) -> u64 {
 }
 
 pub fn clear_range(mut book: Book, location: str) -> u64 fails { Invalid } {
-    let region = rectangle(book,book_area(book,location)?,0)?
+    let area = rectangle(book,book_area(book,location)?,0)?
     let changes: Vec<Cell> = []
     for cell in book.cells {
-        if cell.tab != region.tab || cell.input == "" || !in_rect(region,cell.at) { continue }
-        changes.push(Cell { tab: region.tab, at: cell.at, input: "" })
+        if cell.tab != area.tab || cell.input == "" || !in_rect(area,cell.at) { continue }
+        changes.push(Cell { tab: area.tab, at: cell.at, input: "" })
     }
     apply_changes(mut book,changes)?
 }

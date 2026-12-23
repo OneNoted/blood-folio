@@ -64,7 +64,7 @@ fn scenario_csv(report: Sensitivity) -> str {
     }
     output.push("\r\n")
     for i in 0..report.rows.len() {
-        output.push(report.rows[i].to_string())
+        output.push(number_text(report.rows[i]))
         for y in report.results[i] { output.push(",${delimited_field(y.result,",")}") }
         output.push("\r\n")
     }
@@ -81,7 +81,7 @@ fn scenario_command(mut book: Book, op: str, text: str) -> str fails { Invalid }
     let status = if answer.matched { "matched" } else { "nearest" }
     if op == "solve" {
         if !answer.matched { fail Invalid { why: "no exact match for this integer goal" } }
-        let _ = set_cell(mut book,answer.input,point.x.to_string())?
+        let _ = set_cell(mut book,answer.input,number_text(point.x))?
         status = "applied"
     }
     "$status ${answer.input}=${point.x} ${answer.target}=${point.y} gap=${point.gap}\n"

@@ -6,7 +6,7 @@ test "Changing presentation leaves the dependency cache untouched" {
     revise(mut s,0,"style","A1:C1","money")?
     revise(mut s,1,"style","B1:C1","total")?
     let v = grid_view(mut s,"A1:C1")?
-    assert v.recalculated == 0 && v.cells.len() == 3 && v.cells[1].label == "\$42.00"
+    assert v.recalculated == 0 && v.cells.len() == 3 && v.cells[1].label == "$$42.00"
     assert v.cells[1].style.tone == "total"
     revise(mut s,2,"undo","","")?
     assert grid_view(mut s,"C1")?.cells[0].style.tone == "plain"

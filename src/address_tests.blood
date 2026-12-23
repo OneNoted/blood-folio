@@ -8,8 +8,8 @@ test "A1 names round trip across every letter boundary" {
 }
 
 test "Translation keeps sheet qualification and respects absolute axes" {
-    assert translate(area("'Sam''s budget'!\$F3:H\$10")?,3,-2)? == "'Sam''s budget'!\$F6:F\$10"
-    assert translate(area("Rates!\$XFD\$1048576")?,1,1)? == "Rates!\$XFD\$1048576"
+    assert translate(area("'Sam''s budget'!$$F3:H$$10")?,3,-2)? == "'Sam''s budget'!$$F6:F$$10"
+    assert translate(area("Rates!$$XFD$$1048576")?,1,1)? == "Rates!$$XFD$$1048576"
     assert translate(area("B3:A1")?,2,2)? == "D5:C3"
 }
 

@@ -1,7 +1,7 @@
 namespace folio
 
 fn ask(mut state: Session, s: str) -> str fails { Invalid } {
-    utf8(request(mut state,s.as_bytes().to_vec())?)?
+    utf8(request(mut state,std.bytes.of_str(s))?)?
 }
 
 test "Raw edit payloads allow line breaks and revision conflicts leave state intact" {
@@ -14,9 +14,9 @@ test "Raw edit payloads allow line breaks and revision conflicts leave state int
 
 test "Binary workbook downloads can be reopened in one reversible request" {
     let s = session(load("A1 8\nB1 =A1*7")?)?
-    let blob = request(mut s,"xlsx\n0\n\n".as_bytes().to_vec())?
+    let blob = request(mut s,std.bytes.of_str("xlsx\n0\n\n"))?
     assert ask(mut s,"open\n0\ncsv\n2,3")? == "1"
-    let input = "open\n1\nxlsx\n".as_bytes().to_vec()
+    let input = std.bytes.of_str("open\n1\nxlsx\n")
     input.push_bytes(blob)
     assert utf8(request(mut s,input)?)? == "2"
     assert ask(mut s,"csv\n2\nA1:B1\n")? == "8,56\r\n"
@@ -32,9 +32,9 @@ test "Framing rejects huge input before buffering data" {
 
 test "ODS worker edits and restores formulas through open and undo" {
     let s = session(load("A1 15\nB1 =A1*2")?)?
-    let blob = request(mut s,"ods\n0\n\n".as_bytes().to_vec())?
+    let blob = request(mut s,std.bytes.of_str("ods\n0\n\n"))?
     assert ask(mut s,"set\n0\nA1\n9")? == "1"
-    let command = "open\n1\nods\n".as_bytes().to_vec()
+    let command = std.bytes.of_str("open\n1\nods\n")
     command.push_bytes(blob)
     assert utf8(request(mut s,command)?)? == "2"
     assert ask(mut s,"csv\n2\nA1:B1\n")? == "15,30\r\n"

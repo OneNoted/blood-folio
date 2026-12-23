@@ -1,6 +1,6 @@
 namespace folio
 
-const MONEY_CODE: str = "\"\$\"#,##0.00"
+const MONEY_CODE: str = "\"$$\"#,##0.00"
 
 fn palette() -> Vec<str> { ["17483D","E2F2E9","FFF3D2","EAF3FF"] }
 

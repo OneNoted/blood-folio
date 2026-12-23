@@ -16,9 +16,9 @@ fn sort_spec(text: str, r: Rect) -> Vec<SortField> fails { Invalid } {
     for field in text.split(" ") {
         if field == "" { continue }
         let desc = field.starts_with("-")
-        let name = if desc || field.starts_with("+") { field[1..field.len()] } else { field.clone() }
+        let name = if desc || field.starts_with("+") { field[1..field.len()].clone() } else { field.clone() }
         let at = address("${name}1")?
-        if name.to_ascii_uppercase() != column_name(at.column) || at.column < r.left || at.column > r.right {
+        if name.ascii_upper_str() != column_name(at.column) || at.column < r.left || at.column > r.right {
             fail Invalid { why: "expected a column in the selected range, got '$name'" }
         }
         for key in keys {
@@ -54,14 +54,14 @@ fn compare_rows(a: SortRow, b: SortRow, fields: Vec<SortField>) -> std.Ordering 
     std.Ordering.Equal
 }
 
-fn destination_rows(mut book: Book, region: Rect, fields: Vec<SortField>) -> Vec<u64> fails { Invalid } {
+fn destination_rows(mut book: Book, area: Rect, fields: Vec<SortField>) -> Vec<u64> fails { Invalid } {
     let rows: Vec<SortRow> = []
-    for y in region.top..region.bottom+1 {
+    for y in area.top..area.bottom+1 {
         let item = SortRow { row: y }
         for key in fields {
             let at = Address { row: y, column: key.column }
-            let v = cell_value(mut book,region.tab,at,0)
-            if structural_error(v) { fail Invalid { why: "cannot sort on ${qualified(book,region.tab,at)}: ${v.text}" } }
+            let v = cell_value(mut book,area.tab,at,0)
+            if structural_error(v) { fail Invalid { why: "cannot sort on ${qualified(book,area.tab,at)}: ${v.text}" } }
             item.values.push(v)
         }
         rows.push(move item)
@@ -69,7 +69,7 @@ fn destination_rows(mut book: Book, region: Rect, fields: Vec<SortField>) -> Vec
     rows.sort_by(|a: SortRow,b: SortRow| -> std.Ordering { compare_rows(a,b,fields) })
     let mapping: Vec<u64> = []
     for _ in rows { mapping.push(0) }
-    for i in 0..rows.len() { mapping[rows[i].row-region.top] = region.top+i }
+    for i in 0..rows.len() { mapping[rows[i].row-area.top] = area.top+i }
     mapping
 }
 

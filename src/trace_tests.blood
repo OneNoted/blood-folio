@@ -2,10 +2,10 @@ namespace folio
 
 test "Trace takes the actual conditional path without disturbing live caches" {
     let b = load("A1 2\nA2 5\nA3 =A1*A2\nA4 =IF(A1=2,A3+A3,A4)")?
-    assert get(mut b,"A4")?.n == 20
+    assert get(mut b,"A4")?.n == 20.0
     let before = b.recalculations
     let info = explain(b,"A4")?
-    assert info.result.n == 20 && info.cycle.len() == 0
+    assert info.result.n == 20.0 && info.cycle.len() == 0
     assert info.steps[info.steps.len()-2].operation == "IF()"
     let products: u64 = 0
     for step in info.steps {
@@ -26,5 +26,5 @@ test "Trace reports just the closed cycle through a named aggregate and another 
 test "Trace bounds long range reads but reports the full result" {
     let b = load("A1 =SUM(B1:B500)\nB500 72")?
     let info = explain(b,"A1")?
-    assert info.result.n == 72 && info.steps.len() == 256 && info.omitted == 246
+    assert info.result.n == 72.0 && info.steps.len() == 256 && info.omitted == 246
 }

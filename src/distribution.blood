@@ -1,10 +1,12 @@
 namespace folio
 
+@derive(std.Json)
 pub struct Bin {
     high: str
     count: u64
 }
 
+@derive(std.Json)
 pub struct Distribution {
     median: str = ""
     lower: str = ""
@@ -44,6 +46,7 @@ fn distribution(mut f: Fold) -> Distribution {
     result
 }
 
+@derive(std.Json)
 pub struct Fit {
     pairs: u64 = 0
     slope: str = ""

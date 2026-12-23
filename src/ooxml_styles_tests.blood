@@ -36,8 +36,8 @@ test "Unknown custom formats fall back to general without interpreting literals"
 
 test "Dollar format survives Calc escaping of its literal symbol" {
     let custom = Map.new<str,str>()
-    for code in ["\$#,##0.00","\\\$#,##0.00","\"\$\"#,##0.00"] {
-        custom.insert("165",code)
+    for code in ["$$#,##0.00","\\$$#,##0.00","\"$$\"#,##0.00"] {
+        custom.insert("165",code.clone())
         assert imported_format("165",custom) == "money"
     }
     custom.insert("165","\\€#,##0.00")

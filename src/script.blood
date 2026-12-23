@@ -9,7 +9,7 @@ fn fields(text: str) -> Fields fails { Invalid } {
     let i: u64 = 0
     if text.starts_with("'") { i = quoted_end(text,0)? }
     while i < text.len() && !blank(text.byte(i)) { i += 1 }
-    Fields { head: text[0..i], tail: text[i..text.len()].trim() }
+    Fields { head: text[0..i].clone(), tail: text[i..text.len()].trim() }
 }
 
 pub fn command(mut book: Book, line: str) -> str fails { Invalid } {

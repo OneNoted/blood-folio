@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct Suggestion {
     name: str
     kind: str
@@ -7,6 +8,7 @@ pub struct Suggestion {
     description: str
 }
 
+@derive(std.Json)
 pub struct Assistance {
     start: u64 = 0
     end: u64 = 0
@@ -50,7 +52,7 @@ fn suggest_functions(mut out: Assistance, prefix: str, open: bool) {
 
 fn suggest_targets(mut out: Assistance, book: Book, prefix: str) {
     for d in book.names {
-        if !d.name.to_ascii_uppercase().starts_with(prefix) { continue }
+        if !d.name.ascii_upper_str().starts_with(prefix) { continue }
         out.suggestions.push(Suggestion {
             name: d.name.clone()
             kind: "name"
@@ -60,7 +62,7 @@ fn suggest_targets(mut out: Assistance, book: Book, prefix: str) {
         if out.suggestions.len() == 12 { return }
     }
     for sheet in book.sheets {
-        if !sheet.name.to_ascii_uppercase().starts_with(prefix) { continue }
+        if !sheet.name.ascii_upper_str().starts_with(prefix) { continue }
         out.suggestions.push(Suggestion {
             name: sheet.name.clone()
             kind: "sheet"
@@ -77,7 +79,7 @@ fn complete_token(mut out: Assistance, book: Book, text: str, token: Token, care
     let open = next < text.len() && text.byte(next) == '('
     if !open && anchor_help(mut out,text,token,caret) { return }
     if !plain_name(token.text) { return }
-    let prefix = text[token.start..caret].to_ascii_uppercase()
+    let prefix = text[token.start..caret].clone().ascii_upper_str()
     if prefix == "" { return }
     out.start = utf16_size(text[0..token.start])
     out.end = utf16_size(text[0..if open { next+1 } else { token.end }])
@@ -107,11 +109,11 @@ pub fn assist(book: Book, text: str, offset: u64) -> Assistance fails { Invalid 
             stack.push(CallFrame { name: previous.clone() })
         } else if t.text == ")" {
             if stack.len() == 0 { break }
-            let _ = stack.pop()
+            stack.truncate(stack.len()-1)
         } else if t.text == "," && stack.len() > 0 {
             stack[stack.len()-1].argument += 1
         }
-        previous = if t.tag == "word" && plain_name(t.text) { t.text.to_ascii_uppercase() } else { "" }
+        previous = if t.tag == "word" && plain_name(t.text) { t.text.ascii_upper_str() } else { "" }
     }
     while stack.len() > 0 {
         let frame = stack.pop() ?? break

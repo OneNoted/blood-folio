@@ -1,11 +1,13 @@
 namespace folio
 
+@derive(std.Json)
 pub struct Hit {
     address: str
     excerpt: str
     occurrences: u64
 }
 
+@derive(std.Json)
 pub struct Results {
     cells: u64 = 0
     occurrences: u64 = 0

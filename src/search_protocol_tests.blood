@@ -4,26 +4,26 @@ test "Worker shows replacement previews, commits once, checks revision and resto
     let s = session(load("A1 North\nA2 north\nA3 =A1&A2")?)?
     let old = s.snapshot.clone()
     let params = "0\ntext\nnorth\tA1:A2\t\"South\tgate\n2\""
-    let preview = utf8(request(mut s,"propose\n$params".as_bytes().to_vec())?)?
+    let preview = utf8(request(mut s,std.bytes.of_str("propose\n$params"))?)?
     assert preview.contains("\"downstream\":1") && preview.contains("South\\tgate\\n2")
     assert s.revision == 0 && s.snapshot == old
-    let report = utf8(request(mut s,"replace\n$params".as_bytes().to_vec())?)?
+    let report = utf8(request(mut s,std.bytes.of_str("replace\n$params"))?)?
     assert report.contains("\"changed\":2") && s.revision == 1 && s.undo.entries.len() == 1
-    let stale = try { let _ = request(mut s,"replace\n$params".as_bytes().to_vec())?; false }
+    let stale = try { let _ = request(mut s,std.bytes.of_str("replace\n$params"))?; false }
                 catch { Invalid { why } => why.contains("stale edit") }
     assert stale
-    let result = utf8(request(mut s,"find\n1\nvalue\n\"South\tgate\n2\"\t\t0".as_bytes().to_vec())?)?
+    let result = utf8(request(mut s,std.bytes.of_str("find\n1\nvalue\n\"South\tgate\n2\"\t\t0"))?)?
     assert result.contains("\"cells\":3") && result.contains("\"occurrences\":4")
     revise(mut s,1,"undo","","")?
     assert s.snapshot == old && s.redo.entries.len() == 1
-    let _ = request(mut s,"replace\n2\ntext\nEast\t\tWest".as_bytes().to_vec())?
+    let _ = request(mut s,std.bytes.of_str("replace\n2\ntext\nEast\t\tWest"))?
     assert s.revision == 2 && s.redo.entries.len() == 1
 }
 
 test "Malformed search requests cannot modify the session" {
     let s = session(load("A1 Apple")?)?
     for payload in ["a\tb","a\tb\tc\td","a\tb\tc\nd","\t\t1"] {
-        let bad = try { let _ = request(mut s,"replace\n0\ntext\n$payload".as_bytes().to_vec())?; false }
+        let bad = try { let _ = request(mut s,std.bytes.of_str("replace\n0\ntext\n$payload"))?; false }
                   catch { Invalid { why } => true }
         assert bad && s.revision == 0 && s.undo.entries.len() == 0
     }

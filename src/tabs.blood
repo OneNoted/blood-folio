@@ -8,7 +8,7 @@ fn tab_operand(text: str) -> str fails { Invalid } {
     if !text.starts_with("'") { return text.clone() }
     let end = quoted_end(text,0)?
     if end != text.len() { fail Invalid { why: "unexpected content after sheet name" } }
-    text[1..end-1].replace("''","'")
+    text[1..end-1].clone().replace("''","'")
 }
 
 fn tab_formula(cell: Cell, prior: str, replacement: str) -> str fails { Invalid } {
@@ -16,11 +16,11 @@ fn tab_formula(cell: Cell, prior: str, replacement: str) -> str fails { Invalid 
     let pos: u64 = 0
     let out = ""
     for node in cell.tree.nodes {
-        if node.op != "ref" || node.region.tab == "" || node.region.tab.to_ascii_uppercase() != prior { continue }
+        if node.op != "ref" || node.span.tab == "" || node.span.tab.ascii_upper_str() != prior { continue }
         out.push(source[pos..node.start])
         if replacement == "" { out.push("#REF!") }
         else {
-            let ref = node.region.clone()
+            let ref = node.span.clone()
             ref.tab = replacement.clone()
             out.push(translate(ref,0,0)?)
         }
@@ -54,10 +54,10 @@ pub fn change_sheet(mut book: Book, op: str, title: str, name: str) fails { Inva
         next.sheets[copy].widths = book.sheets[target].widths.clone()
         next.sheets[copy].rules = book.sheets[target].rules.clone()
     }
-    let prior = title.to_ascii_uppercase()
+    let prior = title.ascii_upper_str()
     for d in book.names {
         let adjusted = d.clone()
-        if !d.broken && d.target.tab.to_ascii_uppercase() == prior {
+        if !d.broken && d.target.tab.ascii_upper_str() == prior {
             if op == "remove" { adjusted.broken = true }
             if op == "rename" { adjusted.target.tab = name.clone() }
         }

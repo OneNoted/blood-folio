@@ -8,7 +8,7 @@ test "Renaming a definition preserves token boundaries and computed values" {
     assert source(b,"A2")? == "=\"Tax\" & Tax!B2"
     assert source(b,"Tax!C1")? == "=Duty"
     assert set_cell(mut b,"Duty","5")? == 2
-    assert get(mut b,"A1")?.n == 15
+    assert get(mut b,"A1")?.n == 15.0
     rename_name(mut b,"Duty","DUTY")?
     assert source(b,"Tax!C1")? == "=DUTY"
 }

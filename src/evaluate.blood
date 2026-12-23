@@ -6,12 +6,12 @@ fn cell_value(mut book: Book, tab: u64, at: Address, depth: u64) -> Value {
     value
 }
 
-fn reference_value(mut book: Book, owner: u64, region: Area, depth: u64) -> Value {
-    let tab = sheet_index(book,region.tab,book.cells[owner].tab) ?? return error("#REF!")
-    if region.range && (region.start.row != region.stop.row || region.start.column != region.stop.column) {
+fn reference_value(mut book: Book, owner: u64, area: Area, depth: u64) -> Value {
+    let tab = sheet_index(book,area.tab,book.cells[owner].tab) ?? return error("#REF!")
+    if area.range && (area.start.row != area.stop.row || area.start.column != area.stop.column) {
         return error("#VALUE!")
     }
-    cell_value(mut book,tab,region.start,depth)
+    cell_value(mut book,tab,area.start,depth)
 }
 
 fn call_function(mut book: Book, owner: u64, node: Node, depth: u64) -> Value {
@@ -89,7 +89,7 @@ fn evaluate_node(mut book: Book, owner: u64, index: u64, depth: u64) -> Value {
     if node.op == "text" { return string_value(node.name) }
     if node.op == "number" { return number(std.num.parse_f64(node.name) ?? return error("#VALUE!")) }
     if node.op == "error" { return error(node.name) }
-    if node.op == "ref" { return reference_value(mut book,owner,node.region,depth) }
+    if node.op == "ref" { return reference_value(mut book,owner,node.span,depth) }
     if node.op == "name" {
         if node.name == "TRUE" || node.name == "FALSE" { return boolean(node.name == "TRUE") }
         return error("#NAME?")

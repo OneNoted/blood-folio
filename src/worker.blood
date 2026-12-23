@@ -1,6 +1,6 @@
 namespace folio
 
-fn frame_size(buffer: Vec<u8>) -> u64 fails { Invalid } {
+fn frame_size(buffer: [u8]) -> u64 fails { Invalid } {
     if buffer.len() < 4 { fail Invalid { why: "missing frame length" } }
     let n: u64 = 0
     for i in 0..4 { n |= buffer[i].to_u64() << (8*i) }
@@ -9,7 +9,7 @@ fn frame_size(buffer: Vec<u8>) -> u64 fails { Invalid } {
 }
 
 fn worker(mut state: Session) needs { std.sys.Stdio } fails { Invalid, std.sys.IoError } {
-    let pending: Vec<u8> = []
+    let pending = std.bytes.Bytes.new()
     loop {
         while pending.len() < 4 {
             if std.sys.Stdio.read_in(mut pending)? == 0 {
@@ -21,16 +21,16 @@ fn worker(mut state: Session) needs { std.sys.Stdio } fails { Invalid, std.sys.I
         while pending.len() < end {
             if std.sys.Stdio.read_in(mut pending)? == 0 { fail Invalid { why: "truncated frame" } }
         }
-        let data = pending.slice(4,end)
-        pending = pending.slice(end,pending.len())
+        let data = pending.view_of()[4..end].to_vec()
+        pending = std.bytes.Bytes.from_vec(pending.view_of()[end..].to_vec())
         let status = "ok"
         let result = try { request(mut state,data)? }
                      catch { Invalid { why } => {
                          status = "error"
-                         why.as_bytes().to_vec()
+                         std.bytes.of_str(why)
                      } }
         let header = "$status ${result.len()}\n"
-        std.sys.Stdio.write_out(header.view_of())?
-        std.sys.Stdio.write_out(result.view_of())?
+        std.sys.Stdio.write_out(header)?
+        std.sys.Stdio.write_out(result)?
     }
 }

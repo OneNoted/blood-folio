@@ -15,7 +15,7 @@ test "Order statistics support signed fractional data and inclusive interpolatio
 
 test "Tied ranks skip positions and missing ranks return NA" {
     let b = load("A1 8\nA2 7\nA3 7\nA4 6\nB1 =RANK(7,A1:A4)\nB2 =RANK(6,A1:A4)\nB3 =RANK(6,A1:A4,1)\nB4 =RANK(9,A1:A4)")?
-    assert get(mut b,"B1")?.n == 2 && get(mut b,"B2")?.n == 4 && get(mut b,"B3")?.n == 1
+    assert get(mut b,"B1")?.n == 2.0 && get(mut b,"B2")?.n == 4.0 && get(mut b,"B3")?.n == 1.0
     assert display(get(mut b,"B4")?) == "#N/A"
     for expr in ["MEDIAN(B1)","PERCENTILE(1,2)","SMALL(2,0)","LARGE(2,7)","QUARTILE(1,5)"] {
         assert display(calculate(expr)?) == "#NUM!"

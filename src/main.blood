@@ -6,52 +6,54 @@ fn usage() -> str {
 
 fn offset(s: str) -> i64 fails { Invalid } {
     let negative = s.starts_with("-")
-    let digits = if negative || s.starts_with("+") { s[1..s.len()] } else { s.clone() }
+    let digits = if negative || s.starts_with("+") { s[1..s.len()].clone() } else { s.clone() }
     let n = std.text.parse_u64(digits) ?? fail Invalid { why: "expected an integer offset" }
     if n > MAX_ROW { fail Invalid { why: "offset exceeds grid" } }
     if negative { -n.to_i64() } else { n.to_i64() }
 }
 
+fn print(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$text\n")? }
+
 fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
-    if args.len() == 1 && args[0] == "--help" { std.sys.Stdio.println(usage()); return }
+    if args.len() == 1 && args[0] == "--help" { print(usage())?; return }
     if args.len() >= 3 && (args[0] == "seek" || args[0] == "sweep") {
         let book = read_book(args[1])?
-        std.sys.Stdio.println(analysis_json(book,args[0],args[2],args.slice(3,args.len()))?)
+        print(analysis_json(book,args[0],args[2],args.slice(3,args.len()))?)?
         return
     }
     if args.len() >= 2 && args.len() <= 4 && args[0] == "profile" {
         let book = read_book(args[1])?
         let target = if args.len() >= 3 { args[2].clone() } else { "" }
         let report = if args.len() == 4 { profile_edit(book,target,args[3])? } else { profile(book,target)? }
-        std.sys.Stdio.println(std.json.encode(report))
+        print(std.json.encode(report))?
         return
     }
     if args.len() == 2 && args[0] == "rules" {
         let book = read_book(args[1])?
         let text = rule_list(book)?
-        std.sys.Stdio.write_out(text.view_of())?
+        std.sys.Stdio.write_out(text)?
         return
     }
     if (args.len() == 3 || args.len() == 4) && args[0] == "impact" {
         let book = read_book(args[1])?
         let skip = if args.len() == 4 { std.text.parse_u64(args[3]) ?? fail Invalid { why: "invalid result offset" } } else { 0u64 }
-        std.sys.Stdio.println(std.json.encode(downstream(mut book,args[2],skip)?))
+        print(std.json.encode(downstream(mut book,args[2],skip)?))?
         return
     }
     if args.len() == 4 && args[0] == "path" {
         let book = read_book(args[1])?
-        std.sys.Stdio.println(std.json.encode(dependency_path(mut book,args[2],args[3])?))
+        print(std.json.encode(dependency_path(mut book,args[2],args[3])?))?
         return
     }
     if (args.len() == 2 || args.len() == 3) && args[0] == "audit" {
         let book = read_book(args[1])?
         let skip = if args.len() == 3 { std.text.parse_u64(args[2]) ?? fail Invalid { why: "invalid result offset" } } else { 0u64 }
-        std.sys.Stdio.println(std.json.encode(audit(book,skip)))
+        print(std.json.encode(audit(book,skip)))?
         return
     }
     if args.len() == 3 && args[0] == "trace" {
         let book = read_book(args[1])?
-        std.sys.Stdio.println(std.json.encode(explain(book,args[2])?))
+        print(std.json.encode(explain(book,args[2])?))?
         return
     }
     if (args.len() == 5 || args.len() == 6) && args[0] == "map" {
@@ -59,10 +61,10 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         let mode = if args.len() == 6 { args[5].clone() } else { "exact" }
         let sep = table_separator(args[3])
         if sep == 0 { fail Invalid { why: "expected a .csv or .tsv dictionary" } }
-        let table = parse_table(std.sys.Fs.read_text(args[3])?,sep)?
+        let table = parse_table(read_text(args[3])?,sep)?
         let report = remap(mut book,args[2],table,mode)?
         write_book(mut book,args[4],workbook_kind(args[4]))?
-        std.sys.Stdio.println(std.json.encode(report))
+        print(std.json.encode(report))?
         return
     }
     if args.len() >= 5 && args.len() <= 7 && args[0] == "replace" {
@@ -71,7 +73,7 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         let location = if args.len() > 6 { args[6].clone() } else { "" }
         let report = replace_all(mut book,args[2],args[3],mode,location)?
         write_book(mut book,args[4],workbook_kind(args[4]))?
-        std.sys.Stdio.println(std.json.encode(report))
+        print(std.json.encode(report))?
         return
     }
     if args.len() >= 3 && args.len() <= 6 && args[0] == "find" {
@@ -79,17 +81,17 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         let mode = if args.len() > 3 { args[3].clone() } else { "text" }
         let location = if args.len() > 4 { args[4].clone() } else { "" }
         let skip = if args.len() > 5 { std.text.parse_u64(args[5]) ?? fail Invalid { why: "invalid result offset" } } else { 0u64 }
-        std.sys.Stdio.println(std.json.encode(find_cells(mut book,args[2],mode,location,skip)?))
+        print(std.json.encode(find_cells(mut book,args[2],mode,location,skip)?))?
         return
     }
     if args.len() == 4 && args[0] == "preview" {
         let book = read_book(args[1])?
-        std.sys.Stdio.println(std.json.encode(preview(book,args[2],args[3])?))
+        print(std.json.encode(preview(book,args[2],args[3])?))?
         return
     }
     if (args.len() == 1 || args.len() == 2) && args[0] == "functions" {
         let text = function_help(if args.len() == 2 { args[1].clone() } else { "" })
-        std.sys.Stdio.write_out(text.view_of())?
+        std.sys.Stdio.write_out(text)?
         return
     }
     if (args.len() == 1 || args.len() == 2) && args[0] == "worker" {
@@ -101,15 +103,15 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
     if (args.len() == 2 && args[0] == "names") || (args.len() == 3 && args[0] == "uses") {
         let book = read_book(args[1])?
         let text = if args[0] == "names" { name_list(book) } else { name_users(book,args[2])? }
-        std.sys.Stdio.write_out(text.view_of())?
+        std.sys.Stdio.write_out(text)?
         return
     }
     if args.len() == 3 && (args[0] == "view" || args[0] == "inspect") {
         let book = read_book(args[1])?
-        if args[0] == "inspect" { std.sys.Stdio.println(std.json.encode(inspect_range(mut book,args[2])?)) }
+        if args[0] == "inspect" { print(std.json.encode(inspect_range(mut book,args[2])?))? }
         else {
             let state = session(book)?
-            std.sys.Stdio.println(std.json.encode(grid_view(mut state,args[2])?))
+            print(std.json.encode(grid_view(mut state,args[2])?))?
         }
         return
     }
@@ -118,7 +120,7 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
         let mode = if args.len() == 6 { args[5].clone() } else { "auto" }
         let sep = table_separator(args[3])
         if sep == 0 { fail Invalid { why: "expected .csv or .tsv input" } }
-        let table = parse_table(std.sys.Fs.read_text(args[3])?,sep)?
+        let table = parse_table(read_text(args[3])?,sep)?
         let _ = paste_table(mut book,args[2],table,mode)?
         write_book(mut book,args[4],workbook_kind(args[4]))?
         return
@@ -130,56 +132,56 @@ fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid,
     }
     if (args.len() == 3 || args.len() == 4) && args[0] == "run" {
         let book = read_book(args[1])?
-        let text = script(mut book,std.sys.Fs.read_text(args[2])?)?
+        let text = script(mut book,read_text(args[2])?)?
         if args.len() == 4 {
             write_book(mut book,args[3],workbook_kind(args[3]))?
         }
-        std.sys.Stdio.write_out(text.view_of())?
+        std.sys.Stdio.write_out(text)?
         return
     }
     if args.len() == 3 && (args[0] == "inputs" || args[0] == "dependents") {
         let book = read_book(args[1])?
         let text = connections(mut book,args[2],args[0] == "inputs")?
-        if text != "" { std.sys.Stdio.println(text.trim()) }
+        if text != "" { print(text.trim())? }
         return
     }
     if (args.len() == 2 || args.len() == 3) && args[0] == "csv" {
         let book = read_book(args[1])?
         let selection = if args.len() == 3 { args[2].clone() } else { "" }
         let text = csv(mut book,selection)?
-        std.sys.Stdio.write_out(text.view_of())?
+        std.sys.Stdio.write_out(text)?
         return
     }
     if args.len() == 2 && args[0] == "calc" {
-        std.sys.Stdio.println(display(calculate(args[1])?))
+        print(display(calculate(args[1])?))?
         return
     }
     if args.len() >= 3 && (args[0] == "get" || args[0] == "label") {
         let book = read_book(args[1])?
         for i in 2..args.len() {
             let text = if args[0] == "label" { label(mut book,args[i])? } else { display(get(mut book,args[i])?) }
-            std.sys.Stdio.println(text)
+            print(text)?
         }
         return
     }
     if args.len() == 3 && args[0] == "source" {
         let book = read_book(args[1])?
-        std.sys.Stdio.println(source(book,args[2])?)
+        print(source(book,args[2])?)?
         return
     }
     if args.len() == 4 && args[0] == "copy" {
-        std.sys.Stdio.println(copy_formula(args[1],offset(args[2])?,offset(args[3])?)?)
+        print(copy_formula(args[1],offset(args[2])?,offset(args[3])?)?)?
         return
     }
     if args.len() == 4 && args[0] == "shift" {
-        std.sys.Stdio.println(translate(area(args[1])?,offset(args[2])?,offset(args[3])?)?)
+        print(translate(area(args[1])?,offset(args[2])?,offset(args[3])?)?)?
         return
     }
     fail Invalid { why: usage() }
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.os.Libc } {
+    provide { std.sys.Host } {
         try { dispatch(std.os.args())?; 0u8 }
         catch {
             Invalid { why } => { std.sys.Stdio.eprintln(why); 2u8 },

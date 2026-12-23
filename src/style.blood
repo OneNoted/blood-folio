@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct Style {
     tone: str = "plain"
     format: str = "general"
@@ -33,7 +34,7 @@ fn stored(cell: Cell) -> bool {
 }
 
 fn grouped(value: u64) -> str {
-    let digits = value.to_string()
+    let digits = "$value"
     let out = ""
     for i in 0..digits.len() {
         if i > 0 && (digits.len()-i)%3 == 0 { out.push(",") }
@@ -51,7 +52,7 @@ pub fn formatted(value: Value, style: Style) -> str {
     if scaled > 9007199254740991.0 { return display(value) }
     let v = scaled.to_u64()
     let result = if value.n < 0.0 && v != 0 { "-" } else { "" }
-    if format == "money" { result.push("\$") }
+    if format == "money" { result.push("$$") }
     if format == "integer" {
         result.push(grouped(v))
         return result
@@ -59,7 +60,7 @@ pub fn formatted(value: Value, style: Style) -> str {
     result.push(grouped(v/100))
     result.push(".")
     if v%100 < 10 { result.push("0") }
-    result.push((v%100).to_string())
+    result.push("${v%100}")
     if format == "percent" { result.push("%") }
     result
 }

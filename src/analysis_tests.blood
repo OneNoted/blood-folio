@@ -6,7 +6,7 @@ test "Script goal previews require explicit apply and a matching output" {
     assert text.contains("matched 'Rate card'!A1=3") && text.contains("applied")
     let bad = try { let _ = command(mut b,"solve A2 A1 14 0 9 integer")?; false }
               catch { Invalid { why } => why.contains("exact match") }
-    assert bad && get(mut b,"A1")?.n == 3
+    assert bad && get(mut b,"A1")?.n == 3.0
 }
 
 test "CSV tables quote text and use the exact sampled headers" {
@@ -21,7 +21,7 @@ test "Scenario worker replies stay read-only and reject bad bounds" {
     assert ask(mut s,"sweep\n0\nA1\nB1 0 2 3")?.contains("\"rows\":[0.0,1.0,2.0]")
     let bad = try { let _ = ask(mut s,"seek\n0\nA1\nB1 8 x 8")?; false }
               catch { Invalid { why } => why.contains("number") }
-    assert bad && s.revision == 0 && get(mut s.book,"B1")?.n == 1
+    assert bad && s.revision == 0 && get(mut s.book,"B1")?.n == 1.0
 }
 
 test "Sweep CSV keeps long labels intact even when display text is abbreviated" {

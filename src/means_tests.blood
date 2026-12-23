@@ -9,14 +9,14 @@ test "Alternative means use positive domains and avoid overflowing products" {
 
 test "Trimmed means remove even numbers of observations symmetrically" {
     let b = load("A1 100\nA2 1\nA3 2\nA4 -40\nA5 3\nB1 =TRIMMEAN(A1:A5,0.6)\nB2 =TRIMMEAN(A1:A5,0.3)")?
-    assert get(mut b,"B1")?.n == 2
+    assert get(mut b,"B1")?.n == 2.0
     assert (get(mut b,"B2")?.n-13.2).abs() < 0.00000000001
     assert display(calculate("TRIMMEAN(1,1)")?) == "#NUM!"
 }
 
 test "Mode selects the lowest repeated tie and deviations use centered values" {
-    assert calculate("MODE(9,8,8,9)")?.n == 8
+    assert calculate("MODE(9,8,8,9)")?.n == 8.0
     assert display(calculate("MODE(1,2,3)")?) == "#N/A"
-    assert calculate("AVEDEV(1,2,3,4)")?.n == 1
-    assert calculate("DEVSQ(1,2,3,4)")?.n == 5
+    assert calculate("AVEDEV(1,2,3,4)")?.n == 1.0
+    assert calculate("DEVSQ(1,2,3,4)")?.n == 5.0
 }

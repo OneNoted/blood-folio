@@ -1,6 +1,6 @@
 namespace folio
 
-@derive(Copy)
+@derive(Copy, std.Json)
 pub struct Rect {
     tab: u64
     left: u64
@@ -9,10 +9,10 @@ pub struct Rect {
     bottom: u64
 }
 
-fn rectangle(book: Book, region: Area, current: u64) -> Rect fails { Invalid } {
-    let tab = sheet_index(book,region.tab,current)?
-    let a = region.start
-    let b = region.stop
+fn rectangle(book: Book, span: Area, current: u64) -> Rect fails { Invalid } {
+    let tab = sheet_index(book,span.tab,current)?
+    let a = span.start
+    let b = span.stop
     Rect {
         tab: tab
         left: if a.column < b.column { a.column } else { b.column }
@@ -31,7 +31,7 @@ fn region_for(book: Book, text: str) -> Rect fails { Invalid } {
 }
 
 fn book_area(book: Book, location: str) -> Area fails { Invalid } {
-    if book.bindings.lookup(location.to_ascii_uppercase()) is .Some(i) {
+    if book.bindings.lookup(location.ascii_upper_str()) is .Some(i) {
         if book.names[i].broken { fail Invalid { why: "workbook name '$location' has a broken target" } }
         return book.names[i].target.clone()
     }

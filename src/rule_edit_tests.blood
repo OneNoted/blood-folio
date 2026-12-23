@@ -19,7 +19,7 @@ test "Pasted formulas check the final transaction and invalid writes never enter
     let bad = try { revise(mut s,2,"table","A1","=B1+1\t3\n=B2+1\t8")?; false }
               catch { Invalid { why } => why.contains("Sheet1!A2") }
     assert bad && s.snapshot == original && s.revision == 2 && s.undo.entries.len() == 2
-    assert get(mut s.book,"A2")?.n == 5 && get(mut s.book,"B1")?.n == 4
+    assert get(mut s.book,"A2")?.n == 5.0 && get(mut s.book,"B1")?.n == 4.0
     revise(mut s,2,"set","B1","8")?
     assert audit(s.book,0).warnings == 1
     revise(mut s,3,"undo","","")?
@@ -30,7 +30,7 @@ test "Date and length constraints bound ordinary input and bulk replacement" {
     let b = load("@validate A1:A2 date 2028-01-01 2028-02-29\n@validate B1 length 2 3\nB1 🐙A")?
     let _ = set_cell(mut b,"A1","2028-01-10")?
     let _ = paste_table(mut b,"A2",parse_table("2028-02-29",9)?,"auto")?
-    assert get(mut b,"A2")?.n-get(mut b,"A1")?.n == 50
+    assert get(mut b,"A2")?.n-get(mut b,"A1")?.n == 50.0
     let bad = try { let _ = replace_all(mut b,"A","ABC","text","")?; false }
               catch { Invalid { why } => why.contains("length") }
     assert bad && get(mut b,"B1")?.text == "🐙A"

@@ -3,7 +3,7 @@ namespace folio
 @derive(Copy)
 struct Link {
     owner: u64
-    region: Rect
+    area: Rect
 }
 
 struct Graph {
@@ -54,7 +54,7 @@ fn precedents(book: Book, cell: Cell) -> Vec<Rect> {
     for item in cell.tree.nodes {
         let node = resolved_node(book,item)
         if node.op != "ref" { continue }
-        let r = rectangle(book,node.region,cell.tab) ?? continue
+        let r = rectangle(book,node.span,cell.tab) ?? continue
         links.push(r)
     }
     links
@@ -65,7 +65,7 @@ fn attach(mut g: Graph, owner: u64, regions: Vec<Rect>) fails { Invalid } {
         for id in region_tiles(r) {
             if g.count >= 500000 { fail Invalid { why: "dependency index exceeds 500000 entries" } }
             let slot = link_slot(mut g,id)
-            g.buckets[slot].push(Link { owner: owner, region: r })
+            g.buckets[slot].push(Link { owner: owner, area: r })
             g.levels[id >> 42] += 1
             g.count += 1
         }
@@ -90,7 +90,7 @@ fn dependents(g: Graph, tab: u64, at: Address) -> Vec<u64> {
         if g.levels[level] == 0 { continue }
         let index = g.slots.lookup(tile(tab,at.row,at.column,level)) ?? continue
         for link in g.buckets[index] {
-            if !in_rect(link.region,at) { continue }
+            if !in_rect(link.area,at) { continue }
             if seen.lookup(link.owner) is .Some(_) { continue }
             seen.insert(link.owner,true)
             ids.push(link.owner)
@@ -123,7 +123,7 @@ pub fn connections(mut book: Book, location: str, inputs: bool) -> str fails { I
         for r in precedents(book,book.cells[i]) {
             let name = range_name(book,r)
             if seen.lookup(name) is .Some(_) { continue }
-            seen.insert(name,true)
+            seen.insert(name.clone(),true)
             text.push("$name\n")
         }
     } else {

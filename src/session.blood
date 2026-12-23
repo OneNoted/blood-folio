@@ -22,7 +22,7 @@ fn remember(mut history: History, source: str) {
     history.entries.push(source.clone())
     history.bytes += source.len()
     while history.bytes > 16777216 || history.entries.len() > 64 {
-        let first = history.entries.remove(0)
+        let first = history.entries.remove(0) ?? return
         history.bytes -= first.len()
     }
 }
@@ -31,7 +31,7 @@ fn restore(mut state: Session, mut back: History, mut forward: History) fails { 
     if back.entries.len() == 0 { fail Invalid { why: "no earlier state in this direction" } }
     let source = back.entries[back.entries.len()-1].clone()
     let book = load(source)?
-    let _ = back.entries.pop()
+    back.entries.truncate(back.entries.len()-1)
     back.bytes -= source.len()
     remember(mut forward,state.snapshot)
     state.snapshot = source

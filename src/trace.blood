@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct TraceStep {
     address: str
     depth: u64
@@ -8,6 +9,7 @@ pub struct TraceStep {
     result: str
 }
 
+@derive(std.Json)
 pub struct Explanation {
     address: str
     formula: str
@@ -66,7 +68,7 @@ fn record_cycle(mut book: Book, slot: u64) {
 fn record_node(mut book: Book, slot: u64, index: u64, depth: u64, result: Value) {
     let c = book.cells[slot]
     let node = c.tree.nodes[index]
-    let label = node.op
+    let label = node.op.clone()
     if node.op == "ref" { return }
     if node.op == "call" { label = "${node.name}()" }
     if node.op == "prefix" { label = "unary ${node.name}" }

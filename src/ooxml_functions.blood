@@ -6,7 +6,7 @@ fn future_function(name: str) -> bool {
 
 fn office_formula(body: str, writing: bool) -> str fails { Invalid } {
     if body.len() > 32768 { fail Invalid { why: "formula exceeds 32768 bytes" } }
-    if !writing && !body.to_ascii_uppercase().contains("_XLFN.") { return body.clone() }
+    if !writing && !body.ascii_upper_str().contains("_XLFN.") { return body.clone() }
     let result = ""
     let pos: u64 = 0
     let start: u64 = 0
@@ -14,10 +14,10 @@ fn office_formula(body: str, writing: bool) -> str fails { Invalid } {
         let word = scan(body,pos)?
         pos = word.end
         if word.tag != "word" { continue }
-        let name = word.text.to_ascii_uppercase()
+        let name = word.text.ascii_upper_str()
         if !writing {
             if !name.starts_with("_XLFN.") { continue }
-            name = name[6..name.len()]
+            name = name[6..name.len()].clone()
         }
         if !future_function(name) || scan(body,pos)?.text != "(" { continue }
         result.push(body[start..word.start])

@@ -12,13 +12,13 @@ fn read_field(s: str, mut i: u64, sep: u8) -> str fails { Invalid } {
         if i < s.len() && s.byte(i) != sep && s.byte(i) != 13 && s.byte(i) != 10 {
             fail Invalid { why: "unexpected content after closing quote at byte $i" }
         }
-        return s[start+1..i-1].replace("\"\"","\"")
+        return s[start+1..i-1].clone().replace("\"\"","\"")
     }
     while i < s.len() && s.byte(i) != sep && s.byte(i) != 13 && s.byte(i) != 10 {
         if s.byte(i) == 34 { fail Invalid { why: "quote inside unquoted field at byte $i" } }
         i += 1
     }
-    s[start..i]
+    s[start..i].clone()
 }
 
 pub fn parse_table(s: str, sep: u8) -> Table fails { Invalid } {

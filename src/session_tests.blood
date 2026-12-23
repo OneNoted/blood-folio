@@ -5,11 +5,11 @@ test "A batch has one revision and undo restores the entire input set" {
     assert recalculate(mut s.book) == 2
     revise(mut s,0,"table","A1","1\n2")?
     assert s.revision == 1 && recalculate(mut s.book) == 1
-    assert get(mut s.book,"B1")?.n == 3
+    assert get(mut s.book,"B1")?.n == 3.0
     revise(mut s,1,"undo","","")?
-    assert get(mut s.book,"B1")?.n == 15
+    assert get(mut s.book,"B1")?.n == 15.0
     revise(mut s,2,"redo","","")?
-    assert s.revision == 3 && get(mut s.book,"B1")?.n == 3
+    assert s.revision == 3 && get(mut s.book,"B1")?.n == 3.0
 }
 
 test "Failed, stale and unchanged edits preserve the redo branch" {
@@ -23,7 +23,7 @@ test "Failed, stale and unchanged edits preserve the redo branch" {
     revise(mut s,2,"sheet","","Copy")?
     assert s.redo.entries.len() == 0 && s.book.sheets.len() == 2
     revise(mut s,3,"undo","","")?
-    assert s.book.sheets.len() == 1 && get(mut s.book,"A1")?.n == 1
+    assert s.book.sheets.len() == 1 && get(mut s.book,"A1")?.n == 1.0
 }
 
 test "Sparse clear spans the grid and the history drops oldest snapshots" {
@@ -31,7 +31,7 @@ test "Sparse clear spans the grid and the history drops oldest snapshots" {
     revise(mut s,0,"clear","A1:XFD1048576","")?
     assert s.snapshot == "[Sheet1]\n"
     revise(mut s,1,"undo","","")?
-    assert get(mut s.book,"A1")?.n == 100
+    assert get(mut s.book,"A1")?.n == 100.0
     let history = History {}
     for i in 0..70 { remember(mut history,"n$i") }
     assert history.entries.len() == 64 && history.entries[0] == "n6" && history.bytes == 188

@@ -1,11 +1,13 @@
 namespace folio
 
+@derive(std.Json)
 pub struct ProposedEdit {
     address: str
     before: str
     after: str
 }
 
+@derive(std.Json)
 pub struct Replacement {
     changed: u64 = 0
     occurrences: u64 = 0

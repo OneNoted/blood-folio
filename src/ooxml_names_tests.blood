@@ -5,9 +5,9 @@ test "XLSX workbook names preserve references, case, XML text and broken targets
     let copy = read_xlsx(xlsx(mut b)?)?
     assert name_list(copy) == name_list(b)
     assert source(copy,"A1")? == "=SUM(rates)"
-    assert get(mut copy,"A1")?.n == 9 && get(mut copy,"A2")?.n == 0
+    assert get(mut copy,"A1")?.n == 9.0 && get(mut copy,"A2")?.n == 0.0
     assert set_cell(mut copy,"'Sales & tax'!A1","4")? == 1
-    assert get(mut copy,"A1")?.n == 11
+    assert get(mut copy,"A1")?.n == 11.0
 }
 
 test "Unsupported Excel names are diagnosed and print settings do not register" {
@@ -17,13 +17,13 @@ test "Unsupported Excel names are diagnosed and print settings do not register" 
     let end = "</definedNames></workbook>"
     for snippet in ["<definedName name='Area'>Data!A1</definedName>",
                     "<definedName name='Area'>42</definedName>",
-                    "<definedName name='Area' localSheetId='0'>Data!\$A\$1</definedName>"] {
+                    "<definedName name='Area' localSheetId='0'>Data!$$A$$1</definedName>"] {
         let b = Book {}
         let failed = try { let _ = read_sheets(mut b,catalog,"$start$snippet$end")?; false }
                      catch { Invalid { why } => why.contains("Area") }
         assert failed
     }
     let b = Book {}
-    let _ = read_sheets(mut b,catalog,"$start<definedName name='_xlnm.Print_Area' localSheetId='0'>Data!\$A\$1</definedName>$end")?
+    let _ = read_sheets(mut b,catalog,"$start<definedName name='_xlnm.Print_Area' localSheetId='0'>Data!$$A$$1</definedName>$end")?
     assert b.names.len() == 0
 }

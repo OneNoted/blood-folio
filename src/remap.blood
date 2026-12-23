@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct MappingReport {
     matched: u64 = 0
     changed: u64 = 0

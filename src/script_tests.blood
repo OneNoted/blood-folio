@@ -7,7 +7,7 @@ test "Script checks cache work and preserves empty sheets after reload" {
     let text = save(b)?
     assert text.starts_with("[View]\nA1 9\nB1 =A1*2") && text.ends_with("[Empty]\n")
     let again = load(text)?
-    assert get(mut again,"'Second sheet'!A2")?.n == 18 && save(again)? == text
+    assert get(mut again,"'Second sheet'!A2")?.n == 18.0 && save(again)? == text
 }
 
 test "Escaped rows preserve tabs, backslashes, trailing spaces and Unicode" {

@@ -17,8 +17,8 @@ test "Sparse worksheet emits live formulas and typed caches in row order" {
 }
 
 test "Worksheet preserves mixed references and literal formula text" {
-    let sheet = first_excel_sheet("A1 ='My sheet'!\$B\$2+1\nB1 '=2+2\n[My sheet]\nB2 8")?
-    assert sheet.contains("<f>'My sheet'!\$B\$2+1</f><v>9</v>")
+    let sheet = first_excel_sheet("A1 ='My sheet'!$$B$$2+1\nB1 '=2+2\n[My sheet]\nB2 8")?
+    assert sheet.contains("<f>'My sheet'!$$B$$2+1</f><v>9</v>")
     assert sheet.contains(">=2+2</t>")
 }
 

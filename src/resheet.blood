@@ -29,13 +29,13 @@ fn axis_formula(book: Book, cell: Cell, target: u64, edit: AxisEdit) -> str {
     let pos: u64 = 0
     for node in cell.tree.nodes {
         if node.op != "ref" { continue }
-        let tab = sheet_index(book,node.region.tab,cell.tab) ?? continue
+        let tab = sheet_index(book,node.span.tab,cell.tab) ?? continue
         if tab != target { continue }
-        let a = coordinate(node.region.start,edit.rows)
-        let b = coordinate(node.region.stop,edit.rows)
+        let a = coordinate(node.span.start,edit.rows)
+        let b = coordinate(node.span.stop,edit.rows)
         if a < edit.first && b < edit.first { continue }
         out.push(input[pos..node.start])
-        let token = try { translate(axis_region(edit,node.region)?,0,0)? } catch { Invalid { why } => why }
+        let token = try { translate(axis_region(edit,node.span)?,0,0)? } catch { Invalid { why } => why }
         out.push(token)
         pos = node.end
     }

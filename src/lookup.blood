@@ -4,7 +4,7 @@ fn axis_index(value: Value, size: u64) -> u64 fails { Invalid } {
     let v = numeric(value)
     if v.tag == "error" { fail Invalid { why: v.text.clone() } }
     let i = v.n.trunc()
-    if i < 1 { fail Invalid { why: "#VALUE!" } }
+    if i < 1.0 { fail Invalid { why: "#VALUE!" } }
     if i > size.to_f64() { fail Invalid { why: "#REF!" } }
     i.to_u64()-1
 }
@@ -31,7 +31,7 @@ fn find_match(mut book: Book, vector: Rect, key: Value, mode: i64, depth: u64) -
     if key.tag == "error" { fail Invalid { why: key.text.clone() } }
     if vector.left != vector.right && vector.top != vector.bottom { fail Invalid { why: "#N/A" } }
     if extent(vector) > 100000 { fail Invalid { why: "#LIMIT!" } }
-    let pattern = key.text.to_ascii_uppercase()
+    let pattern = key.text.ascii_upper_str()
     let wildcard = mode == 0 && key.tag == "text" && has_glob(pattern)
     let work: u64 = 0
     let best: u64 = 0

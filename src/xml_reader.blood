@@ -49,7 +49,7 @@ fn xml_attrs(s: str, t: xml.Token) -> Map<str,str> fails { Invalid } {
         while blank(s.byte(i)) { i += 1 }
         let begin = i
         while !blank(s.byte(i)) && s.byte(i) != '=' { i += 1 }
-        let name = s[begin..i]
+        let name = s[begin..i].clone()
         while blank(s.byte(i)) { i += 1 }
         i += 1
         while blank(s.byte(i)) { i += 1 }
@@ -58,7 +58,7 @@ fn xml_attrs(s: str, t: xml.Token) -> Map<str,str> fails { Invalid } {
         let first = i
         while s.byte(i) != quote { i += 1 }
         if map.lookup(name) is .Some(_) { fail Invalid { why: "duplicate XML attribute '$name'" } }
-        map.insert(name,xml_value(s[first..i])?)
+        map.insert(name,xml_value(s[first..i].clone())?)
         i += 1
     }
     map
@@ -71,7 +71,7 @@ fn attr(event: XmlEvent, name: str) -> str {
 fn end_tag(mut reader: XmlReader, name: str) -> XmlEvent fails { Invalid } {
     let top = reader.stack.pop() ?? fail Invalid { why: "unexpected closing tag '$name'" }
     if top != name { fail Invalid { why: "expected </$top>, found </$name>" } }
-    reader.path = reader.path[0..reader.path.len()-name.len()-1]
+    reader.path = reader.path[0..reader.path.len()-name.len()-1].clone()
     XmlEvent { kind: "end", value: name.clone() }
 }
 
@@ -83,12 +83,12 @@ fn next_xml(mut reader: XmlReader) -> XmlEvent fails { Invalid } {
     }
     loop {
         let step = try { reader.scanner.next()? }
-                   catch { xml.Error { at, why } => fail Invalid { why: "XML byte $at: $why" } }
+                   catch { _ => fail Invalid { why: "malformed XML near byte ${reader.scanner.offset()}" } }
         if step is .Token(t) {
-            if t.kind is .Doctype { fail Invalid { why: "XML declarations and DTDs are unsupported" } }
+            if t.kind is .Declaration { fail Invalid { why: "XML declarations and DTDs are unsupported" } }
             if t.kind is .Pi || t.kind is .Comment { continue }
-            if t.kind is .Text || t.kind is .CData {
-                let body = reader.text[t.start..t.end]
+            if t.kind is .Text || t.kind is .Cdata {
+                let body = reader.text[t.start..t.end].clone()
                 if reader.stack.len() == 0 {
                     if body.trim() != "" { fail Invalid { why: "text outside XML root" } }
                     continue
@@ -96,7 +96,7 @@ fn next_xml(mut reader: XmlReader) -> XmlEvent fails { Invalid } {
                 let value = if t.kind is .Text { xml_value(body)? } else { body.clone() }
                 return XmlEvent { kind: "text", value: value }
             }
-            let name = reader.text[t.name_start..t.name_end]
+            let name = reader.text[t.name_start..t.name_end].clone()
             if t.kind is .EndTag { return end_tag(mut reader,name)? }
             if reader.stack.len() == 0 {
                 if reader.root != "" { fail Invalid { why: "multiple XML roots" } }

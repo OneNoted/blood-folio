@@ -1,25 +1,25 @@
 namespace folio
 
 pub fn style_range(mut book: Book, location: str, spec: str) fails { Invalid } {
-    let region = rectangle(book,book_area(book,location)?,0)?
+    let area = rectangle(book,book_area(book,location)?,0)?
     let base = apply_style(Style {},spec)?
     let additions: Vec<Cell> = []
     if style_suffix(base) != "" {
-        if extent(region) > 100000 { fail Invalid { why: "formatting exceeds 100000 locations" } }
-        for y in region.top..region.bottom+1 {
-            for x in region.left..region.right+1 {
+        if extent(area) > 100000 { fail Invalid { why: "formatting exceeds 100000 locations" } }
+        for y in area.top..area.bottom+1 {
+            for x in area.left..area.right+1 {
                 let at = Address { row: y, column: x }
-                if book.index.lookup(key(region.tab,at)).is_some() { continue }
+                if book.index.lookup(key(area.tab,at)).is_some() { continue }
                 if book.cells.len()+additions.len() >= 100000 { fail Invalid { why: "style would exceed 100000 stored cells" } }
-                additions.push(Cell { tab: region.tab, at: at, input: "", style: base.clone() })
+                additions.push(Cell { tab: area.tab, at: at, input: "", style: base.clone() })
             }
         }
     }
     for i in 0..book.cells.len() {
-        if book.cells[i].tab == region.tab && in_rect(region,book.cells[i].at) {
+        if book.cells[i].tab == area.tab && in_rect(area,book.cells[i].at) {
             book.cells[i].style = apply_style(book.cells[i].style,spec)?
         }
     }
     for cell in additions { insert_cell(mut book,cell)? }
-    resize_sheet(mut book,region.tab)
+    resize_sheet(mut book,area.tab)
 }

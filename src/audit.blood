@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct Issue {
     address: str
     input: str
@@ -8,6 +9,7 @@ pub struct Issue {
     notes: Vec<str>
 }
 
+@derive(std.Json)
 pub struct Audit {
     checked: u64 = 0
     formulas: u64 = 0
@@ -18,8 +20,8 @@ pub struct Audit {
 }
 
 fn reference_warning(book: Book, n: Node) -> str {
-    if n.op == "ref" && n.region.tab != "" && !book.tabs.lookup(n.region.tab.to_ascii_uppercase()).is_some() {
-        return "Unknown sheet '${n.region.tab}'"
+    if n.op == "ref" && n.span.tab != "" && !book.tabs.lookup(n.span.tab.ascii_upper_str()).is_some() {
+        return "Unknown sheet '${n.span.tab}'"
     }
     if n.op == "name" && n.name != "TRUE" && n.name != "FALSE" {
         let i = book.bindings.lookup(n.name) ?? return "Undefined name '${n.name}'"
@@ -37,7 +39,7 @@ fn audit_notes(book: Book, tree: Formula) -> Vec<str> {
         let warning = reference_warning(book,n)
         if warning == "" || seen.lookup(warning).is_some() { continue }
         if notes.len() == 8 { notes.push("More references need review"); break }
-        seen.insert(warning,true)
+        seen.insert(warning.clone(),true)
         notes.push(excerpt(warning,""))
     }
     notes
@@ -62,7 +64,7 @@ pub fn audit(original: Book, offset: u64) -> Audit {
         if d.broken { report.broken_names.push(d.name.clone()) }
     }
     for entry in cell_order(book) {
-        let c = book.cells[entry.slot]
+        let c = book.cells[entry.slot].clone()
         if c.input == "" { continue }
         report.checked += 1
         let expression = c.tree.nodes.len() > 0

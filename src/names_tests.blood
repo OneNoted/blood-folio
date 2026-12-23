@@ -2,10 +2,10 @@ namespace folio
 
 test "Workbook names resolve forward references and persist absolute targets" {
     let b = load("@name Prices 'Rate card'!B2:B4\n@name Markup 'Rate card'!B1\n[Invoice]\nA1 =SUM(prices)*MARKUP\nA2 =INDEX(Prices,3)\n[Rate card]\nB1 2\nB2 1\nB3 3\nB4 6")?
-    assert get(mut b,"A1")?.n == 20 && get(mut b,"A2")?.n == 6
-    assert save(b)?.starts_with("@name Prices 'Rate card'!\$B\$2:\$B\$4\n@name Markup 'Rate card'!\$B\$1\n")
+    assert get(mut b,"A1")?.n == 20.0 && get(mut b,"A2")?.n == 6.0
+    assert save(b)?.starts_with("@name Prices 'Rate card'!$$B$$2:$$B$$4\n@name Markup 'Rate card'!$$B$$1\n")
     assert set_cell(mut b,"'Rate card'!B4","9")? == 2
-    assert get(mut b,"A1")?.n == 26 && get(mut b,"A2")?.n == 9
+    assert get(mut b,"A1")?.n == 26.0 && get(mut b,"A2")?.n == 9.0
     let copy = load(save(b)?)?
     assert connections(mut copy,"A1",true)? == "'Rate card'!B2:B4\n'Rate card'!B1\n"
 }
@@ -13,7 +13,7 @@ test "Workbook names resolve forward references and persist absolute targets" {
 test "Names behave as references for logical, conditional and calendar folds" {
     let b = load("@name Flags B1:B3\n@name Closed C1:C2\nA1 =AND(Flags)\nA2 =COUNTIF(Flags,1)\nA3 =NETWORKDAYS(45292,45296,Closed)\nB1 1\nB2 TRUE\nC1 45292")?
     assert display(get(mut b,"A1")?) == "TRUE"
-    assert get(mut b,"A2")?.n == 1 && get(mut b,"A3")?.n == 4
+    assert get(mut b,"A2")?.n == 1.0 && get(mut b,"A3")?.n == 4.0
     assert copy_formula("=SUM(Flags)+A1",1,1)? == "=SUM(Flags)+B2"
 }
 
@@ -34,7 +34,7 @@ test "Names reject ambiguous identifiers, duplicates and unresolved sheets" {
 test "Named ranges expand and shrink with structural edits and retain broken definitions" {
     let b = load("@name Series Source!A1:A2\n[Other]\nA1 =SUM(Series)\n[Source]\nA1 2\nA2 7")?
     let _ = script(mut b,"insert-rows Source!A2\nset Source!A2 3\nexpect A1 12\ninsert-cols Source!A1\nrename Source Series data")?
-    assert save(b)?.starts_with("@name Series 'Series data'!\$B\$1:\$B\$3")
+    assert save(b)?.starts_with("@name Series 'Series data'!$$B$$1:$$B$$3")
     let _ = script(mut b,"delete-rows 'Series data'!B1\nexpect A1 10\ndelete-cols 'Series data'!B1\nexpect A1 #REF!")?
     assert save(b)?.starts_with("@name Series #REF!")
     let copy = load(save(b)?)?

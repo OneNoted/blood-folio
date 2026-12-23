@@ -15,5 +15,5 @@ test "Static feedback includes lazy branches without reporting calculation cycle
     let report = downstream(mut b,"A1",1)?
     assert report.feedback && report.total == 2 && report.direct == 2 && report.entries.len() == 1
     assert dependency_path(mut b,"A1","A1")?.len() == 3
-    assert explain(b,"A1")?.cycle.len() == 0 && get(mut b,"C1")?.n == 2
+    assert explain(b,"A1")?.cycle.len() == 0 && get(mut b,"C1")?.n == 2.0
 }

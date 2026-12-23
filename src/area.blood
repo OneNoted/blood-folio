@@ -45,19 +45,19 @@ pub fn area(text: str) -> Area fails { Invalid } {
     if text.starts_with("'") {
         let end = quoted_end(text,0)?
         if end == text.len() || text.byte(end) != '!' { fail Invalid { why: "expected ! after sheet name" } }
-        tab = text[1..end-1].replace("''","'")
+        tab = text[1..end-1].clone().replace("''","'")
         pos = end+1
     } else {
         for i in 0..text.len() {
             if text.byte(i) != '!' { continue }
-            tab = text[0..i]
+            tab = text[0..i].clone()
             if !plain_name(tab) { fail Invalid { why: "quote sheet names containing spaces or punctuation" } }
             pos = i+1
             break
         }
     }
     if pos > 0 { validate_sheet(tab)? }
-    let parts = text[pos..text.len()].split(":")
+    let parts = text[pos..text.len()].clone().split(":")
     if parts.len() != 1 && parts.len() != 2 { fail Invalid { why: "expected a cell or rectangular range" } }
     let first = address(parts[0])?
     let last = if parts.len() == 2 { address(parts[1])? } else { first }

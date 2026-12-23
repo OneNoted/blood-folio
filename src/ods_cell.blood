@@ -7,7 +7,7 @@ fn ods_paragraph(text: str) -> str fails { Invalid } {
     while i < text.len() {
         let c = text.byte(i)
         if c > 32 { i += 1; continue }
-        out.push(xml_text(text[plain..i]))
+        out.push(xml_text(text[plain..i].clone()))
         i += 1
         if c == 32 {
             let begin = i-1
@@ -19,7 +19,7 @@ fn ods_paragraph(text: str) -> str fails { Invalid } {
         else { fail Invalid { why: "unsupported XML control character" } }
         plain = i
     }
-    out.push(xml_text(text[plain..text.len()]))
+    out.push(xml_text(text[plain..text.len()].clone()))
     out.push("</text:p>")
     out
 }

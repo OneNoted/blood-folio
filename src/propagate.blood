@@ -9,7 +9,7 @@ struct Propagation {
 
 fn follow(mut walk: Propagation, link: Link, at: Address) -> bool {
     if walk.seen.lookup(link.owner).is_some() { return true }
-    if !in_rect(link.region,at) { return false }
+    if !in_rect(link.area,at) { return false }
     walk.seen.insert(link.owner,true)
     walk.queue.push(link.owner)
     true

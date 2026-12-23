@@ -22,7 +22,7 @@ fn resume_formula(mut book: Book, i: u64, depth: u64) -> Value {
     let root = book.cells[i].tree.root
     let value = evaluate(mut book,i,root,depth+1)
     if book.scheduler.paused { return error("#LIMIT!") }
-    let _ = book.scheduler.frames.pop()
+    book.scheduler.frames.truncate(book.scheduler.frames.len()-1)
     if value.tag == "blank" { value = number(0.0) }
     book.cells[i].state = CLEAN
     book.cells[i].result = value.clone()

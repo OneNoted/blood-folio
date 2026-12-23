@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct SheetInfo {
     name: str
     columns: u64
@@ -7,6 +8,7 @@ pub struct SheetInfo {
     widths: Vec<Width>
 }
 
+@derive(std.Json)
 pub struct RuleInfo {
     address: str
     kind: str

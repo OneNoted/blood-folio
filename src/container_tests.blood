@@ -1,7 +1,7 @@
 namespace folio
 
 test "Stored Office parts preserve byte sizes and Unicode" {
-    let writer = PackageWriter {}
+    let writer = PackageWriter { archive: zip.Archive.new() }
     add_part(mut writer,"xl/a","Sjö")?
     add_part(mut writer,"xl/b","")?
     let data = writer.archive.to_bytes()
@@ -12,7 +12,7 @@ test "Stored Office parts preserve byte sizes and Unicode" {
 }
 
 test "Missing, duplicate, corrupt and oversized parts fail" {
-    let writer = PackageWriter {}
+    let writer = PackageWriter { archive: zip.Archive.new() }
     add_part(mut writer,"a","value")?
     let dup = try { add_part(mut writer,"a","other")?; false } catch { Invalid { why } => why.contains("duplicate") }
     assert dup

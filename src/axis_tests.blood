@@ -1,10 +1,10 @@
 namespace folio
 
 test "Insertion shifts both fixed and relative coordinates, growing interior ranges" {
-    let ref = "'All jobs'!\$F\$3:C7"
-    assert adjust(ref,true,true,3,2)? == "'All jobs'!\$F\$5:C9"
-    assert adjust(ref,true,true,4,3)? == "'All jobs'!\$F\$3:C10"
-    assert adjust(ref,false,true,5,2)? == "'All jobs'!\$H\$3:C7"
+    let ref = "'All jobs'!$$F$$3:C7"
+    assert adjust(ref,true,true,3,2)? == "'All jobs'!$$F$$5:C9"
+    assert adjust(ref,true,true,4,3)? == "'All jobs'!$$F$$3:C10"
+    assert adjust(ref,false,true,5,2)? == "'All jobs'!$$H$$3:C7"
     assert adjust(ref,false,true,7,2)? == ref
 }
 
@@ -12,12 +12,12 @@ test "Partial deletions keep surviving endpoints with original orientation" {
     assert adjust("C3:C8",true,false,1,4)? == "C1:C4"
     assert adjust("C3:C8",true,false,5,5)? == "C3:C4"
     assert adjust("C3:C8",true,false,4,2)? == "C3:C6"
-    assert adjust("H\$4:\$B2",false,false,3,6)? == "B\$4:\$B2"
+    assert adjust("H$$4:$$B2",false,false,3,6)? == "B$$4:$$B2"
     assert adjust("G4:B2",false,false,2,2)? == "E4:B2"
 }
 
 test "Removed and out-of-grid addresses fail explicitly" {
-    for s in ["D2","\$D3:D2","C3:E3"] {
+    for s in ["D2","$$D3:D2","C3:E3"] {
         let deleted = try { let _ = adjust(s,true,false,2,2)?; false } catch { Invalid { why } => why == "#REF!" }
         assert deleted
     }

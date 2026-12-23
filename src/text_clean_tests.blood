@@ -19,7 +19,7 @@ test "Unicode case conversion maps individual scalars and EXACT is case-sensitiv
 
 test "VALUE reads percentages and decimals without treating strings as formulas" {
     assert calculate("VALUE(\"  12.5% \")")?.n == 0.125
-    assert calculate("VALUE(\"1.9e2\")")?.n == 190
+    assert calculate("VALUE(\"1.9e2\")")?.n == 190.0
     for expr in ["VALUE(\"=4\")","VALUE(TRUE)","VALUE(\"#N/A\")","VALUE(\"1,00\")","VALUE(\"\")"] {
         assert display(calculate(expr)?) == "#VALUE!"
     }

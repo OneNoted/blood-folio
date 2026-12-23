@@ -1,18 +1,18 @@
 namespace folio
 
 fn imported_tone(value: str) -> str {
-    let rgb = value.to_ascii_uppercase()
+    let rgb = value.ascii_upper_str()
     let colors = palette()
     for i in 0..colors.len() {
         let color = colors[i]
-        if rgb == color || rgb == "FF$color" { return tone_names()[i+1] }
+        if rgb == color || rgb == "FF$color" { return tone_names()[i+1].clone() }
     }
     "plain"
 }
 
 fn imported_format(id: str, custom: Map<str,str>) -> str {
     if custom.lookup(id) is .Some(code) {
-        if code == MONEY_CODE || code == "\$#,##0.00" || code == "\\\$#,##0.00" { return "money" }
+        if code == MONEY_CODE || code == "$$#,##0.00" || code == "\\$$#,##0.00" { return "money" }
         if code == "0.00%" { return "percent" }
         if code == "#,##0.00" { return "decimal" }
         if code == "#,##0" { return "integer" }

@@ -11,7 +11,7 @@ test "ODS packages put mimetype first and compress empty regions with repeat att
     assert xml.len() < 4096 && xml.contains("number-columns-repeated=\"16383\"")
     assert xml.contains("number-rows-repeated=\"1048574\"")
     assert xml.contains("table:formula=\"of:=Amount*2\"") && xml.contains("office:value=\"64\"")
-    assert xml.contains("office:boolean-value=\"true\"") && xml.contains("\$Data.\$B\$2")
+    assert xml.contains("office:boolean-value=\"true\"") && xml.contains("$$Data.$$B$$2")
 }
 
 test "ODS uses text spans for whitespace and typed dates and durations" {

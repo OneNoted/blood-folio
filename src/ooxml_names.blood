@@ -21,7 +21,7 @@ fn read_defined_name(mut reader: XmlReader, first: XmlEvent, mut book: Book) fai
         target.push(e.value)
         if target.len() > 32768 { fail Invalid { why: "definition for '$name' exceeds 32768 bytes" } }
     }
-    if name.to_ascii_uppercase().starts_with("_XLNM.") { return }
+    if name.ascii_upper_str().starts_with("_XLNM.") { return }
     if attr(first,"localSheetId") != "" { fail Invalid { why: "unsupported sheet-local name '$name'" } }
     let value = target.trim()
     if value != "#REF!" {

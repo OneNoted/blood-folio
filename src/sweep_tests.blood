@@ -4,12 +4,12 @@ test "Two-input scenarios resolve names and preserve the original book" {
     let b = load("@name Volume 'Run size'!A1\n[Cost]\nB1@money =Volume*B2\nB2 15\n[Run size]\nA1 100")?
     let x = Series { input: "Volume", first: 10.0, last: 30.0, count: 3 }
     let y = Series { input: "B2", first: 5.0, last: 1.0, count: 5 }
-    let table = sweep(b,"B1",[x,y])?
+    let table = sweep(b,"B1",[x.clone(),y.clone()])?
     assert table.row_input == "'Run size'!A1" && table.column_input == "Cost!B2"
-    assert table.results[1][1].label == "\$80.00" && table.results[2][4].n == 30.0
-    assert b.recalculations == 0 && !b.graph.ready && get(mut b,"B1")?.n == 1500
+    assert table.results[1][1].label == "$$80.00" && table.results[2][4].n == 30.0
+    assert b.recalculations == 0 && !b.graph.ready && get(mut b,"B1")?.n == 1500.0
     y.input = "'Run size'!A1"
-    let duplicate = try { let _ = sweep(b,"B1",[x,y])?; false } catch { Invalid { why } => why.contains("distinct") }
+    let duplicate = try { let _ = sweep(b,"B1",[x.clone(),y.clone()])?; false } catch { Invalid { why } => why.contains("distinct") }
     assert duplicate
 }
 
@@ -26,9 +26,9 @@ test "Sweeps enforce input rules, numeric axes and grid size" {
     let b = load("@validate B1 integer 0 5\nA1 =B1+C1\nB1 1")?
     let x = Series { input: "B1", first: 0.0, last: 5.0, count: 4 }
     let y = Series { input: "C1", first: 1.0, last: 2.0, count: 100 }
-    let bad = try { let _ = sweep(b,"A1",[x])?; false } catch { Invalid { why } => why.contains("integer") }
+    let bad = try { let _ = sweep(b,"A1",[x.clone()])?; false } catch { Invalid { why } => why.contains("integer") }
     assert bad && source(b,"B1")? == "1"
     x.count = 50
-    let large = try { let _ = sweep(b,"A1",[x,y])?; false } catch { Invalid { why } => why.contains("1024") }
+    let large = try { let _ = sweep(b,"A1",[x.clone(),y.clone()])?; false } catch { Invalid { why } => why.contains("1024") }
     assert large
 }

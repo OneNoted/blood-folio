@@ -23,7 +23,7 @@ fn odf_format(format: str) -> str {
     } else {
         if format == "money" {
             kind = "currency"
-            text.push("<number:currency-symbol number:language=\"en\" number:country=\"US\">\$</number:currency-symbol>")
+            text.push("<number:currency-symbol number:language=\"en\" number:country=\"US\">$$</number:currency-symbol>")
         }
         let decimals = if format == "integer" { "0" } else { "2" }
         text.push("<number:number number:decimal-places=\"$decimals\" number:min-integer-digits=\"1\" number:grouping=\"true\"/>")

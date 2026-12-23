@@ -11,7 +11,7 @@ test "Quoted tabs and embedded newlines survive with double quotes and a BOM" {
     let raw = "﻿\"å\tb\"\t\"says \"\"yes\"\"\r\nnext\"\r3\t4"
     assert parse_table(raw,9)?.rows == [["å\tb","says \"yes\"\r\nnext"],["3","4"]]
     for s in ["a;b","a\"b","\t","a\r\nb"," c "] {
-        assert parse_table(delimited_field(s,";"),59)?.rows == [[s]]
+        assert parse_table(delimited_field(s,";"),59)?.rows == [[s.clone()]]
     }
 }
 

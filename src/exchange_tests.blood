@@ -1,7 +1,7 @@
 namespace folio
 
 test "Native and Excel workbooks preserve linked formulas across saves" {
-    let source_text = "[Orders]\nB1 ='Price & tax'!\$A1*2\nC1 =IF(B1>0,\"Ready\",\"-\")\nD1 '007\n[Empty]\n[Price & tax]\nA1 21\nB1: \" tea\\n🍵 \"\nC1 '=1\nD1 _x000A_\nE1 FALSE\nF1 #REF!\n"
+    let source_text = "[Orders]\nB1 ='Price & tax'!$$A1*2\nC1 =IF(B1>0,\"Ready\",\"-\")\nD1 '007\n[Empty]\n[Price & tax]\nA1 21\nB1: \" tea\\n🍵 \"\nC1 '=1\nD1 _x000A_\nE1 FALSE\nF1 #REF!\n"
     let original = load(source_text)?
     let b = read_xlsx(xlsx(mut original)?)?
     assert save(b)? == save(original)?
@@ -9,7 +9,7 @@ test "Native and Excel workbooks preserve linked formulas across saves" {
     let _ = set_cell(mut b,"'Price & tax'!A1","0")?
     let copy = read_xlsx(xlsx(mut b)?)?
     assert get(mut copy,"C1")?.text == "-"
-    assert source(copy,"B1")? == "='Price & tax'!\$A1*2"
+    assert source(copy,"B1")? == "='Price & tax'!$$A1*2"
 }
 
 test "Missing workbook parts report the missing path" {

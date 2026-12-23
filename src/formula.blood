@@ -4,7 +4,7 @@ struct Node {
     op: str
     name: str = ""
     args: Vec<u64> = []
-    region: Area = Area {}
+    span: Area = Area {}
     start: u64 = 0
     end: u64 = 0
     height: u64 = 1
@@ -78,17 +78,17 @@ fn primary(mut p: Parser, depth: u64) -> u64 fails { Invalid } {
         return add_node(mut p,Node { op: "prefix", name: t.text, args: [inner] })?
     }
     if t.tag == "word" {
-        let name = t.text.to_ascii_uppercase()
+        let name = t.text.ascii_upper_str()
         if p.token.text == "(" && plain_name(t.text) { return call_node(mut p,name,depth)? }
         let reference = try { area(t.text)? }
                         catch { Invalid { why } => {
                             if !plain_name(t.text) { fail Invalid { why: "$why at byte ${t.start}" } }
                             return add_node(mut p,Node { op: "name", name: name, start: t.start, end: t.end })?
                         } }
-        return add_node(mut p,Node { op: "ref", region: reference, start: t.start, end: t.end })?
+        return add_node(mut p,Node { op: "ref", span: reference, start: t.start, end: t.end })?
     }
     if t.tag == "text" {
-        let value = t.text[1..t.text.len()-1].replace("\"\"","\"")
+        let value = t.text[1..t.text.len()-1].clone().replace("\"\"","\"")
         return add_node(mut p,Node { op: "text", name: value })?
     }
     if t.tag == "number" || t.tag == "error" {
@@ -131,7 +131,7 @@ pub fn copy_formula(source: str, rows: i64, columns: i64) -> str fails { Invalid
     for node in tree.nodes {
         if node.op != "ref" { continue }
         result.push(source[pos..node.start])
-        result.push(translate(node.region,rows,columns) ?? "#REF!")
+        result.push(translate(node.span,rows,columns) ?? "#REF!")
         pos = node.end
     }
     result.push(source[pos..source.len()])

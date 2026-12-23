@@ -18,7 +18,7 @@ test "Edit profile includes validation work and excludes unaffected formulas" {
     assert report.formulas == 3 && report.reads == 3 && report.result == "3"
     assert profile_edit(b,"B3","=2+2")?.formulas == 0
     let bad = try { let _ = profile_edit(b,"A1","0")?; false } catch { Invalid { why } => why.contains("integer") }
-    assert bad && get(mut b,"B2")?.n == 2 && b.recalculations == 3
+    assert bad && get(mut b,"B2")?.n == 2.0 && b.recalculations == 3
 }
 
 test "Hotspots count the replay overhead of actual demand and stay bounded" {

@@ -10,7 +10,7 @@ fn sheet_path(target: str) -> str fails { Invalid } {
     if target.contains(":") || target.contains("\\") || target.contains("?") || target.contains("#") {
         fail Invalid { why: "unsupported relationship target '$target'" }
     }
-    let path = if target.starts_with("/") { target[1..target.len()] } else { "xl/$target" }
+    let path = if target.starts_with("/") { target[1..target.len()].clone() } else { "xl/$target" }
     for segment in path.split("/") {
         if segment == ".." || segment == "." || segment == "" {
             fail Invalid { why: "invalid package path '$target'" }
@@ -32,7 +32,7 @@ fn read_catalog(s: str) -> Catalog fails { Invalid } {
         if count > 1024 { fail Invalid { why: "too many workbook relationships" } }
         let id = attr(e,"Id")
         if id == "" || ids.lookup(id).is_some() { fail Invalid { why: "empty or duplicate relationship ID '$id'" } }
-        ids.insert(id,true)
+        ids.insert(id.clone(),true)
         let mode = attr(e,"TargetMode")
         if mode != "" && mode != "Internal" { fail Invalid { why: "external workbook relationship '$id'" } }
         let kind = attr(e,"Type")
@@ -72,7 +72,7 @@ fn read_sheets(mut book: Book, catalog: Catalog, s: str) -> Vec<str> fails { Inv
         let id = attr(e,"r:id")
         let path = catalog.worksheets.lookup(id) ?? fail Invalid { why: "worksheet relationship '$id' not found" }
         if used.lookup(path).is_some() { fail Invalid { why: "multiple sheets target '$path'" } }
-        used.insert(path,true)
+        used.insert(path.clone(),true)
         let title = office_decode(attr(e,"name"))?
         let _ = add_sheet(mut book,title)?
         paths.push(path)

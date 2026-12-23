@@ -67,5 +67,5 @@ fn scan(s: str, start: u64) -> Token fails { Invalid } {
     else if c >= 128 || !"+-*/^%=(),&".contains(s[pos..end]) {
         fail Invalid { why: "unexpected character at byte $pos" }
     }
-    Token { tag: tag, text: s[pos..end], start: pos, end: end }
+    Token { tag: tag, text: s[pos..end].clone(), start: pos, end: end }
 }

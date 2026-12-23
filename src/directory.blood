@@ -1,5 +1,6 @@
 namespace folio
 
+@derive(std.Json)
 pub struct Signature {
     name: str
     arguments: str
@@ -126,11 +127,11 @@ fn directory() -> Vec<Signature> {
 }
 
 pub fn functions(query: str) -> Vec<Signature> {
-    let needle = query.trim().to_ascii_uppercase()
+    let needle = query.trim().ascii_upper_str()
     if needle == "" { return directory() }
     let matches: Vec<Signature> = []
     for item in directory() {
-        if item.name.contains(needle) || item.purpose.to_ascii_uppercase().contains(needle) {
+        if item.name.contains(needle) || item.purpose.ascii_upper_str().contains(needle) {
             matches.push(item.clone())
         }
     }

@@ -24,7 +24,7 @@ test "Invalid replacement reports the failing address without applying previous 
     }
     let update = replace_all(mut b,"A1","A2","formula","")?
     assert update.changed == 2 && update.downstream == 1
-    assert get(mut b,"B3")?.n == 14 && display(get(mut b,"B1")?) == "A2"
+    assert get(mut b,"B3")?.n == 14.0 && display(get(mut b,"B1")?) == "A2"
     assert set_cell(mut b,"A1","8")? == 0 && set_cell(mut b,"A2","9")? == 2
     assert replace_all(mut b,"A2","A2","formula","")?.changed == 0
 }

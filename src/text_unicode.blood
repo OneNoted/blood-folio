@@ -15,7 +15,7 @@ fn unicode_value(s: str) -> Value {
 }
 
 fn text_case(text: str, upper: bool) -> str {
-    let ascii = if upper { text.to_ascii_uppercase() } else { text.to_ascii_lowercase() }
+    let ascii = if upper { text.ascii_upper_str() } else { text.ascii_lower_str() }
     let out = ""
     let start: u64 = 0
     let i: u64 = 0

@@ -3,7 +3,7 @@ namespace folio
 test "F4 cycles through fixed, mixed and relative anchors" {
     let b = load("")?
     let s = "=B7"
-    for target in ["\$B\$7","B\$7","\$B7","B7"] {
+    for target in ["$$B$$7","B$$7","$$B7","B7"] {
         let h = assist(b,s,s.len())?
         assert h.anchor == target && h.start == 1 && h.end == s.len()
         s = "=$target"
@@ -15,11 +15,11 @@ test "Anchor replacement picks one endpoint and preserves the sheet prefix" {
     let first = "=SUM('🐙! Dock'!b3"
     let text = "$first:C4,7"
     let left = assist(b,text,utf16_size(first))?
-    assert left.anchor == "\$B\$3" && left.start == utf16_size(first)-2
+    assert left.anchor == "$$B$$3" && left.start == utf16_size(first)-2
     let right = assist(b,text,utf16_size(first)+1)?
-    assert right.anchor == "\$C\$4" && right.end == utf16_size(first)+3
-    assert assist(b,"=SUM(C3:",6)?.anchor == "\$C\$3"
-    assert assist(b,"=A1",1)?.anchor == "\$A\$1"
+    assert right.anchor == "$$C$$4" && right.end == utf16_size(first)+3
+    assert assist(b,"=SUM(C3:",6)?.anchor == "$$C$$3"
+    assert assist(b,"=A1",1)?.anchor == "$$A$$1"
     assert assist(b,"=LOG10(",5)?.anchor == ""
     assert assist(b,"=\"A1\"",4)?.anchor == ""
 }

@@ -15,9 +15,9 @@ test "Imported text stays literal including leading equal signs" {
 }
 
 test "Shared formulas expand references instead of trusting caches" {
-    let b = import_row("<c r='A1'><v>4</v></c><c r='B1'><f t='shared' si='5' ref='B1:C1'>A1+\$A\$1</f><v>777</v></c><c r='C1'><f t='shared' si='5'/></c>")?
-    assert source(b,"C1")? == "=B1+\$A\$1"
-    assert get(mut b,"C1")?.n == 12
+    let b = import_row("<c r='A1'><v>4</v></c><c r='B1'><f t='shared' si='5' ref='B1:C1'>A1+$$A$$1</f><v>777</v></c><c r='C1'><f t='shared' si='5'/></c>")?
+    assert source(b,"C1")? == "=B1+$$A$$1"
+    assert get(mut b,"C1")?.n == 12.0
 }
 
 test "Invalid values and unsupported formulas identify the cell" {

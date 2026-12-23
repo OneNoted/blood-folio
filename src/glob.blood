@@ -13,7 +13,7 @@ fn has_glob(pattern: str) -> bool {
 }
 
 fn glob(pattern: str, value: str, mut work: u64) -> bool fails { Invalid } {
-    glob_at(pattern,value.to_ascii_uppercase(),0,false,mut work)?
+    glob_at(pattern,value.ascii_upper_str(),0,false,mut work)?
 }
 
 fn glob_at(pattern: str, text: str, offset: u64, prefix: bool, mut work: u64) -> bool fails { Invalid } {

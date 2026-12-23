@@ -7,7 +7,7 @@ fn agrees(expression: str, expected: f64, tolerance: f64) -> bool fails { Invali
 
 test "Annuities recover a periodic payment, balance and term" {
     let b = load("A1 6%\nA2 36\nA3 16000\nA4 -1000\nA5 =PMT(A1/12,A2,A3,A4)\nA6 =NPER(A1/12,A5,A3,A4)\nA7 =PV(A1/12,A2,A5,A4)\nA8 =FV(A1/12,A2,A5,A3)")?
-    assert get(mut b,"A5")?.n < -450
+    assert get(mut b,"A5")?.n < -450.0
     assert (get(mut b,"A6")?.n-36.0).abs() < 0.0000001
     assert (get(mut b,"A7")?.n-16000.0).abs() < 0.0000001
     assert (get(mut b,"A8")?.n+1000.0).abs() < 0.0000001

@@ -8,12 +8,14 @@ struct Visit {
     distance: u64 = 0
 }
 
+@derive(std.Json)
 pub struct Downstream {
     address: str
     via: str
     distance: u64
 }
 
+@derive(std.Json)
 pub struct Reach {
     source: str
     total: u64 = 0

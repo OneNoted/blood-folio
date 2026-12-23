@@ -20,7 +20,7 @@ fn width_chars(s: str) -> u64 {
     let amount = std.num.parse_f64(s[0..s.len()-2]) ?? return 0
     if !amount.is_finite() || amount <= 0.0 { return 0 }
     let unit = s[s.len()-2..s.len()]
-    let scale = 0.0
+    let scale: f64 = 0.0
     if unit == "in" { scale = 12.0 }
     if unit == "pt" { scale = 12.0/72.0 }
     if unit == "cm" { scale = 12.0/2.54 }
@@ -41,7 +41,7 @@ fn ods_format(mut reader: XmlReader, first: XmlEvent) -> str fails { Invalid } {
     loop {
         let e = next_xml(mut reader)?
         if e.kind == "end" && reader.stack.len() < level { break }
-        if e.kind == "text" && kind == "number:currency-style" && e.value == "\$" { format = "money" }
+        if e.kind == "text" && kind == "number:currency-style" && e.value == "$$" { format = "money" }
         if e.kind != "start" { continue }
         if e.value == "number:hours" && format == "date" { format = "datetime" }
         if e.value == "number:number" && kind == "number:number-style" {
@@ -64,19 +64,19 @@ fn read_odf_style(mut styles: OdsStyles, mut reader: XmlReader, e: XmlEvent) fai
         let kind = attr(e,"style:family")
         if kind != "table-cell" && kind != "table-column" { return }
         let code = attr(e,"style:data-style-name")
-        if code != "" { styles.codes.insert(name,code) }
+        if code != "" { styles.codes.insert(name.clone(),code) }
         let level = reader.stack.len()
         loop {
             let item = next_xml(mut reader)?
             if item.kind == "end" && reader.stack.len() < level { break }
             if item.kind != "start" { continue }
             if item.value == "style:table-column-properties" {
-                styles.widths.insert(name,width_chars(attr(item,"style:column-width")))
+                styles.widths.insert(name.clone(),width_chars(attr(item,"style:column-width")))
             } else if item.value == "style:table-cell-properties" {
-                let rgb = attr(item,"fo:background-color").to_ascii_uppercase()
+                let rgb = attr(item,"fo:background-color").ascii_upper_str()
                 let colors = palette()
                 for i in 0..colors.len() {
-                    if rgb == "#${colors[i]}" { styles.tones.insert(name,tone_names()[i+1]) }
+                    if rgb == "#${colors[i]}" { styles.tones.insert(name.clone(),tone_names()[i+1].clone()) }
                 }
             }
         }
@@ -94,7 +94,7 @@ fn odf_defaults(mut sheet: Sheet, mut defaults: OdsDefaults, styles: OdsStyles, 
     let name = attr(e,"table:default-cell-style-name")
     if name != "" && name != "Default" {
         if name.len() > 256 { fail Invalid { why: "invalid default cell style" } }
-        for col in defaults.column..end { defaults.cells.insert(col,name) }
+        for col in defaults.column..end { defaults.cells.insert(col,name.clone()) }
     }
     defaults.column = end
 }

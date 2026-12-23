@@ -9,10 +9,10 @@ fn descending_book(n: u64) -> Book fails { Invalid } {
 
 test "Cold and hot reads through a thousand lazy references agree after endpoint edits" {
     let b = descending_book(1000)?
-    assert get(mut b,"A1")?.n == 1010
+    assert get(mut b,"A1")?.n == 1010.0
     assert b.recalculations == 1001 && recalculate(mut b) == 0
     assert set_cell(mut b,"End!A1","20")? == 1001
-    assert get(mut b,"A701")?.n == 320 && get(mut b,"A1")?.n == 1020
+    assert get(mut b,"A701")?.n == 320.0 && get(mut b,"A1")?.n == 1020.0
     assert b.recalculations == 2002 && !b.scheduler.paused && b.scheduler.frames.len() == 0
 }
 
@@ -26,13 +26,13 @@ test "Dormant branches stay cold and cyclic stacks recover after edits" {
     assert info.cycle.len() == 134 && info.cycle[0] == "Run!A20" && info.cycle[133] == "Run!A20"
     assert display(get(mut b,"A1")?) == "#CYCLE!"
     let _ = set_cell(mut b,"End!A1","2")?
-    assert get(mut b,"A1")?.n == 152
+    assert get(mut b,"A1")?.n == 152.0
 }
 
 test "Traces suppress replayed argument reads and preserve expression depths" {
     let b = descending_book(40)?
     let info = explain(b,"A1")?
-    assert info.result.n == 50 && info.omitted == 0
+    assert info.result.n == 50.0 && info.omitted == 0
     assert info.steps.len() == 202
     let deepest: u64 = 0
     for step in info.steps {

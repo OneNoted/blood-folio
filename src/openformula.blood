@@ -4,7 +4,7 @@ fn odf_address(a: Area) -> str {
     let output = ""
     if a.tab != "" {
         let prefix = sheet_prefix(a.tab)
-        output.push("\$${prefix[0..prefix.len()-1]}")
+        output.push("$$${prefix[0..prefix.len()-1]}")
     }
     output.push(".${cell_name(a.start)}")
     if a.range { output.push(":.${cell_name(a.stop)}") }
@@ -18,7 +18,7 @@ fn odf_endpoint(text: str) -> Area fails { Invalid } {
         if text.byte(dot) == '.' { break }
     }
     if text == "" || text.byte(dot) != '.' { fail Invalid { why: "expected OpenFormula address" } }
-    let start = if text.starts_with("\$") { 1u64 } else { 0u64 }
+    let start = if text.starts_with("$$") { 1u64 } else { 0u64 }
     let tab = text[start..dot]
     let cell = text[dot+1..text.len()]
     let _ = address(cell)?
@@ -33,7 +33,7 @@ fn odf_range(s: str) -> Area fails { Invalid } {
     let a = odf_endpoint(parts[0])?
     if parts.len() == 2 {
         let last = odf_endpoint(parts[1])?
-        if last.tab != "" && last.tab.to_ascii_uppercase() != a.tab.to_ascii_uppercase() {
+        if last.tab != "" && last.tab.ascii_upper_str() != a.tab.ascii_upper_str() {
             fail Invalid { why: "3D ranges are unsupported" }
         }
         a.range = true
@@ -43,7 +43,7 @@ fn odf_range(s: str) -> Area fails { Invalid } {
 }
 
 fn odf_call(name: str, writing: bool) -> str fails { Invalid } {
-    let upper = name.to_ascii_uppercase()
+    let upper = name.ascii_upper_str()
     if writing && (upper == "CONCAT" || upper == "TEXTJOIN") { return "COM.MICROSOFT.$upper" }
     if !writing {
         if upper == "COM.MICROSOFT.CONCAT" { return "CONCAT" }
@@ -74,7 +74,7 @@ fn write_openformula(book: Book, cell: Cell) -> str fails { Invalid } {
                 out.push("[${odf_address(a)}]")
                 continue
             }
-            let upper = name.to_ascii_uppercase()
+            let upper = name.ascii_upper_str()
             if upper == "TRUE" || upper == "FALSE" {
                 out.push("$upper()")
                 continue

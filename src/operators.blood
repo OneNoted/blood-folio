@@ -12,7 +12,7 @@ fn numeric(v: Value) -> Value {
 fn truth(v: Value) -> Value {
     if v.tag == "error" || v.tag == "boolean" { return v.clone() }
     if v.tag == "text" {
-        let s = v.text.to_ascii_uppercase()
+        let s = v.text.ascii_upper_str()
         if s == "TRUE" || s == "FALSE" { return boolean(s == "TRUE") }
         return error("#VALUE!")
     }
@@ -37,7 +37,7 @@ fn rank(v: Value) -> i64 {
 fn compare(a: Value, b: Value) -> i64 {
     if a.tag != "blank" && b.tag != "blank" && rank(a) != rank(b) { return rank(a)-rank(b) }
     if a.tag == "text" || b.tag == "text" {
-        return compare_text(a.text.to_ascii_uppercase(),b.text.to_ascii_uppercase())
+        return compare_text(a.text.ascii_upper_str(),b.text.ascii_upper_str())
     }
     if a.n < b.n { return -1 }
     if a.n > b.n { return 1 }

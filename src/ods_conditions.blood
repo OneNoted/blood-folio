@@ -31,7 +31,7 @@ fn parse_condition(s: str) -> str fails { Invalid } {
         let prefix = "of:cell-content-is-$code() and cell-content-is-between("
         if kind == "length" { prefix = "of:cell-content-text-length-is-between(" }
         if !s.starts_with(prefix) { continue }
-        let parts = s[prefix.len()..s.len()-1].replace(";",",").split(",")
+        let parts = s[prefix.len()..s.len()-1].clone().replace(";",",").split(",")
         if parts.len() != 2 { fail Invalid { why: "expected two constant bounds" } }
         return imported_rule_spec(kind,parts[0].trim(),parts[1].trim())?
     }
@@ -79,8 +79,8 @@ fn join_rule_spans(mut sheet: Sheet, mut ids: Vec<str>, styles: OdsStyles, spans
         }
         if joined { continue }
         let spec = styles.validations.lookup(span.id) ?? fail Invalid { why: "missing validation '${span.id}'" }
-        let region = Rect { tab: 0, top: top, bottom: bottom, left: span.left, right: span.right }
-        register_rule(mut sheet,parse_rule(region,spec)?)?
+        let bounds = Rect { tab: 0, top: top, bottom: bottom, left: span.left, right: span.right }
+        register_rule(mut sheet,parse_rule(bounds,spec)?)?
         ids.push(span.id.clone())
     }
 }

@@ -3,9 +3,9 @@ namespace folio
 test "Day fractions support overflow and extraction with near-second rounding" {
     assert calculate("TIME(24,30,0)")?.n == 1.0/48.0
     assert calculate("TIMEVALUE(\"12:00\")")?.n == 0.5
-    assert calculate("HOUR(45000+TIME(13,60,5))")?.n == 14
-    assert calculate("MINUTE(\"09:05:14\")")?.n == 5
-    assert calculate("SECOND(DATE(2026,1,1)+TIME(13,30,59))")?.n == 59
+    assert calculate("HOUR(45000+TIME(13,60,5))")?.n == 14.0
+    assert calculate("MINUTE(\"09:05:14\")")?.n == 5.0
+    assert calculate("SECOND(DATE(2026,1,1)+TIME(13,30,59))")?.n == 59.0
     assert display(calculate("TIME(0,0,-1)")?) == "#NUM!"
     assert display(calculate("TIMEVALUE(\"25:02\")")?) == "#VALUE!"
     assert display(calculate("HOUR(#N/A)")?) == "#N/A"

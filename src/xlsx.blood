@@ -48,7 +48,7 @@ fn add_catalog(mut writer: PackageWriter, book: Book) fails { Invalid } {
 
 pub fn xlsx(mut book: Book) -> Vec<u8> fails { Invalid } {
     if book.sheets.len() == 0 { fail Invalid { why: "expected a workbook with sheets" } }
-    let writer = PackageWriter {}
+    let writer = PackageWriter { archive: zip.Archive.new() }
     add_catalog(mut writer,book)?
     let order = cell_order(book)
     let pos: u64 = 0

@@ -14,7 +14,7 @@ pub fn edit_rule(mut book: Book, location: str, spec: str, remove: bool) fails {
         let other = next.rules[i].area
         if !overlaps(area,other) { continue }
         if !same_area(area,other) { fail Invalid { why: "select the exact validation range ${translate(other,0,0)?}" } }
-        if remove { let _ = next.rules.remove(i) }
+        if remove { let _ = try next.rules.remove(i) }
         else { next.rules[i] = parse_rule(r,spec)? }
         found = true
         break

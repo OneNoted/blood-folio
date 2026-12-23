@@ -14,11 +14,11 @@ test "Spread rejects insufficient data and ignores text and booleans in ranges" 
     assert display(get(mut b,"A1")?) == "#DIV/0!" && display(get(mut b,"A2")?) == "0"
     assert display(calculate("STDEVP(B1:B3)")?) == "#DIV/0!"
     assert display(calculate("VARP(1,NA())")?) == "#N/A"
-    assert calculate("VARP(TRUE,\"3\")")?.n == 1
+    assert calculate("VARP(TRUE,\"3\")")?.n == 1.0
 }
 
 test "Standard deviation survives variance overflow" {
     assert display(calculate("VARP(-1e200,1e200)")?) == "#NUM!"
     let x = calculate("STDEVP(-1e200,1e200)")?
-    assert x.tag == "number" && x.n == 1e200
+    assert x.tag == "number" && x.n == 1.0e200
 }
