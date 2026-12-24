@@ -62,7 +62,7 @@ table() {
 }
 
 : > "$parts/beside"
-"$folio" impact examples/harbor.folio Rates!B5 | sed 1d > "$parts/follows"
+"$folio" impact examples/harbor.folio Rates!B5 | awk 'NR > 1 { print $1 }' > "$parts/follows"
 table examples/harbor.folio Rates "A B" 7 > "$parts/rates"
 
 "$folio" csv examples/harbor.folio Editions!G1:G18 | tr -d '\r' | awk '
@@ -150,7 +150,7 @@ show() {
 cd "$root"
 rm -r "$parts/desk" "$parts/places" "$parts/labels" "$parts/follows" "$parts/beside"
 
-set -- -e "s/{{size}}/$((($(wc -c < "$out/folio.wasm") + 5000) / 10000 * 10))/" -e "s/{{count}}/$count/" -e "s|{{choices}}|$(cat "$parts/choices")|"
+set -- -e "s/{{size}}/$(awk -v bytes="$(wc -c < "$out/folio.wasm")" 'BEGIN { printf "%.1f", bytes / 1000000 }')/" -e "s/{{count}}/$count/" -e "s|{{choices}}|$(cat "$parts/choices")|"
 rm "$parts/choices"
 for part in "$parts"/*; do
     name=$(basename "$part")

@@ -23,6 +23,7 @@
 <link rel="apple-touch-icon" href="touch.png">
 <link rel="manifest" href="folio.webmanifest">
 <link rel="preload" href="asap.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="folio.wasm" as="fetch" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="folio.js">
 <link rel="modulepreload" href="sheet.js">
@@ -174,7 +175,7 @@ blood build -o build/folio</code></pre>
   <h2>How it works</h2>
   <div class="text">
     <p>Folio is written in <a href="https://blood-lang.org">Blood</a>, a young language in which a function has to say if it touches files, the clock or the network, and the compiler checks that. The engine has no such function. It turns a workbook and an edit into the next workbook, so undo is just the one before.</p>
-    <p>The program and this page are thin layers around it. The page runs it as WebAssembly, {{size}} KB before compression. A chain of 20,000 cells that each need the one before is calculated in under 30 ms.</p>
+    <p>The program and this page are thin layers around it. The page runs it as WebAssembly, {{size}} MB before compression. A chain of 20,000 cells that each need the one before is calculated in under 30 ms.</p>
     <p><a href="https://github.com/OneNoted/blood-folio/tree/main/folio">Read the engine</a></p>
   </div>
   <div class="text">
@@ -200,7 +201,7 @@ const file = folio.save("xlsx")</code></pre>
 </section>
 
 <section id="siblings">
-  <h2>Neighbours</h2>
+  <h2>Other tools for your data</h2>
   <ul class="list">
     <li><a href="https://onenoted.github.io/blood-quarry/">Quarry</a> runs SQL on CSV files, for when a table has outgrown a sheet.</li>
     <li><a href="https://onenoted.github.io/blood-galley/">Galley</a> turns plain text into a typeset PDF, for the report around the numbers.</li>

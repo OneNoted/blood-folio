@@ -5,16 +5,13 @@ import {functions} from "./functions.js"
 import {leave} from "./carry.js"
 
 const $ = id => document.getElementById(id)
-const [folio,bakery,book] = await Promise.all([
-  loadFolio(fetch("folio.wasm")),
-  loadFolio(fetch("folio.wasm")),
-  fetch("harbor.folio").then(response => response.arrayBuffer()),
-])
+const [engine,book] = await Promise.all(["folio.wasm","harbor.folio"].map(async name => (await fetch(name)).arrayBuffer()))
+const folio = await loadFolio(engine)
 folio.open("folio",new Uint8Array(book))
 let refresh = () => {}
 const sheet = new Sheet(folio,() => refresh())
 refresh = goal(sheet)
-functions(bakery)
+functions(await loadFolio(engine))
 
 async function carry(name,file) {
   await leave(name,file)
@@ -27,7 +24,7 @@ async function open(file) {
   $("file-note").textContent = "Reading "+file.name
   try {
     if (!["xlsx","ods","csv","tsv","folio"].includes(kind)) throw new Error("choose an .xlsx, .ods, .csv, .tsv or .folio file")
-    const reader = await loadFolio(fetch("folio.wasm"))
+    const reader = await loadFolio(engine)
     reader.open(kind,new Uint8Array(await file.arrayBuffer()))
     await carry(file.name,file)
   } catch (error) {

@@ -231,7 +231,7 @@ export class Sheet {
     entry.readOnly = false
     entry.onkeydown = event => {
       if (event.key==="Enter") this.#commit(0,event.shiftKey ? -1 : 1)
-      else if (event.key==="Tab") this.#commit(event.shiftKey ? -1 : 1,0)
+      else if (event.key==="Tab" && entry.value!==(this.#cells.get(this.#chosen)?.input ?? "")) this.#commit(event.shiftKey ? -1 : 1,0)
       else if (event.key==="Escape") {
         this.#tds.get(this.#chosen).focus()
         this.#mark()
