@@ -1,146 +1,108 @@
 # Folio
 
-An offline spreadsheet with a Blood calculation engine, browser editor and command line. Work across linked sheets, trace dependencies and exchange live formulas with XLSX and ODS.
+[![CI](https://github.com/OneNoted/blood-folio/actions/workflows/ci.yml/badge.svg)](https://github.com/OneNoted/blood-folio/actions/workflows/ci.yml)
 
-![Folio showing the Harbor editions workbook with a selection chart](docs/editor.png)
+Folio is an offline spreadsheet for the browser and the command line. It opens and saves Excel, OpenDocument and CSV files, and shows where every number comes from.
 
-## Build
+[**Try the live sheet**](https://onenoted.github.io/blood-folio/) · [Editor](https://onenoted.github.io/blood-folio/editor/) · [Guides](docs) · [Downloads](https://github.com/OneNoted/blood-folio/releases/latest)
 
-Install [Blood](https://blood-lang.org). The tasks in [mise.toml](mise.toml) are optional short names for the same commands.
+[![A sheet of twelve print editions. The sale price is selected on a second sheet, and the 39 cells that follow from it are green](docs/folio.webp)](https://onenoted.github.io/blood-folio/)
+
+## What you can do with it
+
+- **Open a spreadsheet without uploading it.** Drop an `.xlsx`, `.ods` or `.csv` file on the [editor](https://onenoted.github.io/blood-folio/editor/). It is read in the page, and after the first visit the page works without a connection.
+- **See what follows from a number.** Change a price and every cell that depends on it, also on other sheets, is calculated again. `folio impact book.xlsx B5` lists them.
+- **Find out why a sheet is wrong.** `folio audit book.xlsx` lists errors, broken references, circular references and values that break a rule. `folio trace` shows each step behind a result. See [Checking a workbook](docs/checking.md).
+- **Start from the result.** `folio seek` finds the input that gives the number you want, and `folio sweep` tries a whole table of inputs. See [What if](docs/what-if.md).
+- **Work on spreadsheets in scripts.** Convert files, replace text, or run a script of edits that stops if a cell does not show what you expect. See [Command line and scripts](docs/scripts.md).
+- **Use 133 functions**, from SUM to XLOOKUP, NETWORKDAYS, FORECAST and IRR. See [Formulas](docs/formulas.md).
+
+## Install
+
+**In the browser:** open <https://onenoted.github.io/blood-folio/>.
+
+**As a program:** download it from the [latest release](https://github.com/OneNoted/blood-folio/releases/latest) for Linux (`folio-linux-x86_64.tar.gz`, `folio-linux-arm64.tar.gz`) or macOS (`folio-macos-arm64.tar.gz`), and unpack it. It is a single file.
+
+**From source:** install [Blood](https://blood-lang.org), which needs Clang 16 or newer.
 
 ```sh
+curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/OneNoted/blood-folio
+cd blood-folio
 blood pkg update
-mkdir -p build && blood build -o build/folio
-build/folio --help
-blood test
+mkdir -p build
+blood build -o build/folio
 ```
 
-## Browser editor
-
-Run `mise run editor` and open the printed address. It builds the page into `build/site`, which any static web server can host. The page starts with [Harbor editions](examples/harbor.folio), and **Open** reads a file of yours. The same Blood engine as in the command line runs in the page as WebAssembly and holds the workbook in memory. Download changes before closing the page. Your original file stays untouched.
-
-Type to replace a cell, press F2 to edit or use the formula bar. Drag a range for statistics and a chart. Click a single cell to trace its dependencies. Use the address box to jump beyond the current 60 × 24 window. The [editor guide](docs/releases/v0.5.0.md) covers formatting and clipboard behavior. `mise run browser` needs Chromium and runs in a temporary profile.
-
-## Estimate a print run
-
-Run `build/folio csv examples/press.folio` to calculate [three editions](examples/press.folio) using material and selling prices on a second sheet. The shop needs 255 sheets, has 45 left over and expects a surplus of 624.90 if every copy sells. Change Rates B6 to 200 to see the status change to Order paper.
+## A first session
 
 ```sh
-build/folio calc '=ROUND(120*(0.4+0.12*2)+18,2)'
-build/folio get examples/press.folio F5 B7 B8
-build/folio get examples/press.folio D2 --show input
-build/folio csv examples/press.folio 'Rates!A1:B6'
+export PATH="$PWD/build:$PATH"
 ```
 
-`get` prints one result per address. `--show input` prints the raw input and `--show label` the formatted result. `csv` exports calculated values with CRLF row endings. A missing range selects the first sheet’s used rectangle. Unqualified addresses refer to the first sheet on the command line and the containing sheet in a formula.
+[press.folio](examples/press.folio) estimates three print runs. Turn it into an Excel file and ask for the surplus and the status of the paper:
 
-## Write a workbook
-
-```text
-[Order]
-A1 Copies
-B1 30
-A2 Total
-B2 =B1*'Price list'!$B$1
-
-[Price list]
-A1 Each
-B1 3.50
+```
+$ folio convert examples/press.folio estimate.xlsx
+$ folio get estimate.xlsx F5 B8
+624.9
+Ready
 ```
 
-Each nonempty row is a sheet header or a cell address followed by whitespace and input. Omit the first header to start in Sheet1. Surround sheet names containing spaces with single quotes in formulas and double any apostrophe inside. Assign each location once. Input is trimmed. Use an initial apostrophe for literal text such as `'007` or `'=not a formula`. Other inputs can be decimals, percentages, TRUE, FALSE, errors, plain text or formulas beginning with =.
+Why does it say Ready?
 
-Formulas use double-quoted strings, arithmetic operators, postfix percent, comparisons and & for concatenation. Operators of equal precedence associate left to right. Unary signs bind before powers. Use SUM, PRODUCT, MIN, MAX, AVERAGE, COUNT, COUNTA, COUNTBLANK, ROUND, IF and IFERROR. Aggregates ignore referenced text and logical values for arithmetic. IF calculates only the selected branch. A circular reference reports #CYCLE! and cannot be masked by IFERROR. Calculation errors are cell values. Invalid source files and command arguments exit with status 2.
-
-## Scope
-
-Numbers are binary64. Rounding can differ from decimal arithmetic near ties. Text comparisons and sheet lookup ignore ASCII case. A workbook can have up to 256 sheets and 100,000 stored cells on a sparse A1 to XFD1048576 grid. Each aggregate or CSV selection accepts up to 100,000 locations. Formulas have limits of 1,024 nodes and 64 nested levels. Deep dependency chains use an explicit stack. Workbooks and CSV output are limited to 16 MiB. CSV contains literal text as entered, so review untrusted input before opening exported CSV in software that interprets formulas.
-
-`mise run libreoffice` compares 609 formulas and six workbooks with LibreOffice.
-
-## Editing
-
-Run the last command below for a complete scenario. The [editing guide](docs/releases/v0.2.0.md) covers incremental calculations, range copies and script assertions.
-
-```sh
-build/folio trace examples/press.folio D2
-build/folio impact examples/press.folio Rates!B3
-build/folio run examples/press.folio examples/reprint.plan build/reprint.folio
+```
+$ folio trace estimate.xlsx B8 | tail -6
+    'Print runs'!B5  read  255
+    'Print runs'!B7  -  45
+  'Print runs'!B7  read  45
+  'Print runs'!B8  <  FALSE
+  'Print runs'!B8  IF()  Ready
+= Ready
 ```
 
-The native writer sorts cells by row and column, preserving sheet order and formulas. Use the escaped form `A1: "text\nwith a line break"` for inputs with significant outer whitespace, tabs or line breaks. It accepts backslash escapes for double quote, backslash, n, r and t.
+There are 45 sheets left. In another workbook, which sale price makes the first edition earn 600?
 
-## OpenDocument interchange
-
-Use `build/folio convert examples/market.folio settlement.ods` to export a linked spreadsheet, or open .ods files directly in the editor and CLI. Keep the original file when converting. The [OpenDocument guide](docs/releases/v0.19.0.md) covers supported formats and omitted features.
-
-## XLSX interchange
-
-```sh
-build/folio convert examples/press.folio estimate.xlsx
-build/folio get estimate.xlsx F5
-build/folio run estimate.xlsx examples/reprint.plan revised.xlsx
-build/folio convert revised.xlsx revised.folio
+```
+$ folio seek examples/harbor.folio G2 'Rates!B5' 600 1 10
+matched: Rates!B5 = 4.927741935483871 gives Editions!G2 = 600, off by 0
 ```
 
-All commands can open .xlsx files. Use a fresh destination. Folio preserves supported cell values and formulas, including a limited set of styles and widths. Other workbook features can be lost. See the [interchange guide](docs/releases/v0.3.0.md) for limitations and the independent LibreOffice recalculation test.
+And what does it earn at other prices, if 110, 140 or 170 copies sell?
 
-## Tables and editor integration
+```
+$ folio sweep examples/harbor.folio G2 D2 110 170 3 'Rates!B5' 4 6 3
+Editions!D2,Rates!B5=4,Rates!B5=5,Rates!B5=6
+110,276.2,386.2,496.2
+140,396.2,536.2,676.2
+170,516.2,686.2,856.2
+```
 
-Open a CSV or TSV file wherever you would use a workbook path. To populate an existing model, use `build/folio paste examples/press.folio Rates!B2 prices.csv result.xlsx`. Automatic import keeps formulas literal. See the [table and selection guide](docs/releases/v0.4.0.md) for other modes.
+## How it works
 
-Use `inspect FILE RANGE` for statistics. Every report command prints JSON with `--json`. The [engine guide](docs/engine.md) shows how a web page keeps a workbook, its results and its undo history in memory.
+| Folder | What is in it |
+|---|---|
+| [folio](folio) | The engine: `grid` has addresses and styles, `formula` parses, `calc` calculates, `book` edits, `study` answers questions, `files` reads and writes |
+| [cli](cli) | The program. Its commands are types, and `cli` derives the parser and the help from them |
+| [wasm](wasm) | The library for web pages, with a small [JavaScript class](docs/engine.md) around it |
+| [site](site) | The page and the editor |
 
-## Lookups and conditional summaries
+If you came to read [Blood](https://blood-lang.org), start with [settle.blood](folio/calc/settle.blood). A formula is a pure function of a workbook that does not change. When it meets a cell that has no result yet, it stops, and the loop around it calculates that cell first. So a chain of 20,000 cells needs no deep recursion. A function that touches files, the clock or the network has to say so in its signature, and the compiler checks that. The engine has no such function.
 
-Run `build/folio csv examples/dispatch.folio` or open that file in the editor for an eight-stop delivery manifest. The [lookup guide](docs/releases/v0.6.0.md) covers exact and approximate matches, INDEX, conditional totals, wildcards, logic and reference functions.
+`mise run test` runs the tests, some of them on random workbooks and random edits. `mise run libreoffice` compares 609 formulas with LibreOffice and sends the examples through it and back. `mise run site` builds the page into `build/site`.
 
-## Arrange rows, columns and sheets
+## Limits
 
-Use the Arrange menu or run `build/folio run examples/dispatch.folio examples/priority.plan` for a scripted copy, sort, insertion and rename. The [structural editing guide](docs/releases/v0.7.0.md) explains how references move and when edits fail.
+- Files keep values, formulas, names, number formats, column widths and input rules. Charts, comments, macros and most colours are lost, so keep the original. See [Files](docs/files.md).
+- No merged cells, pivot tables or array formulas. Some workbooks are refused because of them, with the reason.
+- At most 100,000 cells and 16 MB in a workbook.
+- Files are checked against LibreOffice, not against Excel.
+- Blood is pre-alpha, and Folio is as young.
 
-## Schedules
+## More
 
-Open `examples/bindery.folio` in the editor or run `build/folio run examples/bindery.folio examples/closure.plan` to see holiday-aware deadlines. Use `get FILE CELL --show label` for formatted results and `get` alone for numeric serials. The [calendar guide](docs/releases/v0.8.0.md) covers date and time entry, month boundaries and business days.
-
-## Named ranges
-
-Run `build/folio run examples/market.folio examples/market.plan` or open `examples/market.folio` in the editor and type Tickets in the address box. Use **Arrange → Named ranges** to choose, rename or reassign a range. The [names guide](docs/releases/v0.9.0.md) covers formula uses, scripted edits, tracing, and Excel import limits.
-
-## Cleaning imported records
-
-Try `build/folio run examples/crates.csv examples/crates.plan` to turn a mixed CSV manifest into packing labels. The [text guide](docs/releases/v0.10.0.md) covers Unicode positions, case mapping, cleanup, joins, replacement, search and export.
-
-## Statistics and charts
-
-Run `build/folio run examples/calibration.folio examples/calibration.plan` for a printing-time estimate. Open `examples/calibration.folio` in the editor and select A2:B13 to explore the fitted line. See the [statistics guide](docs/releases/v0.11.0.md) for histogram bins, paired observations and workbook formulas.
-
-## Formula tools
-
-Use **ƒx** in the editor or `build/folio functions regression` to search by purpose. Press F4 over a reference to cycle anchors and F9 to preview a draft. The [formula editing guide](docs/releases/v0.12.0.md) covers suggestions, keyboard use and dependency impact.
-
-## Find and replace
-
-Press Ctrl F in the grid or try `build/folio find examples/dispatch.folio Dock`. The [search guide](docs/releases/v0.13.0.md) covers previews, scoped replacement and simultaneous dictionary mapping.
-
-## Diagnose formulas
-
-Open `examples/checklist.folio` in the editor for a broken estimate. Choose **Arrange → Review workbook**, or select a cell to inspect Trace, Impact and Audit in Details. The [diagnostics guide](docs/releases/v0.14.0.md) covers live cycles, static graph paths and the repair script.
-
-## Validate inputs
-
-Open `examples/intake.folio` in the editor and choose a destination in column B. Use **Arrange → Validate inputs** to set ranges, or list them with `build/folio rules examples/intake.folio`. The [validation guide](docs/releases/v0.15.0.md) covers batch acceptance, audits and Excel restrictions.
-
-## Measure recalculation
-
-Run `build/folio profile examples/intake.folio D2 45` to see which formulas would recalculate after changing the copy count. Use **Work** in workbook review for a clickable ranking. Scripts accept `profile`, `profile CELL` and `profile-edit CELL INPUT` for a tabular report. See the [profiling guide](docs/releases/v0.16.0.md) for the meaning of the counters.
-
-## Model periodic cash flows
-
-Open `examples/kiln.folio` in the editor for a fictional studio’s two-year kiln study. Run `build/folio run examples/kiln.folio examples/kiln.plan` to check a production change and a zero-interest scenario. The [cash-flow guide](docs/releases/v0.17.0.md) covers ten functions, signs, timing and numerical limits.
-
-## What-if analysis
-
-Select a formula and choose **Arrange → What if** to vary one or two inputs or seek a particular output. The [scenario guide](docs/releases/v0.18.0.md) has examples.
-
-![A two-input sensitivity grid](docs/study.png)
+- [Changelog](CHANGELOG.md)
+- [Quarry](https://github.com/OneNoted/blood-quarry) runs SQL on CSV files, for when a table has outgrown a sheet.
+- [Galley](https://github.com/OneNoted/blood-galley) turns plain text into a typeset PDF, for the report around the numbers.
+- [All projects of this collection](https://github.com/OneNoted/blood-transfusions-boogaloo)
