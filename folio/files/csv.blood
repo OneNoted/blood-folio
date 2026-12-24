@@ -1,17 +1,19 @@
 namespace folio
 
-pub fn Book.to_csv(mut book: Book, range: Option<str>) -> str fails { Error } {
+pub fn Book.to_csv(mut book: Book, range: Option<str>) -> str fails { Error } { book.to_table(range, ',')? }
+
+fn Book.to_table(mut book: Book, range: Option<str>, separator: u8) -> str fails { Error } {
     let .Some(chosen) = book.selection(range)? else { return "" }
     let selection = book.trimmed(chosen)
     check_size(selection)?
     let out = std.bytes.Bytes.new()
-    let options = csv.Options.rfc4180()
+    let options = csv.Options { delimiter: separator, ..csv.Options.rfc4180() }
     for index in 0..selection.block.len() {
         let place = selection.place(index)
-        if place.at.column > selection.block.left { out.push_byte(',') }
+        if place.at.column > selection.block.left { out.push_byte(separator) }
         csv.write_field(mut out, result_text(book.result(place)), options)
         if place.at.column == selection.block.right { out.push_str("\r\n") }
-        if out.len() > MAX_BYTES { fail .Limit { what: "bytes of CSV", most: MAX_BYTES } }
+        if out.len() > MAX_BYTES { fail .Limit { what: "bytes in a table", most: MAX_BYTES } }
     }
     out.into_str() ?? fail damaged("", "not UTF-8 text")
 }

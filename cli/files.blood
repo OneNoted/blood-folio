@@ -40,13 +40,16 @@ priv fn read_table(path: str) -> folio.Table needs { std.sys.Fs, std.sys.Stdio }
 
 priv fn write_book(move book: folio.Book, path: str) needs { std.sys.Fs } fails { Fault, folio.Error, std.sys.IoError } {
     let kind = folio.FileKind.of_path(path) ?? fail Fault.Usage("$path needs an ending: .folio, .xlsx, .ods or .csv")
-    replace_file(path, book.to_file(kind)?)?
+    let bytes = book.to_file(kind)?
+    if (try std.sys.Fs.stat(path)).is_ok() { replace_file(std.sys.Fs.resolve(path)?, bytes)? } else { write_file(path, bytes, NEW_FILE)? }
 }
 
-priv fn replace_file(link: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let known = (try std.sys.Fs.stat(link)).ok()
-    let path = if known.is_some() { std.sys.Fs.resolve(link)? } else { link.clone() }
-    let mode = if known is .Some(_) { std.sys.Fs.stat(path)?.mode.to_u32() & PERMISSIONS } else { NEW_FILE }
+priv fn replace_file(path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.close_quiet(std.sys.Fs.open(path, .ReadWrite)?)
+    write_file(path, bytes, std.sys.Fs.stat(path)?.mode.to_u32() & PERMISSIONS)?
+}
+
+priv fn write_file(path: str, bytes: [u8], mode: u32) needs { std.sys.Fs } fails { std.sys.IoError } {
     let staged = std.sys.AtomicFile.create(path, mode)?
     if (try staged.write_all(bytes)) is .Err(error) {
         staged.abort()

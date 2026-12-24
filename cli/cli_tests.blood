@@ -39,6 +39,8 @@ test "every file format converts into every other" {
         assert std.sys.Fs.read_text("c.folio")? == SHOP.replace("Rates!B1", "Rates!$$B$$1").replace("[Rates]", "\n[Rates]")
         assert call(["convert", "c.folio", "d.csv"])?.code == 0
         assert std.sys.Fs.read_text("d.csv")? == "Copies,30\r\nTotal,105\r\n"
+        assert call(["convert", "c.folio", "e.tsv"])?.code == 0
+        assert std.sys.Fs.read_text("e.tsv")? == "Copies\t30\r\nTotal\t105\r\n"
     }
 }
 

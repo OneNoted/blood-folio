@@ -24,8 +24,8 @@ pub fn Book.to_file(mut book: Book, kind: FileKind) -> Vec<u8> fails { Error } {
         .Xlsx => book.to_xlsx()?,
         .Ods => book.to_ods()?,
         .Folio => std.bytes.of_str(book.to_text()?),
-        .Csv => std.bytes.of_str(book.to_csv(.None)?),
-        .Tsv => fail .Unsupported("saving as TSV"),
+        .Csv => std.bytes.of_str(book.to_table(.None, ',')?),
+        .Tsv => std.bytes.of_str(book.to_table(.None, '\t')?),
     }
 }
 
