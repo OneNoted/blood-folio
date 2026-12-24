@@ -1,6 +1,6 @@
 # Folio in a web page
 
-`web/build.sh` builds the Blood engine as `folio.wasm`. [folio.js](../wasm/folio.js) loads it.
+`site/build.sh` builds the Blood engine as `folio.wasm`. [folio.js](../wasm/folio.js) loads it.
 
 ```js
 import {loadFolio} from "./folio.js"
@@ -60,4 +60,4 @@ The history has a `revision` and the number of steps that `undo` and `redo` can 
 | duplicate_sheet | sheet, name |
 | remove_sheet | sheet |
 
-A `search` has `text`, `within`, `match_case`, `whole_cell` and `range`. A `work` is `{kind:"workbook"}`, `{kind:"cell",cell:"B2"}` or `{kind:"change",cell:"B2",input:"45"}`. `across`, `down` and `goal` have the fields that [scenario.js](../web/scenario.js) fills in. The caret of `assist` counts UTF-16 code units, as a text field does.
+A `search` has `text`, `within`, `match_case`, `whole_cell` and `range`. A `work` is `{kind:"workbook"}`, `{kind:"cell",cell:"B2"}` or `{kind:"change",cell:"B2",input:"45"}`. `across`, `down` and `goal` have the fields that [scenario.js](../site/editor/scenario.js) fills in. The caret of `assist` counts UTF-16 code units, as a text field does.
