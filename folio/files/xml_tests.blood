@@ -1,0 +1,45 @@
+namespace folio
+
+test "XML is read with its path, attributes and text" {
+    let r = XmlReader.new("<?xml version='1.0'?><s><a r:id = '1&gt;0'/><b>3&#38;4<![CDATA[<]]></b></s>")
+    assert r.next()? is .Start("s")
+    assert r.next()? is .Start("a") && r.attribute("r:id")? == .Some("1>0") && r.path == "/s/a"
+    assert r.next()? is .End("a") && r.path == "/s"
+    assert r.next()? is .Start("b") && r.next()? is .Text("3&4") && r.next()? is .Text("<")
+    assert r.next()? is .End("b") && r.next()? is .End("s") && r.next()? is .Done
+}
+
+priv fn read_all(text: str) fails { Error } {
+    let reader = XmlReader.new(text)
+    while !(reader.next()? is .Done) {}
+}
+
+test "Malformed XML and document types are refused" {
+    let deep = "${"<a>".repeat(65)}${"</a>".repeat(65)}"
+    for text in ["", "<s></b>", "<e/><r/>", "<x>", "<!DOCTYPE r><r/>", "<a b='2' b='3'/>", "<a b='2'c='3'/>", "<a b=>", "<c>&bad;</c>", deep] {
+        assert (try read_all(text)) is .Err(.Damaged { part: "XML", .. })
+    }
+}
+
+test "Written XML escapes what it must and leaves out empty attributes" {
+    let m = Markup.new()
+    m.open("a", [("k", "\"<&"), ("none", "")])
+    m.element("b", [], "1 < 2 & 3")
+    m.leaf("c", [])
+    m.close("a")
+    assert m.bytes.to_str()? == "<a k=\"&quot;&lt;&amp;\"><b>1 &lt; 2 &amp; 3</b><c/></a>"
+}
+
+test "Packages keep their parts, and name the one that is missing or damaged" {
+    let package = Package.new()
+    package.add_stored("xl/a", "Sjö")?
+    package.add_stored("xl/b", "")?
+    let bytes = package.to_bytes()
+    let copy = Package.open(bytes)?
+    assert copy.part("xl/a")? == "Sjö" && copy.part("xl/b")? == "" && copy.has("xl/b") && !copy.has("c")
+    assert (try copy.part("c")) is .Err(.Damaged { part: "c", .. })
+    bytes[34] = 0
+    assert (try Package.open(bytes)?.part("xl/a")) is .Err(.Damaged { part: "xl/a", .. })
+    assert (try Package.open([])) is .Err(.Damaged { .. })
+    assert (try Book.from_xlsx(Package.new().to_bytes())) is .Err(.Damaged { part: "xl/_rels/workbook.xml.rels", .. })
+}

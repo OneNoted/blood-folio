@@ -1,0 +1,56 @@
+namespace folio
+
+priv fn moved_formula(source: str, rows: i64, columns: i64) -> str fails { Error } {
+    Formula.from_str(source)?.moved(source, rows, columns)
+}
+
+test "Moving a formula touches its references and nothing else" {
+    let source = "=if(A1>=.5, SUM('Sam''s day'!B$$2:C5), \"A1\"\"B2\")"
+    assert moved_formula(source, 2, 1)? == "=if(B3>=.5, SUM('Sam''s day'!C$$2:D7), \"A1\"\"B2\")"
+    assert moved_formula("=$$A5+A$$1+B3", -1, -1)? == "=$$A4+#REF!+A2"
+    assert moved_formula("=LOG10(a2)+1.2e+3", 0, 1)? == "=LOG10(B2)+1.2e+3"
+    assert moved_formula("=SUM(Flags)+A1", 1, 1)? == "=SUM(Flags)+B2"
+}
+
+test "Comparisons bind weaker than joining and arithmetic" {
+    let formula = Formula.from_str("=2+3*4^2% & 7<>TRUE")?
+    assert formula.node(formula.root) is .Binary { operator: .NotEqual, .. }
+    let .Binary { left, .. } = formula.node(formula.root) else { assert false; return }
+    assert formula.node(left) is .Binary { operator: .Join, .. }
+}
+
+test "Syntax errors say what was expected and where" {
+    assert (try Formula.from_str("=")) is .Err(.Syntax { expected: "a value", at: 1 })
+    assert (try Formula.from_str("=1 2")) is .Err(.Syntax { at: 3, .. })
+    assert (try Formula.from_str("=((5)")) is .Err(.Syntax { expected: "a closing parenthesis", at: 5 })
+    assert (try Formula.from_str("=\"open")) is .Err(.Syntax { expected: "a closing quote", at: 6 })
+    for source in ["=1e+", "=a1:", "=a1+", "=IF(1,)", "=1|0", "='open!C2", "=.", "=€"] {
+        assert (try Formula.from_str(source)) is .Err(.Syntax { .. })
+    }
+}
+
+test "Nesting and size have limits" {
+    let deep = "${"(".repeat(64)}1${")".repeat(64)}"
+    assert Formula.from_str(deep)?.nodes.len() == 1
+    assert (try Formula.from_str("($deep)")) is .Err(.Limit { most: 64, .. })
+    assert (try Formula.from_str("1${"+1".repeat(600)}")) is .Err(.Limit { .. })
+}
+
+test "Every function in the directory is found by name and calculates its example" {
+    let b = Book.from_text("A1 1\nA2 2\nA3 3\nA4 4\nB1 2\nB2 5\nB3 6\nB4 8\nD1 -100\nD2 60\nD3 70")?
+    for i in 0..DIRECTORY.len() {
+        let signature = DIRECTORY[i]
+        let function = Function.from_name(signature.name) ?? Function.Na
+        assert function.index() == i && (i == 0 || DIRECTORY[i - 1].name < signature.name)
+        let formula = Formula.from_str(signature.example)?
+        assert formula.node(formula.root) is .Call { function: called, .. } && called == function
+        let _ = b.set("C1", signature.example)?
+        assert b.value("C1")? is .Ok(_) || function == .Na
+    }
+}
+
+test "The directory is searched by name and purpose" {
+    assert functions_about("correlation").any({ signature => signature.name == "PEARSON" })
+    assert functions_about(" textjoin ")[0].example == "=TEXTJOIN(\", \",TRUE,A1:B2)"
+    assert functions_about("zzz").is_empty()
+}

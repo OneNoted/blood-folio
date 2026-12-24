@@ -1,0 +1,87 @@
+namespace folio
+
+test "Annuities recover a periodic payment, balance and term" {
+    let b = Book.from_text("A1 6%\nA2 36\nA3 16000\nA4 -1000\nA5 =PMT(A1/12,A2,A3,A4)\nA6 =NPER(A1/12,A5,A3,A4)\nA7 =PV(A1/12,A2,A5,A4)\nA8 =FV(A1/12,A2,A5,A3)")?
+    assert b.number("A5")? < -450.0
+    assert (b.number("A6")? - 36.0).abs() < 0.0000001
+    assert (b.number("A7")? - 16000.0).abs() < 0.0000001
+    assert (b.number("A8")? + 1000.0).abs() < 0.0000001
+}
+
+test "Beginning payments and small rates preserve future value" {
+    assert agrees("FV(10%,2,-100)", 210.0, 0.000001)?
+    assert agrees("FV(10%,2,-100,0,1)", 231.0, 0.000001)?
+    assert agrees("PMT(0,20,900,100)", -50.0, 0.0)?
+    assert agrees("NPER(0,-50,900,100)", 20.0, 0.0)?
+    assert agrees("PMT(1E-18,600,30000)", -50.0, 0.00000001)?
+    assert agrees("PV(-5%,2,-100)", 216.06648199446, 0.00001)?
+    assert agrees("PV(10%,100000,-100)", 1000.0, 0.00000001)?
+}
+
+test "Reject nonpositive growth and impossible payment plans" {
+    assert shown("PMT(-100%,5,87)")? == "#NUM!"
+    assert shown("NPER(5%,-1,1000)")? == "#NUM!"
+    assert shown("PV(1,2)")? == "#VALUE!"
+    assert shown("FV(0,12,1/0)")? == "#DIV/0!"
+}
+
+test "A complete schedule reconciles with the original loan" {
+    let b = Book.from_text("A1 1\nA2 =A1+1\nB1 =IPMT(6%/12,A1,36,16000)\nC1 =PPMT(6%/12,A1,36,16000)\nD1 =B1+C1-PMT(6%/12,36,16000)\nC37 =SUM(C1:C36)")?
+    let _ = b.fill("A2", "A2:A36")?
+    let _ = b.fill("B1:D1", "B2:D36")?
+    assert (b.number("C37")? + 16000.0).abs() < 0.000001
+    for i in 1..37u64 { assert b.number("D$i")?.abs() < 0.000001 }
+    assert (b.number("B1")? + 80.0).abs() < 0.000001
+}
+
+test "Advance payments settle first principal before interest accrues" {
+    assert agrees("IPMT(5%,1,2,1000,0,1)", 0.0, 0.0)?
+    assert agrees("PPMT(5%,1,2,1000,0,1)", -512.19512195, 0.000001)?
+    assert agrees("IPMT(5%,2,2,1000,0,1)", -24.3902439, 0.000001)?
+    assert agrees("PPMT(0,4,4,1000,-100)", -225.0, 0.0)?
+    assert shown("IPMT(5%,0,3,200)")? == "#NUM!"
+    assert shown("PPMT(5%,4,3,200)")? == "#NUM!"
+}
+
+test "Net present value uses row order and discounts the first flow once" {
+    let b = Book.from_text("A1 110\nB1 note\nA2 0\nB2 133.1\nC1 =NPV(10%,A1:B2,146.41)\nC2 =NPV(10%,A1,A2,B2)")?
+    assert (b.number("C1")? - 300.0).abs() < 0.000001
+    assert (b.number("C2")? - 200.0).abs() < 0.000001
+    let _ = b.set("A2", "#N/A")?
+    assert b.text("C2")? == "#N/A"
+    assert agrees("NPV(-50%,10,-5,1)", 8.0, 0.000001)?
+}
+
+test "Modified return discounts costs and compounds receipts with distinct rates" {
+    let b = Book.from_text("A1 -100\nA2 100\nA3 -121\nA4 60\nB1 =MIRR(A1:A4,10%,20%)")?
+    let growth: f64 = 1.02
+    assert (b.number("B1")? - (growth.pow(1.0 / 3.0) - 1.0)).abs() < 0.000001
+    assert shown("MIRR(2,5%,5%)")? == "#DIV/0!"
+    assert shown("NPV(1%,B1:B100001)")? == "#LIMIT!"
+}
+
+test "IRR honors the initial estimate when several yields are possible" {
+    let b = Book.from_text("A1 0\nA2 -100\nA3 230\nA4 -132\nA5 0\nB1 =IRR(A1:A5,8%)\nB2 =IRR(A1:A5,21%)\nB3 =NPV(B2,A1:A5)")?
+    assert (b.number("B1")? - 0.1).abs() < 1E-10
+    assert (b.number("B2")? - 0.2).abs() < 1E-10
+    assert b.number("B3")?.abs() < 1E-9
+}
+
+test "Negative return and zero crossing remain valid" {
+    let b = Book.from_text("A1 -100\nA2 0\nA3 81\nB1 =IRR(A1:A3)")?
+    assert (b.number("B1")? + 0.1).abs() < 1E-10
+    let _ = b.set("A3", "100")?
+    assert b.number("B1")?.abs() < 1E-10
+    let _ = b.set("A3", "-100")?
+    assert b.text("B1")? == "#NUM!"
+    let _ = b.set("A2", "1")?
+    assert b.text("B1")? == "#NUM!"
+}
+
+test "Periodic rates agree with amortization and handle infeasible inputs" {
+    assert agrees("RATE(360,PMT(4%/12,360,240000),240000)*12", 0.04, 1E-10)?
+    assert agrees("RATE(2,-100,0,231,1)", 0.1, 1E-10)?
+    assert agrees("RATE(2,0,-100,81)", -0.1, 1E-10)?
+    assert shown("RATE(2,10,20)")? == "#NUM!"
+    assert shown("RATE(0,0,0)")? == "#NUM!"
+}

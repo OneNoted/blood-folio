@@ -1,0 +1,102 @@
+namespace folio
+
+priv fn ask(mut session: Session, request: str) -> str fails { Error, std.json.Bad } {
+    let decoded: Request = std.json.decode(request)?
+    session.answer(decoded)?
+}
+
+test "One table is one edit, and undo restores all of it" {
+    let s = Session.new(Book.from_text("A1 7\nA2 8\nB1 =SUM(A1:A2)\nC1 =4+3")?)?
+    assert s.book.recalculate() == 2
+    s.edit(.Paste { cell: "A1", table: "1\n2", reading: .Formulas })?
+    assert s.state().revision == 1 && s.book.recalculate() == 1 && s.book.number("B1")? == 3.0
+    s.undo()?
+    assert s.book.number("B1")? == 15.0
+    s.redo()?
+    assert s.state().revision == 3 && s.book.number("B1")? == 3.0
+}
+
+test "Refused and empty edits keep what can be redone" {
+    let s = Session.new(Book.from_text("A1 1")?)?
+    s.enter("set A1 2")?
+    s.undo()?
+    assert (try s.edit(.Paste { cell: "A1", table: "7\t=(", reading: .Formulas })) is .Err(.In { place: "B1", .. })
+    s.enter("set A1 1")?
+    assert s.state().revision == 2 && s.state().redo == 1
+    s.enter("sheet Copy")?
+    assert s.state().redo == 0 && s.book.sheets.len() == 2
+    s.undo()?
+    assert s.book.sheets.len() == 1 && s.book.number("A1")? == 1.0
+    assert (try s.undo()) is .Ok(_) && (try s.undo()) is .Err(.NothingToUndo)
+}
+
+test "Clearing the whole grid is quick, and the history drops its oldest entries" {
+    let s = Session.new(Book.from_text("A1 =XFD1048576+1\nXFD1048576 99")?)?
+    s.enter("clear A1:XFD1048576")?
+    assert s.book.to_text()? == "[Sheet1]\n"
+    s.undo()?
+    assert s.book.number("A1")? == 100.0
+    for i in 0..70u64 { s.enter("set B1 $i")? }
+    assert s.state().undo == 64
+}
+
+test "Requests arrive as JSON and answers leave as JSON" {
+    let s = Session.new(Book.new())?
+    let state = ask(mut s, "{\"ask\":\"edit\",\"edit\":{\"do\":\"set\",\"cell\":\"B3\",\"input\":\"word\\nwith\\ttab\"}}")?
+    assert state == "{\"revision\":1,\"undo\":1,\"redo\":0}"
+    assert s.book.to_text()? == "[Sheet1]\nB3: \"word\\nwith\\ttab\"\n"
+    assert ask(mut s, "{\"ask\":\"view\",\"range\":\"A1:C3\"}")?.contains("\"address\":\"B3\"")
+    assert ask(mut s, "{\"ask\":\"undo\"}")?.contains("\"undo\":0")
+    let unknown: Option<str> = try ask(mut s, "{\"ask\":\"fly\"}")
+    assert unknown.is_none()
+}
+
+test "A proposed replacement shows the change, and replacing commits it once" {
+    let s = Session.new(Book.from_text("A1 North\nA2 north\nA3 =A1&A2")?)?
+    let before = s.book.to_text()?
+    let search = "\"search\":{\"text\":\"north\",\"range\":\"A1:A2\"},\"with\":\"South\\tgate\\n2\""
+    let proposal = ask(mut s, "{\"ask\":\"propose\",$search}")?
+    assert proposal.contains("\"downstream\":1") && proposal.contains("South\\tgate\\n2")
+    assert s.state().revision == 0 && s.book.to_text()? == before
+    assert ask(mut s, "{\"ask\":\"replace\",$search}")?.contains("\"cells\":2") && s.state().undo == 1
+    let found = ask(mut s, "{\"ask\":\"find\",\"skip\":0,\"search\":{\"text\":\"South\\tgate\\n2\",\"within\":\"value\"}}")?
+    assert found.contains("\"cells\":3") && found.contains("\"occurrences\":4")
+    s.undo()?
+    assert s.book.to_text()? == before && s.state().redo == 1
+}
+
+test "Questions never change the workbook or its history" {
+    let s = Session.new(Book.from_text("A1 3\nB1 =A1*3")?)?
+    assert ask(mut s, "{\"ask\":\"profile\",\"work\":{\"kind\":\"cell\",\"cell\":\"B1\"}}")?.contains("\"result\":\"9\"")
+    assert ask(mut s, "{\"ask\":\"profile\",\"work\":{\"kind\":\"change\",\"cell\":\"A1\",\"input\":\"\"}}")?.contains("\"result\":\"\"")
+    assert ask(mut s, "{\"ask\":\"preview\",\"cell\":\"A1\",\"input\":\"=3+2\"}")?.contains("\"text\":\"5\"")
+    assert ask(mut s, "{\"ask\":\"seek\",\"goal\":{\"target\":\"B1\",\"cell\":\"A1\",\"wanted\":12,\"low\":0,\"high\":8}}")?.contains("\"matched\":true")
+    let sweep = "{\"ask\":\"sweep\",\"target\":\"B1\",\"down\":null,\"across\":{\"cell\":\"A1\",\"first\":0,\"last\":2,\"count\":3}}"
+    assert ask(mut s, sweep)?.contains("\"rows\":[0.0,1.0,2.0]")
+    assert s.state().revision == 0 && s.book.number("A1")? == 3.0 && s.state().undo == 0
+}
+
+test "Files open as one edit that can be undone" {
+    let s = Session.new(Book.from_text("A1 8\nB1 =A1*7")?)?
+    for kind in [FileKind.Xlsx, .Ods] {
+        let file = s.book.to_file(kind)?
+        s.commit(Book.from_file(.Csv, std.bytes.of_str("2,3"))?)?
+        assert s.book.to_csv(.Some("A1:B1"))? == "2,3\r\n"
+        s.commit(Book.from_file(kind, file)?)?
+        assert s.book.to_csv(.Some("A1:B1"))? == "8,56\r\n"
+        s.undo()?
+        assert s.book.to_csv(.Some("A1:B1"))? == "2,3\r\n"
+        s.undo()?
+    }
+}
+
+test "A script counts calculations, prints values and stops at the first difference" {
+    let b = Book.from_text("[View]\nB1 =A1*2\nA1 7\n[Second sheet]\nA2 =View!B1")?
+    let output = b.run("recalc 2\nset View!A1 9\nget 'Second sheet'!A2\nrecalc 0\nexpect B1 18\nsheet Empty")?
+    assert output == "calculated 2\n18\ncalculated 0\n"
+    let text = b.to_text()?
+    assert text.starts_with("[View]\nA1 9\nB1 =A1*2") && text.ends_with("[Empty]\n")
+    let refusal = try b.run("get A1\nexpect A1 7")
+    assert refusal is .Err(error) && error.message() == "line 2: A1: expected '7', got '9'"
+    assert (try b.run("fly")) is .Err(.In { place: "line 1", .. })
+}

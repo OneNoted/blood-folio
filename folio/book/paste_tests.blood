@@ -1,0 +1,75 @@
+namespace folio
+
+test "A trailing separator is an empty field and a line end closes the last row" {
+    assert comma_table("a,b,\r\n\r\n1,\"two,too\",3,\n")?.rows == [["a", "b", ""], [""], ["1", "two,too", "3", ""]]
+    assert comma_table("")?.rows.is_empty() && comma_table(",")?.rows == [["", ""]]
+}
+
+test "Quoted tabs and line breaks survive double quotes and a byte order mark" {
+    let raw = "\u{FEFF}\"å\tb\"\t\"says \"\"yes\"\"\r\nnext\"\r\n3\t4"
+    assert tab_table(raw)?.rows == [["å\tb", "says \"yes\"\r\nnext"], ["3", "4"]]
+}
+
+test "CSV output reads back as the same fields" {
+    let b = Book.from_text("A1: \"a;b\"\nB1: \"a\\\"b\"\nC1: \"\\t\"\nD1: \"a\\r\\nb\"\nE1: \" c \"\nF1 a,b")?
+    assert comma_table(b.to_csv(.None)?)?.rows == [["a;b", "a\"b", "\t", "a\r\nb", " c ", "a,b"]]
+}
+
+test "Stray quotes name their line" {
+    for field in ["\"bad", "a\"b", "\"ok\"oops"] {
+        assert (try comma_table("\"two\nlines\"\n1,$field")) is .Err(.Damaged { part: "line 3", .. })
+    }
+}
+
+test "Table inference preserves identifiers and never executes untrusted formulas" {
+    let b = Book.from_table(Table.from_text("0001,9876543210123456,01.2,42,TRUE,5%,=2+2,'code,#N/A", ',')?, .Auto)?
+    for name in ["A1", "B1", "C1", "G1", "H1", "I1"] { assert b.kind(name)? == .Text }
+    assert b.text("H1")? == "'code"
+    assert b.number("D1")? == 42.0 && b.kind("E1")? == .Logical
+    assert b.number("F1")? == 0.05 && b.text("G1")? == "=2+2"
+    let text = Book.from_table(Table.from_text("1,TRUE", ',')?, .Text)?
+    assert text.kind("A1")? == .Text && text.kind("B1")? == .Text
+}
+
+test "Ragged pastes clear explicit empties and leave missing fields intact" {
+    let b = Book.from_text("A1 =SUM(Data!A1:B2)\n[Data]\nB1 42\nB2 3")?
+    assert b.number("A1")? == 45.0
+    let t = Table.from_text("1\t\n=B2*2", '\t')?
+    assert b.paste("Data!A1", t, .Formulas)?.stale == 1
+    assert b.number("A1")? == 10.0
+    let bad = Table.from_text("5\n=(", '\t')?
+    assert (try b.paste("Data!A1", bad, .Formulas)) is .Err(.In { place: "A2", .. })
+    assert b.number("Data!A1")? == 1.0 && b.recalculate() == 0
+    assert (try b.paste("XFD1", t, .Auto)) is .Err(.OffGrid(_))
+}
+
+test "Overlapping paste copies a stable snapshot and shifts relative references" {
+    let b = Book.from_text("A1 10\nA2 20\nA3 30\nB1 =A1*2\nB2 =A2*3\nB3 =A3*4\nC1 =SUM(B1:B4)")?
+    assert b.number("C1")? == 200.0
+    let _ = b.run("paste A1:B3 A2")?
+    assert b.source("B3")? == "=A3*3" && b.source("B4")? == "=A4*4"
+    assert b.number("C1")? == 220.0
+}
+
+test "Tiling ranges across sheets preserves fixed references and copies blanks" {
+    let b = Book.from_text("[Rate]\nA1 =$$D1+Rate!$$D$$1\nD1 5\n[June]\nD2 4\nD3 9\nB3 old")?
+    let _ = b.run("fill Rate!A1:B1 June!A2:B3")?
+    assert b.number("June!A2")? == 9.0 && b.number("June!A3")? == 14.0
+    assert b.source("June!B3")? == ""
+    let _ = b.set("Rate!D1", "7")?
+    assert b.number("June!A3")? == 16.0
+}
+
+test "Bad fill dimensions or duplicate batch targets preserve data" {
+    let b = Book.from_text("A1 7\nB1 9")?
+    for op in ["fill A1:B1 A2:C2", "paste A1:B1 XFD1", "paste A1 B3:B4"] {
+        assert (try b.run(op)).is_err()
+    }
+    assert b.number("A1")? == 7.0 && b.cells.len() == 2
+}
+
+test "An out-of-grid copied reference becomes a local spreadsheet error" {
+    let b = Book.from_text("B2 =A1")?
+    let _ = b.copy_to("B2", "A1")?
+    assert b.source("A1")? == "=#REF!" && b.text("A1")? == "#REF!"
+}

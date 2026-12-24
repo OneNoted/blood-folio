@@ -1,0 +1,119 @@
+namespace folio
+
+test "Overlapping dependencies on empty cells report each owner once" {
+    let b = Book.from_text("[Sheet A]\nC1 =SUM(Data!B2:E5,Data!B2,Data!B2)\nC2 =IF(FALSE,Data!D4,0)\n[Data]")?
+    assert b.dependents_of("Data!B2")? == ["'Sheet A'!C1"]
+    assert b.dependents_of("Data!D4")? == ["'Sheet A'!C1", "'Sheet A'!C2"]
+    assert b.inputs_of("C1")? == ["Data!B2:E5", "Data!B2"]
+    assert b.dependents_of("Data!A1")?.is_empty()
+    assert b.dependents_of("B2")?.is_empty()
+}
+
+test "A reference to the whole grid is one link" {
+    let b = Book.from_text("[S]\nA1 =SUM(Remote!XFD1048576:A1)\n[Remote]")?
+    assert b.dependents_of("Remote!XFD1048576")? == ["S!A1"]
+    assert b.dependents_of("Remote!A1")? == ["S!A1"]
+    assert b.graph.links[20] == 1
+}
+
+test "The index knows every corner of an unaligned range and nothing outside" {
+    let b = Book.from_text("A1 =SUM(H8:L12)")?
+    for row in 6..15u64 {
+        for column in 6..15u64 {
+            let inside = row >= 8 && row <= 12 && column >= 8 && column <= 12
+            let readers = b.readers(Place { tab: 0, at: Point { column, row } })
+            assert readers.is_empty() != inside
+        }
+    }
+}
+
+test "Replacing many formulas leaves the same links as a fresh start" {
+    let b = Book.from_text("A1 3\nA2 7\nB1 =SUM($$A$$1:$$A$$2)+$$A$$1+$$A$$1\nC1 =SUM(B1:B600)")?
+    let _ = b.fill("B1", "B1:B600")?
+    assert b.number("C1")? == 9600.0
+    let _ = b.clear("B2:B599")?
+    assert b.number("C1")? == 32.0
+    assert b.dependents_of("A1")? == ["Sheet1!B1", "Sheet1!B600"]
+    assert b.set("A1", "8")?.stale == 3 && b.number("C1")? == 62.0
+}
+
+test "Links from replaced formulas are forgotten" {
+    let b = Book.from_text("A1 2\nA2 5\nB1 =A1\nB2 =A2\nC1 =A2\nC2 =A1")?
+    let _ = b.copy_to("C1:C2", "B1")?
+    assert b.text("B1")? == "#REF!" && b.dependents_of("A1")? == ["Sheet1!C2"]
+    let _ = b.copy_to("B1:B2", "C1")?
+    assert b.dependents_of("A1")?.is_empty() && b.dependents_of("A2")?.is_empty()
+}
+
+test "A long series of edits keeps the index small" {
+    let b = Book.from_text("A1 1\nB1 =A1")?
+    for i in 0..3000u64 { let _ = b.set("B1", if i % 2 == 0 { "=A1+1" } else { "=A1+2" })? }
+    let links: u64 = 0
+    for count in b.graph.links { links += count }
+    assert links < 1100 && b.number("B1")? == 3.0
+}
+
+priv fn readers_by_force(book: Book, roots: Vec<Place>) -> Set<u64> {
+    let seen: Set<u64> = Set.new()
+    let queue = [place for place in roots]
+    let next: u64 = 0
+    while next < queue.len() {
+        for slot in 0..book.cells.len() {
+            if seen.contains(slot) || roots.contains(book.cells[slot].place) { continue }
+            for range in book.inputs(slot) {
+                if !range.contains(queue[next]) { continue }
+                let _ = seen.insert(slot)
+                queue.push(book.cells[slot].place)
+                break
+            }
+        }
+        next += 1
+    }
+    seen
+}
+
+test "Walking the index finds what comparing every pair finds" {
+    let text = "[Inputs]\n"
+    for i in 1..33u64 { text.push("A$i $i\n") }
+    text.push("[Outputs]\n")
+    for i in 1..41u64 {
+        let start = i % 14 + 1
+        text.push("A$i =SUM(Inputs!A$start:A${start + 11},Inputs!A$start:A${start + 11})\n")
+    }
+    text.push("B1 =SUM(A1:A40)+C1\nC1 =B1\nD1 =SUM(A3:A6)")
+    let b = Book.from_text(text)?
+    for first in 0..10u64 {
+        let roots = [b.cells[first + i].place for i in 0..4u64]
+        let wanted = readers_by_force(b, roots)
+        let visits = b.walk(roots)
+        assert visits.len() - 4 == wanted.len()
+        for visit in visits.view_of()[4..] { assert wanted.contains(visit.slot ?? 0) }
+    }
+}
+
+test "Changing inputs in a popular range invalidates each reader once per batch" {
+    let b = Book.from_text("A1 1\nB1 =SUM($$A$$1:$$A$$100)\nC1 =SUM(B1:B200)")?
+    let _ = b.fill("B1", "B1:B200")?
+    assert b.number("C1")? == 200.0
+    assert b.fill("A1", "A1:A100")?.stale == 201
+    assert b.number("C1")? == 20000.0
+    assert b.clear("A1:A100")?.stale == 201 && b.number("C1")? == 0.0
+}
+
+test "Impact starts at blank and named cells and shortest paths follow range inputs" {
+    let b = Book.from_text("@name Empty A99\nA1 =SUM(A2:A100)\nB1 =A1+1\nC1 =B1+A1\n[Other tab]\nA1 =Sheet1!C1")?
+    let report = b.reach("Empty", 0)?
+    assert report.total == 4 && report.direct == 1 && !report.feedback
+    assert report.entries[3].distance == 3 && report.entries[3].via == "Sheet1!C1"
+    let path = b.path("Empty", "'Other tab'!A1")?
+    assert path.len() == 4 && path[0] == "Sheet1!A99" && path[2] == "Sheet1!C1"
+    assert b.path("B1", "A1")?.is_empty()
+}
+
+test "Static feedback includes lazy branches without reporting calculation cycles" {
+    let b = Book.from_text("A1 =IF(FALSE,B1,1)\nB1 =A1\nC1 =A1+B1")?
+    let report = b.reach("A1", 1)?
+    assert report.feedback && report.total == 2 && report.direct == 2 && report.entries.len() == 1
+    assert b.path("A1", "A1")?.len() == 3
+    assert b.trace("A1")?.cycle.len() == 0 && b.number("C1")? == 2.0
+}

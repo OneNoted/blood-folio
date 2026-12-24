@@ -118,7 +118,7 @@ priv fn sheet_from(text: str) -> str fails { Error } {
     unquote_sheet(text)
 }
 
-priv fn Edit.from_line(command: str, rest: str) -> Option<Edit> fails { Error } {
+fn Edit.from_line(command: str, rest: str) -> Option<Edit> fails { Error } {
     let (first, tail) = split_word(rest)
     let edit: Edit = match command {
         "set" => if tail.is_empty() { fail expected("an input after the cell", rest) } else { .Set { cell: first, input: tail } },

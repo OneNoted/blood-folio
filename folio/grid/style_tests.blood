@@ -1,0 +1,89 @@
+namespace folio
+
+test "Formats round for display and leave the value alone" {
+    assert Format.Money.label(.Ok(.Number(-1_234_567.018))) == "-$$1,234,567.02"
+    assert Format.Money.label(.Ok(.Number(-0.001))) == "$$0.00"
+    assert Format.Money.label(.Ok(.Number(1.005))) == "$$1.01"
+    assert Format.Percent.label(.Ok(.Number(0.125))) == "12.50%"
+    assert Format.Integer.label(.Ok(.Number(-2000.5))) == "-2,001"
+    assert Format.Money.label(.Err(.Division)) == "#DIV/0!"
+    assert Format.Money.label(.Ok(.Number(1e30))) == "1E+30"
+}
+
+test "Styles round trip through text and show blank cells in a view" {
+    let b = Book.from_text("[Sale]\nA1@header Gross\nB1@input: \"\"\nA2@money 1.234\nB2@total.decimal =A2*100")?
+    assert Book.from_text(b.to_text()?)?.to_text()? == b.to_text()?
+    let view = b.view("A1:B2")?
+    assert view.cells.len() == 4 && view.cells[1].kind == .Blank
+    assert view.cells[2].text == "1.234" && view.cells[2].label == "$$1.23"
+    assert view.cells[3].label == "123.40" && view.cells[3].style.tone == .Total
+    assert b.text("B2")? == "123.4"
+    assert (try Book.from_text("A1@typo 1")) is .Err(.In { place: "line 1", .. })
+}
+
+test "Changing a style calculates nothing" {
+    let s = Session.new(Book.from_text("A1 21\nB1 =A1*2")?)?
+    assert s.book.recalculate() == 1
+    s.enter("style A1:C1 money")?
+    s.enter("style B1:C1 total")?
+    let view = s.book.view("A1:C1")?
+    assert view.calculated == 0 && view.cells.len() == 3 && view.cells[1].label == "$$42.00"
+    assert view.cells[1].style == Style { tone: .Total, format: .Money }
+    s.undo()?
+    assert s.book.view("C1")?.cells[0].style == Style { tone: .Plain, format: .Money }
+}
+
+test "Filling, clearing and typing keep the style of a cell" {
+    let b = Book.from_text("A1 4\nB1@header Hello")?
+    let _ = b.run("style B1:C2 decimal\nfill A1 B1:C2\nclear B1:B2\nset B1 5")?
+    assert b.to_text()? == "[Sheet1]\nA1 4\nB1@header.decimal 5\nC1@decimal 4\nB2@decimal: \"\"\nC2@decimal 4\n"
+    let _ = b.clear("B1:C2")?
+    assert b.used(0) is .Some(Block { right: 3, .. })
+    let _ = b.run("style A1:XFD1048576 reset")?
+    assert b.used(0) is .Some(Block { right: 1, .. }) && b.to_text()? == "[Sheet1]\nA1 4\n"
+}
+
+test "Oversized and unknown styles change nothing" {
+    let b = Book.from_text("A1@note 5")?
+    let before = b.to_text()?
+    assert (try b.restyle("A1:A100001", "input")) is .Err(.Limit { .. })
+    assert (try b.restyle("A1", "note.typo")) is .Err(.Expected { got: "typo", .. })
+    assert b.to_text()? == before
+}
+
+test "Column widths round trip without any cells" {
+    let b = Book.from_text("[Q]\n@width D 19\nA1 Hi\n[Data]\n@width C 24")?
+    let _ = b.run("width Q!B3:E4 20\nwidth Q!D1 0")?
+    assert b.sheets[0].widths.len() == 3
+    assert b.used(1).is_none() && b.sheets[1].widths[0].characters == 24
+    let text = b.to_text()?
+    assert text.starts_with("[Q]\n@width B 20\n@width C 20\n@width E 20\nA1 Hi")
+    assert Book.from_text(text)?.to_text()? == text
+    assert Book.from_xlsx(b.to_xlsx()?)?.to_text()? == text
+}
+
+test "Widths have limits and can be undone" {
+    let s = Session.new(Book.new())?
+    s.enter("width XFD1 40")?
+    for size in ["2", "84", "12.5"] { assert (try s.enter("width XFD1 $size")) is .Err(.Expected { .. }) }
+    assert s.book.view("XFD1")?.sheets[0].widths[0].characters == 40
+    s.undo()?
+    assert s.book.sheets[0].widths.is_empty()
+}
+
+test "ISO dates and times become serials in cells that show them" {
+    let b = Book.from_text("A1@date: \"\"\nB1@time: \"\"\nC1@datetime =A1+B1")?
+    let output = b.run("set A1 2024-02-29\nset B1 12:00\nexpect-label C1 2024-02-29 12:00:00\nlabel C1")?
+    assert output == "2024-02-29 12:00:00\n"
+    assert b.to_csv(.Some("A1:C1"))? == "45351,0.5,45351.5\r\n"
+    let _ = b.set("C1", "2024-02-29 08:15:00")?
+    assert b.label("C1")? == "2024-02-29 08:15:00"
+}
+
+test "Text and formula marks win over date input" {
+    let b = Book.from_text("A1@date 1\nA2@time 0.5")?
+    assert (try b.set("A1", "2021-02-29")) is .Err(.Expected { got: "2021-02-29", .. }) && b.number("A1")? == 1.0
+    let _ = b.run("set A1 '2028-07-14\nset A2 =TIMEVALUE(\"09:40\")\nset A3 2028-07-14")?
+    assert b.kind("A1")? == .Text && b.kind("A3")? == .Text
+    assert b.label("A2")? == "09:40:00"
+}

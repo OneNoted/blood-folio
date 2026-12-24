@@ -1,0 +1,72 @@
+namespace folio
+
+priv fn callee(assistance: Assistance) -> str {
+    match assistance.function {
+        .Some(signature) => signature.name.clone(),
+        .None => "",
+    }
+}
+
+test "Completion follows nested calls and quoted punctuation" {
+    let b = Book.from_text("@name Route B1\n[Route list]\nA1 2")?
+    let draft = "=IF(A1,\"🐙,(\", ROUND((A1+1),su"
+    let help = b.assist(draft, utf16_len(draft))?
+    assert callee(help) == "ROUND" && help.argument == 2
+    assert help.start == utf16_len(draft) - 2 && help.suggestions[0].insert == "SUM("
+    let quoted = "=IF(ROUND(A1,1)>0,\"hello, route"
+    let inside = b.assist(quoted, utf16_len(quoted))?
+    assert callee(inside) == "IF" && inside.argument == 2 && inside.suggestions.is_empty()
+    let names = b.assist("=rou", 4)?.suggestions
+    assert names[0].kind == .Function
+    let inserts = [suggestion.insert.clone() for suggestion in names if suggestion.kind != .Function]
+    assert inserts == ["Route", "'Route list'!"]
+}
+
+test "Completion replaces the whole word and stays out of sheets and texts" {
+    let b = Book.from_text("[SUM]\nB1 7")?
+    let help = b.assist("=IF(1,SUxx (B1),0)", 8)?
+    assert help.start == 6 && help.end == 12 && help.suggestions[0].insert == "SUM("
+    for (draft, caret) in [("=SUM!B1", 4u64), ("=\"SUM\"", 5), ("=sum(B1:B2)", 10)] {
+        assert b.assist(draft, caret)?.suggestions.is_empty()
+    }
+    assert b.assist("=TRU", 4)?.suggestions[0].insert == "TRUE()"
+    assert (try b.assist("=\"🐙\"", 3)) is .Err(.Expected { .. })
+}
+
+test "F4 goes through fixed, mixed and relative anchors" {
+    let b = Book.new()
+    let draft = "=B7"
+    for target in ["$$B$$7", "B$$7", "$$B7", "B7"] {
+        let help = b.assist(draft, draft.len())?
+        assert help.anchor == .Some(target.clone()) && help.start == 1 && help.end == draft.len()
+        draft = "=$target"
+    }
+}
+
+test "An anchor changes one end of a range and keeps the sheet" {
+    let b = Book.new()
+    let first = "=SUM('🐙! Dock'!b3"
+    let draft = "$first:C4,7"
+    let left = b.assist(draft, utf16_len(first))?
+    assert left.anchor == .Some("$$B$$3") && left.start == utf16_len(first) - 2
+    let right = b.assist(draft, utf16_len(first) + 1)?
+    assert right.anchor == .Some("$$C$$4") && right.end == utf16_len(first) + 3
+    assert b.assist("=SUM(C3:", 6)?.anchor == .Some("$$C$$3")
+    assert b.assist("=A1", 1)?.anchor == .Some("$$A$$1")
+    assert b.assist("=LOG10(", 5)?.anchor.is_none()
+    assert b.assist("=\"A1\"", 4)?.anchor.is_none()
+}
+
+test "A preview counts dependents whether or not they are calculated, and changes nothing" {
+    let b = Book.from_text("@name Ticket A1\nA1@money 7\nB1 =Ticket*2\nC1 =Ticket+B1\nD1 =C1")?
+    let cold = b.preview("Ticket", "=A2+3")?
+    assert cold.changed && cold.downstream == 3 && cold.inputs == ["Sheet1!A2"]
+    assert cold.label == "$$3.00" && cold.text == "3" && b.calculated == 0
+    assert b.recalculate() == 3
+    assert b.preview("A1", "8")?.downstream == 3
+    let same = b.preview("A1", "7")?
+    assert !same.changed && same.downstream == 0
+    assert b.preview("A1", "=D1")?.text == "#CYCLE!"
+    assert (try b.preview("A1", "=SUM(")) is .Err(.Syntax { .. })
+    assert b.number("D1")? == 21.0 && b.dependents_of("A2")?.is_empty()
+}

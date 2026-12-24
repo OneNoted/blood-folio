@@ -1,0 +1,194 @@
+namespace folio
+
+priv fn xlsx_part(source: str, path: str) -> str fails { Error } {
+    let book = Book.from_text(source)?
+    Package.open(book.to_xlsx()?)?.part(path)?
+}
+
+priv fn first_sheet(source: str) -> str fails { Error } { xlsx_part(source, "xl/worksheets/sheet1.xml")? }
+
+test "A package has one part for each sheet, in order, and is the same every time" {
+    let source = "[É & Q]\nA1 =Last!B2\n[Empty]\n[Last]\nB2 67"
+    let b = Book.from_text(source)?
+    assert b.to_xlsx()? == b.to_xlsx()? && Package.open(b.to_xlsx()?)?.archive.entries().len() == 8
+    assert xlsx_part(source, "_rels/.rels")?.contains("officeDocument\" Target=\"xl/workbook.xml\"")
+    assert xlsx_part(source, "[Content_Types].xml")?.contains("/xl/worksheets/sheet3.xml")
+    assert xlsx_part(source, "xl/workbook.xml")?.contains("É &amp; Q")
+    assert first_sheet(source)?.contains("<f>Last!B2</f><v>67</v>")
+    assert xlsx_part(source, "xl/worksheets/sheet2.xml")?.contains("<sheetData></sheetData>")
+}
+
+test "Cells carry live formulas and their calculated values, row by row" {
+    let sheet = first_sheet("XFD1048576 'final\nC1 =IF(A1<2,\"<&\",\"\")\nA1 1\nB1 =A1>0\nA2 =1/0")?
+    assert sheet.contains("<row r=\"1\"><c r=\"A1\" t=\"n\"><v>1</v></c><c r=\"B1\" t=\"b\"><f>A1&gt;0</f><v>1</v>")
+    assert sheet.contains("t=\"str\"><f>IF(A1&lt;2,\"&lt;&amp;\",\"\")</f><v>&lt;&amp;</v>")
+    assert sheet.contains("t=\"e\"><f>1/0</f><v>#DIV/0!</v>")
+    assert sheet.contains("<row r=\"1048576\"><c r=\"XFD1048576\" t=\"inlineStr\">") && sheet.len() < 1024
+    let mixed = first_sheet("A1 ='My sheet'!$$B$$2+1\nB1 '=2+2\n[My sheet]\nB2 8")?
+    assert mixed.contains("<f>'My sheet'!$$B$$2+1</f><v>9</v>") && mixed.contains(">=2+2</t>")
+}
+
+test "What Excel cannot hold is refused with its cell" {
+    for input in ["=A2", "=IF(TRUE,1,MISSING())", "=Missing!B2", "=unknown"] {
+        assert (try first_sheet("A2 $input")) is .Err(.In { place: "Sheet1!A2", .. })
+    }
+    for name in ["'abc", "🚀123456789012345678901234567890"] {
+        assert (try first_sheet("[$name]\nA1 1")) is .Err(.Unsupported(_))
+    }
+}
+
+test "New functions get the prefix Excel expects, names and texts do not" {
+    let source = "@name Concat B1\nB1 6\nA1 =TextJoin (\" \",TRUE,CONCAT(Concat,\"_xlfn.TEXTJOIN(\"),B1)"
+    let b = Book.from_text(source)?
+    assert first_sheet(source)?.contains("_xlfn.TextJoin (\" \",TRUE,_xlfn.CONCAT(Concat,\"_xlfn.TEXTJOIN(\"),B1)")
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.source("A1")? == "=TextJoin (\" \",TRUE,CONCAT(Concat,\"_xlfn.TEXTJOIN(\"),B1)"
+    assert copy.text("A1")? == "6_xlfn.TEXTJOIN( 6"
+}
+
+priv fn links_with(entries: str) -> str { "<Relationships>$entries</Relationships>" }
+
+priv fn link_entry(id: str, kind: str, target: str) -> str { "<Relationship Id='$id' Type='$LINK_SPACE/$kind' Target='$target'/>" }
+
+test "Sheets follow the order of the workbook and the IDs of its links" {
+    let links = read_links(links_with("${link_entry("rId7", "worksheet", "/xl/s/one")}${link_entry("rId2", "worksheet", "s/two")}${link_entry("rId3", "sharedStrings", "strings")}"))?
+    let b = Book { sheets: [], names: [] }
+    let paths = b.read_workbook("<workbook><sheets><sheet name='B&amp;B' r:id='rId2'/><sheet name='Q' r:id='rId7'/></sheets></workbook>", links)?
+    assert links.strings == .Some("xl/strings") && paths == ["xl/s/two", "xl/s/one"] && b.sheets[0].name == "B&B"
+}
+
+test "Repeated links and links that lead outside are refused" {
+    let link = link_entry("a", "worksheet", "s")
+    for entries in ["$link$link", link_entry("a", "worksheet", "../s"), link_entry("a", "worksheet", "file:/s"), "<Relationship Id='a' TargetMode='External'/>"] {
+        assert (try read_links(links_with(entries))).is_err()
+    }
+}
+
+test "Shared strings join their runs and leave out phonetic help" {
+    let strings = read_strings("<sst><si><r><t>red</t></r><rPh><t>extra</t></rPh><r><t> &amp; blue</t></r></si><si/><si><t>_x0041_</t></si></sst>")?
+    assert strings == ["red & blue", "", "A"]
+}
+
+priv fn book_of_sheet(xml: str) -> Book fails { Error } {
+    let b = Book.new()
+    let budget: u64 = MAX_BYTES
+    b.read_sheet(0, xml, SheetSources { strings: ["007", "TRUE"], styles: [] }, mut budget)?
+    b
+}
+
+priv fn book_of_row(cells: str) -> Book fails { Error } {
+    book_of_sheet("<worksheet><sheetData><row>$cells</row></sheetData></worksheet>")?
+}
+
+test "Imported text stays text, also when it starts with an equal sign" {
+    let b = book_of_row("<c r='A1' t='s'><v>0</v></c><c r='B1' t='inlineStr'><is><r><t>=</t></r><r><t>4</t></r></is></c><c r='C1' t='b'><v>1</v></c><c r='D1' t='e'><v>#N/A</v></c>")?
+    assert b.source("A1")? == "'007" && b.text("A1")? == "007"
+    assert b.text("B1")? == "=4" && b.text("C1")? == "TRUE" && b.kind("D1")? == .Error
+}
+
+test "Shared formulas move with their cell and stored values are not trusted" {
+    let b = book_of_row("<c r='A1'><v>4</v></c><c r='B1'><f t='shared' si='5' ref='B1:C1'>A1+$$A$$1</f><v>777</v></c><c r='C1'><f t='shared' si='5'/></c>")?
+    assert b.source("C1")? == "=B1+$$A$$1" && b.number("C1")? == 12.0
+}
+
+test "Damaged cells are refused with their address" {
+    for cell in ["t='s'><v>2</v>", "t='b'><v>7</v>", "><v>oops</v>", "><f t='array'>A1</f>", "><f t='shared' si='3'/>", "><f/>"] {
+        assert (try book_of_row("<c r='B7' $cell</c>")) is .Err(.In { place: "Sheet1!B7", .. })
+    }
+}
+
+test "Names keep their case and their target, also when it was deleted" {
+    let b = Book.from_text("@name Rates 'Sales & tax'!A1:A2\n@name Missing #REF!\n[Totals]\nA1 =SUM(rates)\nA2 =IFERROR(Missing,0)\n[Sales & tax]\nA1 2\nA2 7")?
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.run("names")? == b.run("names")? && copy.source("A1")? == "=SUM(rates)"
+    assert copy.number("A1")? == 9.0 && copy.number("A2")? == 0.0
+    assert copy.set("'Sales & tax'!A1", "4")?.stale == 1 && copy.number("A1")? == 11.0
+}
+
+priv fn book_with_name(definition: str) -> Book fails { Error } {
+    let links = Links {}
+    links.sheets.insert("i", "xl/test.xml")
+    let b = Book { sheets: [], names: [] }
+    let _ = b.read_workbook("<workbook><sheets><sheet name='Data' r:id='i'/></sheets><definedNames>$definition</definedNames></workbook>", links)?
+    b
+}
+
+test "Names that are no fixed range are refused and print settings are left out" {
+    for definition in ["<definedName name='Area'>Data!A1</definedName>", "<definedName name='Area'>42</definedName>", "<definedName name='Area' localSheetId='0'>Data!$$A$$1</definedName>"] {
+        assert (try book_with_name(definition)) is .Err(.Unsupported(_))
+    }
+    assert book_with_name("<definedName name='_xlnm.Print_Area' localSheetId='0'>Data!$$A$$1</definedName>")?.names.is_empty()
+}
+
+test "Rules survive and still hold after a round trip" {
+    let b = Book.from_text("[Sheet1]\n@validate A1:B1 list A&B,Z<Y,East Hall\n@validate C1 integer 0 5\n@validate D1 decimal -3.2 7.5\n[Other]\n@validate E1 date 2028-01-01 2028-12-31\n@validate F1 length 2 7\nE1 =DATE(2028,1,1)")?
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.to_text()? == b.to_text()?
+    assert (try copy.set("Other!F1", "X")) is .Err(.RuleBroken { rule: "length 2 7", .. })
+}
+
+priv fn book_with_rule(attributes: str, bounds: str) -> Book fails { Error } {
+    book_of_sheet("<worksheet><sheetData/><dataValidations><dataValidation $attributes>$bounds</dataValidation></dataValidations></worksheet>")?
+}
+
+test "Lists of choices are read as Excel and Calc write them, but not from cells" {
+    let b = book_with_rule("type='list' sqref='A1 B2:B7'", "<formula1>\"Red,Blue\"</formula1>")?
+    assert b.sheets[0].rules.len() == 2
+    let calc = book_with_rule("operator='between' sqref='B2:B20' type='list'", "<formula1>&quot;Gallery,Library,Café &amp; shop&quot;</formula1><formula2>0</formula2>")?
+    assert calc.run("rules")? == "Sheet1!B2:B20 list Gallery,Library,Café & shop\n"
+    assert (try book_with_rule("type='list' sqref='A1'", "<formula1>'Names'!A1:A4</formula1>")) is .Err(.Unsupported(_))
+    assert (try book_with_rule("type='list' sqref='A1'", "<formula1>\"A,B\"</formula1><formula2>Other!A1</formula2>")) is .Err(.Unsupported(_))
+}
+
+test "Every style has its own record in the stylesheet" {
+    let source = "A1@header Hello\nB1@input: \"\"\nA2@total.money =12+1"
+    let records = xlsx_part(source, "xl/styles.xml")?
+    assert records.contains("cellXfs count=\"40\"") && records.contains("numFmtId=\"164\" fontId=\"2\" fillId=\"3\"")
+    assert read_stylesheet(records)?.len() == 40
+    let sheet = first_sheet(source)?
+    assert sheet.contains("<c r=\"A1\" s=\"8\" t=\"inlineStr\">") && sheet.contains("<c r=\"B1\" s=\"32\"/>")
+    assert sheet.contains("<c r=\"A2\" s=\"20\" t=\"n\"><f>12+1</f><v>13</v>")
+}
+
+test "Every tone and format survives in every file" {
+    let b = Book.from_text("F1@header: \"\"")?
+    for tone in 0..5u64 {
+        for format in 0..8u64 {
+            let row = tone * 8 + format + 1
+            let _ = b.set("A$row", "=2+3")?
+            b.restyle("A$row", "${Tone.of(tone).name()}.${Format.of(format).name()}")?
+        }
+    }
+    assert Book.from_xlsx(b.to_xlsx()?)?.to_text()? == b.to_text()?
+    assert Book.from_ods(b.to_ods()?)?.to_text()? == b.to_text()?
+}
+
+test "Unknown number formats become general and dollar formats are known in every spelling" {
+    let styles = read_stylesheet("<styleSheet><numFmts><numFmt numFmtId='164' formatCode='0.00 kg'/></numFmts><cellXfs><xf numFmtId='164'/><xf numFmtId='10'/></cellXfs></styleSheet>")?
+    assert styles[0].format == .General && styles[1].format == .Percent
+    let codes: Map<str, str> = Map.new()
+    for code in ["$$#,##0.00", "\\$$#,##0.00", "\"$$\"#,##0.00"] {
+        codes.insert("165", code.clone())
+        assert format_of("165", codes) == .Money
+    }
+    codes.insert("165", "\\€#,##0.00")
+    assert format_of("165", codes) == .General
+}
+
+test "ISO dates in cells become dates that survive a round trip" {
+    let b = book_of_row("<c r='A1' t='d'><v>2024-02-29</v></c><c r='A2' t='d'><v>2024-02-29T18:30:45</v></c>")?
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    let view = copy.view("A1:A2")?
+    assert view.cells[0].label == "2024-02-29" && view.cells[0].text == "45351"
+    assert view.cells[1].label == "2024-02-29 18:30:45"
+}
+
+test "Escapes for odd characters are written once and read once" {
+    let text = "_x000A_ <> _x005F_ & \"’\"\n\tså"
+    let safe = to_office(text)?
+    assert safe.starts_with("_x005F_x000A_ <>") && from_office(safe)? == text
+    assert from_office("_xD83D__xDE80_")? == "🚀"
+    assert to_office(from_office("_x001a__x0000_")?)? == "_x001A__x0000_"
+    assert (try from_office("_xD83D_!")) is .Err(.Damaged { .. })
+    assert utf16_len("🚀日è.") == 5
+}

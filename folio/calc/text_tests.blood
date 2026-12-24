@@ -1,0 +1,123 @@
+namespace folio
+
+test "TRIM collapses spaces and CLEAN removes C0 controls" {
+    let b = Book.from_text("A1: \"  北\\t  B   C\\nD   \"\nB1 =TRIM(A1)\nC1 =CLEAN(A1)\nD1 =TRIM(CLEAN(A1))")?
+    assert b.text("B1")? == "北\t B C\nD"
+    assert b.text("C1")? == "  北  B   CD   "
+    assert b.text("D1")? == "北 B CD"
+    assert shown("TRIM(\"     \")")? == ""
+    assert shown("TRIM(\" A \")")? == " A "
+}
+
+test "Unicode case conversion maps individual scalars and EXACT is case-sensitive" {
+    assert shown("UPPER(\"Åland café\")")? == "ÅLAND CAFÉ"
+    assert shown("LOWER(\"LAKE ÉRIE\")")? == "lake érie"
+    assert shown("EXACT(12,\"12\")")? == "TRUE"
+    assert shown("EXACT(\"Ab\",\"ab\")")? == "FALSE"
+    assert shown("EXACT(NA(),FALSE)")? == "#N/A"
+}
+
+test "VALUE reads percentages and decimals without treating strings as formulas" {
+    assert solved("VALUE(\"  12.5% \")")? == 0.125
+    assert solved("VALUE(\"1.9e2\")")? == 190.0
+    for expr in ["VALUE(\"=4\")", "VALUE(TRUE)", "VALUE(\"#N/A\")", "VALUE(\"1, 00\")", "VALUE(\"\")"] {
+        assert shown(expr)? == "#VALUE!"
+    }
+}
+
+test "REPLACE measures character positions and can append or insert" {
+    assert shown("REPLACE(\"a🐙🍇b\", 2, 2,\"æ\")")? == "aæb"
+    assert shown("REPLACE(\"水\",9,3,7)")? == "水7"
+    assert shown("REPLACE(\"AA\", 2, 0,\"B\")")? == "ABA"
+    assert shown("REPLACE(\"AB\", 0, 1,\"x\")")? == "#VALUE!"
+}
+
+test "SUBSTITUTE edits nonoverlapping exact matches or a selected occurrence" {
+    assert shown("SUBSTITUTE(\"aaaaa\",\"aa\",\"X\")")? == "XXa"
+    assert shown("SUBSTITUTE(\"aaaaa\",\"aa\",\"X\",2)")? == "aaXa"
+    assert shown("SUBSTITUTE(\"__a_\",\"_\",\"-\")")? == "--a-"
+    assert shown("SUBSTITUTE(\"\",\"a\",\"-\")")? == ""
+    assert shown("SUBSTITUTE(\"a\",\"\",\"b\")")? == "a"
+    assert shown("SUBSTITUTE(\"a\",\"a\",\"b\",0)")? == "#VALUE!"
+}
+
+test "Composition functions limit output bytes before growth" {
+    assert shown("CONCATENATE(3,\"-\", TRUE, REPT(\"α\",3.8))")? == "3-TRUEααα"
+    assert shown("LEN(REPT(\"🐙\",8192))")? == "8192"
+    assert shown("CONCATENATE(\"a\",NA())")? == "#N/A"
+    for expr in ["REPT(\"🐙\", 8193)", "REPT(\"x\", 1e30)", "CONCATENATE(REPT(\"x\",32768),1)",
+                 "SUBSTITUTE(REPT(\"a\", 400),\"a\", REPT(\"a\", 400))", "REPLACE(REPT(\"a\",32768),1,0,1)"] {
+        assert shown(expr)? == "#VALUE!"
+    }
+}
+
+test "Joins flatten names and ranges in row-major order including blanks" {
+    let b = Book.from_text("@name Lines B1:C2\nA1 =TEXTJOIN(\"-\", FALSE, Lines,\"!\")\nA2 =TEXTJOIN(\"/\", TRUE,\"\", Lines, 0)\nA3 =CONCAT(\"[\", Lines,\"]\")\nC1 Å\nB2 2")?
+    assert b.text("A1")? == "-Å-2--!"
+    assert b.text("A2")? == "Å/2/0"
+    assert b.text("A3")? == "[Å2]"
+    assert b.set("C2", "=NA()")?.stale == 3
+    assert b.text("A3")? == "#N/A"
+    assert shown("TEXTJOIN(\"\",TRUE,A1)")? == "#CYCLE!"
+    assert shown("TEXTJOIN(\"\",TRUE,B1:B100001)")? == "#LIMIT!"
+}
+
+test "FIND and SEARCH count scalar positions with optional starting offsets" {
+    assert shown("FIND(\"W\",\"ri水🐙Wave\")")? == "5"
+    assert shown("FIND(\"w\",\"ri水🐙Wave\")")? == "#VALUE!"
+    assert shown("SEARCH(\"w\",\"ri水🐙Wave\")")? == "5"
+    assert shown("FIND(\"xy\",\"xy-xy\",2)")? == "4"
+    assert shown("FIND(\"\",\"水\",2)")? == "2"
+    assert shown("FIND(\"\",\"水\",3)")? == "#VALUE!"
+    assert shown("SEARCH(\"x\",\"xy\",0)")? == "#VALUE!"
+}
+
+test "SEARCH uses unanchored wildcards and escapes while FIND stays literal" {
+    assert shown("SEARCH(\"a?c\",\"-A🐙cb\")")? == "2"
+    assert shown("SEARCH(\"a*b\",\"_A__aBC\")")? == "2"
+    assert shown("SEARCH(\"*b\",\"_A__aBC\",2)")? == "2"
+    assert shown("SEARCH(\"~?\",\"a?b\")")? == "2"
+    assert shown("SEARCH(\"~~\",\"a~b\")")? == "2"
+    assert shown("SEARCH(\"~*\",\"ab*cd\")")? == "3"
+    assert shown("FIND(\"?\",\"ab*cd\")")? == "#VALUE!"
+    assert shown("FIND(\"*\",\"ab*cd\")")? == "3"
+}
+
+test "Text slicing counts Unicode scalars and preserves character boundaries" {
+    assert shown("LEN(\"Aé水🐙\")")? == "4"
+    assert shown("LEFT(\"🐙ä\")")? == "🐙"
+    assert shown("RIGHT(\"β🐙\")")? == "🐙"
+    assert shown("MID(\"北🐙λA\",2,2)")? == "🐙λ"
+    assert shown("RIGHT(\"北🐙λA\",3.99)")? == "🐙λA"
+    assert shown("LEFT(\"北🐙λA\",2)")? == "北🐙"
+}
+
+test "Text slicing bounds arguments and propagates errors" {
+    for expr in ["LEN()", "LEN(1, 2)", "MID(1, 0, 2)", "MID(1, 1)", "RIGHT(123,-1)", "LEFT(1,\"x\")"] {
+        assert shown(expr)? == "#VALUE!"
+    }
+    assert shown("MID(\"abc\",1e30,1)")? == ""
+    assert shown("LEFT(\"xy\",1e30)")? == "xy"
+    assert shown("RIGHT(\"xy\",0)")? == ""
+    assert shown("LEN(TRUE)")? == "4"
+    assert shown("RIGHT(129,\"2\")")? == "29"
+    assert shown("MID(1/0,1,2)")? == "#DIV/0!"
+}
+
+test "Code point conversion rejects invalid scalars and handles supplementary planes" {
+    assert shown("UNICODE(\"🐙x\")")? == "128025"
+    assert shown("UNICHAR(128025)")? == "🐙"
+    for expr in ["UNICODE(\"\")", "UNICHAR(0)", "UNICHAR(-1)", "UNICHAR(55296)", "UNICHAR(57343)", "UNICHAR(1114112)"] {
+        assert shown(expr)? == "#VALUE!"
+    }
+    let b = Book.from_text("A1 =UNICHAR(UNICODE(\"🐙\"))")?
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.text("A1")? == "🐙"
+}
+
+test "Casing and wildcard search retain scalar positions when byte counts change" {
+    assert shown("UPPER(\"åäößλçı\")")? == "ÅÄÖßΛÇI"
+    assert shown("LOWER(\"ΩÅ🐙\")")? == "ωå🐙"
+    assert shown("SEARCH(\"É?\", \"ıé🐙\", 2)")? == "2"
+    assert shown("SEARCH(\"Å\", \"ıåβ\", 2)")? == "2"
+}

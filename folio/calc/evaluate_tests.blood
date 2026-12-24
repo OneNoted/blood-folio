@@ -1,0 +1,154 @@
+namespace folio
+
+test "Calculations honor spreadsheet precedence and scalar coercions" {
+    assert shown("=2+3*4^2")? == "50"
+    assert shown("-2^2")? == "4"
+    assert shown("=20*10% + TRUE")? == "3"
+    assert shown("=\"m\" & (2+3)")? == "m5"
+    assert shown("=\"abc\"=\"ABC\"")? == "TRUE"
+    assert shown("=\"3\"*7")? == "21"
+    assert shown("=2^3^2")? == "64"
+}
+
+test "Sparse forward references share one cached evaluation" {
+    let b = Book.from_text("[Result]\nA1 =Input!B1*2\nB1 =A1+input!B1\nC1 =Z1\n[Input]\nB1 =A1*5\nA1 3")?
+    assert b.text("Result!B1")? == "45" && b.calculated == 3
+    assert b.text("A1")? == "30" && b.calculated == 3
+    assert b.text("C1")? == "0" && b.text("Z1")? == ""
+}
+
+test "Cycle errors propagate across sheets without evaluating unused branches" {
+    let b = Book.from_text("[A]\nA1 =B!A1+5\nB1 =IF(FALSE,A1,8)\nC1 =IFERROR(C1,7)\n[B]\nA1 =A!A1")?
+    assert b.text("B1")? == "8" && b.calculated == 1
+    assert b.text("A1")? == "#CYCLE!"
+    assert b.text("B!A1")? == "#CYCLE!"
+    assert b.text("C1")? == "#CYCLE!"
+}
+
+test "Invalid values remain local spreadsheet errors" {
+    assert shown("=1/0")? == "#DIV/0!"
+    assert shown("=Missing!B2")? == "#REF!"
+    assert shown("=\"X\"+2")? == "#VALUE!"
+    assert shown("=1e400")? == "#NUM!"
+    assert shown("=OTHER(7)")? == "#NAME?"
+    assert shown("=IFERROR(1/0,42)")? == "42"
+}
+
+test "Incremental edits invalidate the exact dependency cone, including a diamond" {
+    let b = Book.from_text("A1 3\nB1 =A1+1\nC1 =A1+2\nD1 =SUM(B1:C1)\nE1 =100+200")?
+    assert b.recalculate() == 4 && b.recalculate() == 0
+    assert b.set("A1", "4")?.stale == 3
+    assert b.number("E1")? == 300.0 && b.calculated == 4
+    assert b.number("D1")? == 11.0 && b.calculated == 7
+    assert b.set("A1", "4")?.stale == 0 && b.recalculate() == 0
+}
+
+test "Editing repeated range references removes obsolete reverse edges" {
+    let b = Book.from_text("A1 =SUM(B2:C4,B2:C4,C2)\nA2 =A1+2")?
+    assert b.number("A2")? == 2.0
+    assert b.set("C2", "4")?.stale == 2
+    assert b.number("A2")? == 14.0
+    let _ = b.set("A1", "=F1")?
+    assert b.dependents_of("C2")?.is_empty()
+    assert b.recalculate() == 2
+    assert b.set("C2", "3")?.stale == 0
+    assert b.set("F1", "7")?.stale == 2 && b.number("A2")? == 9.0
+}
+
+test "Breaking a cross-sheet cycle clears cached errors and clearing an input restores a blank" {
+    let b = Book.from_text("[One]\nA1 =Two!B2\n[Two]\nB2 =One!A1")?
+    assert b.text("A1")? == "#CYCLE!"
+    assert b.set("Two!B2", "6")?.stale == 1
+    assert b.number("A1")? == 6.0
+    let _ = b.set("Two!B2", "")?
+    assert b.used(1).is_none() && b.kind("Two!B2")? == .Blank
+    assert b.number("One!A1")? == 0.0
+    let _ = b.set("Two!B2", "13")?
+    assert b.used(1) is .Some(Block { right: 2, .. }) && b.number("A1")? == 13.0
+}
+
+test "Failed edits preserve cells, links and cached results" {
+    let b = Book.from_text("A1 3\nB1 =A1+2")?
+    assert b.recalculate() == 1
+    assert (try b.set("B1", "=SUM(")) is .Err(.Syntax { .. })
+    assert b.source("B1")? == "=A1+2" && b.recalculate() == 0
+    assert b.set("A1", "5")?.stale == 1 && b.number("B1")? == 7.0
+}
+
+test "New sheets activate previously unresolved formulas and their dependents" {
+    let b = Book.from_text("A1 =Orders!C2\nA2 =A1*2")?
+    assert b.text("A2")? == "#REF!"
+    b.add_sheet("Orders")?
+    let _ = b.set("Orders!C2", "21")?
+    assert b.number("A2")? == 42.0
+}
+
+test "Adding a sheet dirties only newly resolved formulas and their dependents" {
+    let b = Book.from_text("A1 =Orders!C2\nA2 =A1*2\nB1 =1+4\nC1 =SUM(orders!B2:D4)")?
+    assert b.recalculate() == 4
+    b.add_sheet("Notes")?
+    assert b.recalculate() == 0
+    b.add_sheet("ORDERS")?
+    assert b.recalculate() == 3 && b.text("A2")? == "0"
+    assert b.dependents_of("Orders!C2")? == ["Sheet1!A1", "Sheet1!C1"]
+}
+
+priv fn descending_book(n: u64) -> Book fails { Error } {
+    let text = "[Run]\n"
+    for i in 1..=n { text.push("A$i =IF(B$i,A$i,1+A${i+1})\n") }
+    text.push("A${n+1} =End!A1\n[End]\nA1 10")
+    Book.from_text(text)?
+}
+
+test "Cold and hot reads through a thousand lazy references agree after endpoint edits" {
+    let b = descending_book(1000)?
+    assert b.number("A1")? == 1010.0
+    assert b.calculated == 1001 && b.recalculate() == 0
+    assert b.set("End!A1", "20")?.stale == 1001
+    assert b.number("A701")? == 320.0 && b.number("A1")? == 1020.0
+    assert b.calculated == 2002
+}
+
+test "Dormant branches stay cold and cyclic stacks recover after edits" {
+    let b = descending_book(150)?
+    let _ = b.set("B81", "TRUE")?
+    assert b.text("A1")? == "#CYCLE!" && b.calculated == 81
+    let _ = b.set("B81", "FALSE")?
+    let _ = b.set("End!A1", "=Run!A20")?
+    let info = b.trace("A1")?
+    assert info.cycle.len() == 134 && info.cycle[0] == "Run!A20" && info.cycle[133] == "Run!A20"
+    assert b.text("A1")? == "#CYCLE!"
+    let _ = b.set("End!A1", "2")?
+    assert b.number("A1")? == 152.0
+}
+
+test "A chain of ten thousand formulas needs no more stack than one" {
+    let b = descending_book(10_000)?
+    assert b.number("A1")? == 10_010.0 && b.calculated == 10_001
+}
+
+test "A guess about a range is dropped when it leads back to the reader" {
+    let b = Book.from_text("A1 =1/0\nA2 =B1\nB1 =SUM(A1:A2)\nC1 =MATCH(1,D1:D3,0)\nD1 =2-1\nD2 =C1\nD3 =D2+C1")?
+    assert b.text("B1")? == "#DIV/0!" && b.text("A2")? == "#DIV/0!"
+    assert b.text("C1")? == "1" && b.text("D2")? == "1" && b.text("D3")? == "2"
+}
+
+test "The order of questions does not change the answers" {
+    let text = "A1 =B1+C1\nB1 =IF(D1>1,C1,A1)\nC1 =SUM(E1:E3)\nD1 =COUNT(E1:E3)\nE1 =F1\nE2 2\nE3 =E2*E1\nF1 5\nG1 =G2\nG2 =IFERROR(G1,1)\nH1 =ISERROR(G1)"
+    let cells = ["A1", "B1", "C1", "D1", "E3", "G1", "G2", "H1"]
+    let forward = Book.from_text(text)?
+    let backward = Book.from_text(text)?
+    let first = [forward.text(cell)? for cell in cells]
+    let last = [backward.text(cells[7 - i])? for i in 0..8u64]
+    last.reverse()
+    assert first == last && first[0] == "34" && first[7] == "#CYCLE!"
+}
+
+test "Resource limits pass through a long chain and stay cached" {
+    let b = descending_book(90)?
+    let _ = b.set("End!A1", "=IFERROR(SUM(B1:B100001),7)")?
+    assert b.text("A1")? == "#LIMIT!"
+    assert b.calculated == 92 && b.recalculate() == 0
+    let _ = b.set("End!A1", "=1/0")?
+    assert b.text("A1")? == "#DIV/0!"
+}

@@ -1,0 +1,68 @@
+namespace folio
+
+test "Date formulas clamp end-of-month offsets and recalculate across links" {
+    let b = Book.from_text("A1 2024-01-31\nB1 =EDATE(A1,1)\nC1 =EOMONTH(B1,-1)\nD1 =DAY(B1)\nE1 =MONTH(C1)\nF1 =YEAR(B1)")?
+    assert b.number("D1")? == 29.0 && b.number("E1")? == 1.0 && b.number("F1")? == 2024.0
+    let _ = b.set("A1", "2023-01-31")?
+    assert b.number("D1")? == 28.0
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.number("F1")? == 2023.0
+}
+
+test "Weekdays support Sunday, Monday and shifted week starts" {
+    assert solved("WEEKDAY(DATE(2024,1,1))")? == 2.0
+    assert solved("WEEKDAY(DATEVALUE(\"2024-01-01\"),2)")? == 1.0
+    assert solved("WEEKDAY(DATE(2024,1,1),3)")? == 0.0
+    assert solved("WEEKDAY(DATE(2024,1,1),12)")? == 7.0
+    assert solved("WEEKDAY(DATE(2024,1,1),17)")? == 2.0
+    assert shown("WEEKDAY(42000,9)")? == "#NUM!"
+}
+
+test "Calendar functions reject unsupported years, malformed text and overflows" {
+    assert shown("DATE(2024,2,1e99)")? == "#NUM!"
+    assert shown("YEAR(DATE(9999,12,32))")? == "#NUM!"
+    assert shown("DATEVALUE(\"2023-02-29\")")? == "#VALUE!"
+    assert shown("EOMONTH(1,-1)")? == "#NUM!"
+    assert shown("DAY(NA())")? == "#N/A"
+}
+
+test "Day fractions support overflow and extraction with near-second rounding" {
+    assert solved("TIME(24,30,0)")? == 1.0 / 48.0
+    assert solved("TIMEVALUE(\"12:00\")")? == 0.5
+    assert solved("HOUR(45000+TIME(13,60,5))")? == 14.0
+    assert solved("MINUTE(\"09:05:14\")")? == 5.0
+    assert solved("SECOND(DATE(2026,1,1)+TIME(13,30,59))")? == 59.0
+    assert shown("TIME(0,0,-1)")? == "#NUM!"
+    assert shown("TIMEVALUE(\"25:02\")")? == "#VALUE!"
+    assert shown("HOUR(#N/A)")? == "#N/A"
+}
+
+test "Date and time labels keep the precision of the serial" {
+    let b = Book.from_text("A1@date =DATE(2024,2,29)\nA2@time =TIME(23,59,59)\nA3@datetime =A1+A2")?
+    let view = b.view("A1:A3")?
+    assert view.cells[0].label == "2024-02-29" && view.cells[0].text == "45351"
+    assert view.cells[1].label == "23:59:59"
+    assert view.cells[2].label == "2024-02-29 23:59:59"
+}
+
+test "Inclusive workdays exclude duplicate weekday holidays but not weekends twice" {
+    let b = Book.from_text("A1 =DATE(2024,1,1)\nA2 =DATE(2024,1,1)\nA3 =DATE(2024,1,6)\nB1 =NETWORKDAYS(A1,A1+6,A1:A4)\nB2 =NETWORKDAYS(A1+6,A1,A1:A4)\nB3 =WORKDAY(A1-3,1,A1:A4)\nB4 =WORKDAY(A1+1,-1,A1:A4)")?
+    assert b.number("B1")? == 4.0 && b.number("B2")? == -4.0
+    assert date_of_serial(b.number("B3")?.to_u64())? == "2024-01-02"
+    assert date_of_serial(b.number("B4")?.to_u64())? == "2023-12-29"
+    assert b.set("A4", "=A1+1")?.stale == 4
+    assert b.number("B1")? == 3.0 && date_of_serial(b.number("B3")?.to_u64())? == "2024-01-03"
+}
+
+test "Workday offsets skip weekends in both directions and refuse impossible dates" {
+    let sunday = Date.from_str("2024-01-07")?.to_serial()?
+    let calendar = Workdays { holidays: [] }
+    assert calendar.after(sunday, 0)? == sunday
+    assert calendar.after(sunday, 1)? == sunday + 1
+    assert calendar.after(sunday, -1)? == sunday - 2
+    let far = calendar.after(sunday, 1_500_000)?
+    assert calendar.until(far) - calendar.until(sunday) == 1_500_000
+    assert shown("WORKDAY(1,-1)")? == "#NUM!"
+    assert shown("WORKDAY(2958465,2)")? == "#NUM!"
+    assert shown("NETWORKDAYS(10,11,NA())")? == "#N/A"
+}

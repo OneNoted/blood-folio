@@ -1,0 +1,86 @@
+namespace folio
+
+test "A trace takes the branch that was used and leaves the workbook alone" {
+    let b = Book.from_text("A1 2\nA2 5\nA3 =A1*A2\nA4 =IF(A1=2,A3+A3,A4)")?
+    assert b.number("A4")? == 20.0
+    let before = b.calculated
+    let trace = b.trace("A4")?
+    assert trace.result == "20" && trace.cycle.is_empty()
+    assert trace.steps[trace.steps.len() - 1].operation == "IF()"
+    assert trace.steps.count({ step => step.operation == "*" }) == 1
+    assert !trace.steps.any({ step => step.kind == .Error })
+    assert b.calculated == before && b.recalculate() == 0
+    assert trace.to_text().starts_with("Sheet1!A4 =IF(A1=2,A3+A3,A4)\n")
+}
+
+test "A trace shows the closed cycle through a name and another sheet" {
+    let b = Book.from_text("@name Amount 'Input log'!A1\n[Invoice]\nA1 =Amount+1\nB2 =SUM(Amount)\n[Input log]\nA1 =Invoice!B2")?
+    let trace = b.trace("A1")?
+    assert trace.result == "#CYCLE!"
+    assert trace.cycle == ["'Input log'!A1", "Invoice!B2", "'Input log'!A1"]
+    assert b.calculated == 0
+}
+
+test "A trace stays short over long ranges and still gives the full result" {
+    let trace = Book.from_text("A1 =SUM(B1:B500)\nB500 72")?.trace("A1")?
+    assert trace.result == "72" && trace.steps.len() == 256 && trace.omitted == 245
+}
+
+test "A chain is traced from its far end with a depth for every formula" {
+    let b = descending_book(40)?
+    let trace = b.trace("A1")?
+    assert trace.result == "50" && trace.omitted == 0
+    assert trace.steps[0].address == "End!A1" && trace.steps[0].depth == 41
+    assert trace.steps[trace.steps.len() - 1].depth == 1
+}
+
+test "An audit separates errors from references in unused branches" {
+    let b = Book.from_text("@name Removed #REF!\nA1 =IF(FALSE,Absent!A1,3)\nA2 =IFERROR(Missing+Missing,8)\nA3 =IF(TRUE,1,Unknown(7))\nA4 =Removed\nA5 =A5\nA6 #N/A\nA7 =IF(FALSE,A7,7)\nA8 =IFERROR(1/0,2)")?
+    let audit = b.audit(0)
+    assert audit.checked == 8 && audit.formulas == 7
+    assert audit.errors == 3 && audit.warnings == 3 && audit.issues.len() == 6
+    assert audit.broken_names == ["Removed"]
+    assert audit.issues[0].notes == ["There is no sheet 'Absent'"] && audit.issues[0].result == "3"
+    assert audit.issues[1].notes == ["There is no name 'MISSING'"]
+    assert audit.issues[2].notes == ["Folio has no function UNKNOWN()"]
+    assert audit.issues[3].result == "#REF!" && audit.issues[3].notes[0].contains("Removed")
+    assert audit.issues[4].result == "#CYCLE!" && audit.issues[5].notes == ["The error was typed in"]
+}
+
+test "Audit pages do not depend on what was calculated before" {
+    let b = Book.from_text("A1 =IF(FALSE,#REF!,TRUE)")?
+    let _ = b.fill("A1", "A1:A61")?
+    b.restyle("B1:B4", "money")?
+    let first = b.audit(0)
+    assert first.checked == 61 && first.warnings == 61 && first.issues.len() == 50
+    let _ = b.text("A40")?
+    let rest = b.audit(50)
+    assert rest.issues[0].address == "Sheet1!A51" && rest.issues.len() == 11
+    assert std.json.encode(b.audit(0)) == std.json.encode(first)
+}
+
+test "A profile counts the reads of a cell and nothing from unused branches" {
+    let b = Book.from_text("A1 7\nB1 =SUM(A1:A40)\nC1 =IF(A1,B1,COUNT(A1:A200))\nD1 =1/0")?
+    let cell = b.profile(.Cell { cell: "C1" })?
+    assert cell.formulas == 2 && cell.errors == 0
+    assert cell.reads == 42 && cell.blanks == 39 && cell.nodes == 4
+    assert cell.hotspots[0].address == "Sheet1!B1" && cell.result == .Some("7")
+    let whole = b.profile(.Workbook)?
+    assert whole.formulas == 3 && whole.errors == 1 && whole.reads == 42 && b.calculated == 0
+}
+
+test "The profile of a change covers what depends on it" {
+    let b = Book.from_text("@validate A1 integer 1 4\nB1 =A1+1\nB2 =B1+B1\nB3 =2+2")?
+    assert b.recalculate() == 3
+    let change = b.profile(.Change { cell: "A1", input: "3" })?
+    assert change.formulas == 2 && change.reads == 3 && change.result == .Some("3")
+    assert b.profile(.Change { cell: "B3", input: "=2+2" })?.formulas == 0
+    assert (try b.profile(.Change { cell: "A1", input: "0" })) is .Err(.RuleBroken { .. })
+    assert b.number("B2")? == 2.0 && b.calculated == 3
+}
+
+test "The list of expensive formulas has an end" {
+    let profile = descending_book(140)?.profile(.Cell { cell: "A1" })?
+    assert profile.formulas == 141 && profile.errors == 0 && profile.reads == 281
+    assert profile.hotspots.len() == 32
+}

@@ -1,0 +1,109 @@
+namespace folio
+
+priv fn text_search(text: str) -> Search { Search { text: text.clone() } }
+
+test "Rules keep sparse ranges and are written in one normal form" {
+    let b = Book.from_text("[Stops]\n@validate C8:B2 list Dock,Old Town,Hill\n@validate D2:D8 integer 0 12\n@validate E2 decimal 0.25 1.5\n@validate F2 date 2028-01-01 2028-12-31\n@validate G2 length 1 4\nB2 dock\nD2 4\nE2 1.25\nF2 =DATE(2028,2,29)\nG2 🐙")?
+    assert b.used(0) is .Some(Block { bottom: 2, .. }) && b.sheets[0].rules.len() == 5
+    assert b.to_text()?.contains("@validate B2:C8 list Dock,Old Town,Hill")
+    assert Book.from_text(b.to_text()?)?.to_text()? == b.to_text()?
+    assert b.audit(0).warnings == 0
+}
+
+test "Values outside a rule stay and are reported after loading" {
+    let b = Book.from_text("@validate A1:A8 integer 1 8\n@validate B1 list å,ö\nA1 -1\nA2 1.5\nA3 '3\nA4 =2+2\nB1 x")?
+    let audit = b.audit(0)
+    assert audit.warnings == 4 && audit.errors == 0 && audit.checked == 5
+    assert audit.issues[0].notes[0] == "Expected integer 1 8"
+    assert b.number("A1")? == -1.0
+}
+
+test "Impossible and overlapping rules are refused while loading" {
+    for rule in ["integer 0.5 9", "decimal 2 1", "list x,,y", "list x,X", "length -1 3", "date 2028-02-31 2029-01-01"] {
+        assert (try Book.from_text("@validate A1:B2 $rule")) is .Err(.In { place: "line 1", .. })
+    }
+    assert (try Book.from_text("@validate A1:B2 list x,y\n@validate B2:B5 integer 0 1")) is .Err(.In { place: "line 2", .. })
+}
+
+test "Scripted rules are edited by their exact range and enforce their bounds" {
+    let b = Book.from_text("A1 2\nA2 3")?
+    let _ = b.run("validate A1:A2 integer 2 4\nvalidate B1 list Green,Blue\nset B1 blue")?
+    for line in ["set A1 7", "set A2 2.5", "set B1 Yellow"] {
+        assert (try b.run(line)) is .Err(.In { cause: _, .. })
+    }
+    for line in ["unvalidate A2", "validate A1:A3 length 1 4"] { assert (try b.run(line)).is_err() }
+    let _ = b.run("validate A1:A2 integer 0 7\nset A1 7\nunvalidate B1\nset B1 Yellow\nclear A2")?
+    assert b.kind("A2")? == .Blank && b.sheets[0].rules.len() == 1
+}
+
+test "Pasted formulas are checked together and refused edits never enter history" {
+    let s = Session.new(Book.from_text("B1 7")?)?
+    s.enter("validate A1:A2 integer 0 5")?
+    s.edit(.Paste { cell: "A1", table: "=B1\t4\n=B2\t5", reading: .Formulas })?
+    let original = s.book.to_text()?
+    let refused = try s.edit(.Paste { cell: "A1", table: "=B1+1\t3\n=B2+1\t8", reading: .Formulas })
+    assert refused is .Err(.RuleBroken { cell: "Sheet1!A2", .. })
+    assert s.book.to_text()? == original && s.state().revision == 2 && s.state().undo == 2
+    assert s.book.number("A2")? == 5.0 && s.book.number("B1")? == 4.0
+    s.enter("set B1 8")?
+    assert s.book.audit(0).warnings == 1
+    s.undo()?
+    assert s.book.audit(0).warnings == 0
+}
+
+test "Date and length rules bound typed, pasted and replaced input" {
+    let b = Book.from_text("@validate A1:A2 date 2028-01-01 2028-02-29\n@validate B1 length 2 3\nB1 🐙A")?
+    let _ = b.set("A1", "2028-01-10")?
+    let _ = b.paste("A2", tab_table("2028-02-29")?, .Auto)?
+    assert b.number("A2")? - b.number("A1")? == 50.0
+    assert (try b.replace(text_search("A"), "ABC")) is .Err(.RuleBroken { rule: "length 2 3", .. })
+    assert b.text("B1")? == "🐙A"
+}
+
+test "Choosing an option keeps it as literal text and only takes listed ones" {
+    let s = Session.new(Book.from_text("@validate A1 list =1+1,007,TRUE,2028-01-01\nA1@date 0")?)?
+    s.enter("choose A1 =1+1")?
+    assert s.book.text("A1")? == "=1+1"
+    s.enter("choose A1 007")?
+    assert s.book.text("A1")? == "007"
+    assert (try s.enter("choose A1 Other")) is .Err(.Expected { got: "Other", .. })
+    assert (try s.enter("choose B1 007")) is .Err(.NoRule(_)) && s.state().revision == 2
+    s.undo()?
+    assert s.book.text("A1")? == "=1+1"
+    let _ = s.book.run("choose A1 TRUE\nexpect A1 TRUE\nchoose A1 2028-01-01")?
+    assert s.book.text("A1")? == "2028-01-01"
+}
+
+test "A view lists the rules of its own sheet" {
+    let b = Book.from_text("[First]\n@validate C2:C4 list First,Second\n[Due dates]\n@validate A1 date 2028-02-01 2028-02-29")?
+    let first = b.view("A1")?
+    assert first.sheets.len() == 2 && first.rules.len() == 1
+    assert first.rules[0].range == "C2:C4" && first.rules[0].choices[1] == "Second"
+    let dates = b.view("'Due dates'!A1")?
+    assert dates.rules.len() == 1 && dates.rules[0].rule == "date 2028-02-01 2028-02-29"
+    assert b.run("rules")? == "First!C2:C4 list First,Second\n'Due dates'!A1 date 2028-02-01 2028-02-29\n"
+}
+
+test "Row and column edits resize rules and remove empty ones" {
+    let b = Book.from_text("@validate B2:B4 integer 1 4\nB2 1")?
+    let _ = b.run("insert-rows B3\ninsert-cols A1\nduplicate Sheet1 Backup\nrename Sheet1 Data")?
+    assert b.to_text()?.contains("@validate C2:C5 integer 1 4") && b.sheets[1].rules.len() == 1
+    let _ = b.run("delete-rows Data!C3:C5\ndelete-cols Backup!C2")?
+    assert b.to_text()?.contains("@validate C2 integer 1 4") && b.sheets[1].rules.is_empty()
+    let _ = b.run("remove Backup")?
+    assert b.sheets.len() == 1 && b.sheets[0].rules.len() == 1
+}
+
+test "Sorting keeps rules in place and refuses rows that would break them" {
+    let b = Book.from_text("@validate B1 list Green\nA1 2\nA2 1\nB1 Green\nB2 Red")?
+    let before = b.to_text()?
+    assert (try b.sort("A1:B2", "A")) is .Err(.RuleBroken { cell: "Sheet1!B1", .. }) && b.to_text()? == before
+    let _ = b.run("validate B1 list Green,Red\nsort A1:B2 A")?
+    assert b.text("B1")? == "Red" && b.sheets[0].rules.len() == 1
+}
+
+test "An insertion cannot silently cut off a rule" {
+    let b = Book.from_text("@validate A1:A1048576 integer 0 1")?
+    assert (try b.run("insert-rows A9")) is .Err(.In { .. })
+    assert b.to_text()?.contains("@validate A1:A1048576")
+}

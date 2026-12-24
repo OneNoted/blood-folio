@@ -1,0 +1,120 @@
+namespace folio
+
+priv fn like(pattern: str, text: str) -> bool fails { Fault } { Pattern.from_str(pattern).matches(text)? }
+
+test "Wildcards handle Unicode characters, escapes and backtracking" {
+    assert like("a?c", "a🚀c")? && !like("a?c", "a🚀🚀c")?
+    assert like("~*~~*~?", "*~abc?")?
+    assert like("*abc*bc", "ababcabc")?
+    assert like("**", "")? && !like("?", "")?
+    assert like("a~b", "a~b")?
+    let long = "a".repeat(2000)
+    assert (try like(long, long)) is .Err(.Limit)
+}
+
+test "COUNTIF tests text wildcards, comparison operators, booleans and blanks" {
+    let b = Book.from_text("A1 April\nA2 APR\nA3 apr*\nA4 =\"\"\nA5 20\nA6 50\nA7 TRUE\nB1 =COUNTIF(A1:A8,\"apr*\")\nB2 =COUNTIF(A1:A8,\"apr~*\")\nB3 =COUNTIF(A1:A8,\"<>\")\nB4 =COUNTIF(A1:A8,\"\")\nB5 =COUNTIF(A1:A8,\">=\"&C1)\nB6 =COUNTIF(A1:A8,TRUE)\nC1 30")?
+    assert b.recalculate() == 7
+    assert b.number("B1")? == 3.0 && b.number("B2")? == 1.0
+    assert b.number("B3")? == 6.0 && b.number("B4")? == 2.0
+    assert b.number("B5")? == 1.0 && b.number("B6")? == 1.0
+    assert b.set("C1", "15")?.stale == 1 && b.number("B5")? == 2.0
+}
+
+test "COUNTIF errors retain their causes" {
+    assert shown("COUNTIF(A1:A3,0)")? == "#CYCLE!"
+    assert shown("COUNTIF(Missing!A1:A2,0)")? == "#REF!"
+    assert shown("COUNTIF(B1:B2,NA())")? == "#N/A"
+    assert shown("COUNTIF(B1:B100001,0)")? == "#LIMIT!"
+}
+
+test "Multiple criteria align data across sheets and update caches" {
+    let b = Book.from_text("[View]\nA1 =SUMIFS(D!C1:C4, D!A1:A4,\"west\", D!B1:B4,\">=2\")\nA2 =AVERAGEIFS(D!C1:C4, D!A1:A4,\"w*\", D!B1:B4,\"<>3\")\nA3 =COUNTIFS(D!A1:A4,\"w*\", D!B1:B4,\"<>3\")\n[D]\nA1 West\nA2 East\nA3 West\nA4 west\nB1 1\nB2 2\nB3 3\nB4 4\nC1 8\nC2 4\nC3 20\nC4 16")?
+    assert b.number("A1")? == 36.0 && b.number("A2")? == 12.0 && b.number("A3")? == 2.0
+    assert b.set("D!B3", "2")?.stale == 3
+    assert b.number("A3")? == 3.0
+    assert b.recalculate() == 2
+    assert b.set("D!C1", "10")?.stale == 2
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.number("A1")? == 36.0
+}
+
+test "Two-dimensional conditional aggregates inspect only included values" {
+    let b = Book.from_text("A1 1\nB1 1\nA2 0\nB2 2\nC1 5\nD1 7\nC2 #N/A\nD2 skip\nE1 =SUMIF(A1:B2, 1, C1:D2)\nE2 =AVERAGEIF(A1:B2,\">0\", C1:D2)\nE3 =SUMIF(A1:B2,\">0\")")?
+    assert b.number("E1")? == 12.0 && b.number("E2")? == 6.0 && b.number("E3")? == 4.0
+    let _ = b.set("A2", "1")?
+    assert b.text("E1")? == "#N/A"
+}
+
+test "Conditional aggregates reject invalid ranges, missing arguments and empty averages" {
+    for s in ["SUMIFS(A2:A3,B1,3)", "COUNTIFS(A2:A3,0,B1)", "SUMIF(B1:B2,0,B1:C1)", "COUNTIF(A2,1,A2)", "SUMIF(42,1)"] {
+        assert shown(s)? == "#VALUE!"
+    }
+    assert shown("AVERAGEIF(A2:A4,1)")? == "#DIV/0!"
+}
+
+test "INDEX and MATCH compose across sheets with ranges and edits" {
+    let b = Book.from_text("A1 Sea\nB1 =INDEX(Data!A1:B3,MATCH(A1,Data!A1:A3,0),2)\n[Data]\nA1 River\nA2 sea\nA3 Sea\nB2 12\nB3 20")?
+    assert b.number("B1")? == 12.0
+    assert b.set("Data!A2", "Brook")?.stale == 1 && b.number("B1")? == 20.0
+    let _ = b.set("A1", "*oo?")?
+    assert b.number("B1")? == 12.0
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.text("B1")? == "12"
+}
+
+test "Approximate matching handles descending, ascending and duplicate values" {
+    let b = Book.from_text("A1 1\nB1 3\nC1 3\nD1 5\nA2 5\nB2 3\nC2 2\nD2 1\nA3 =MATCH(4,A1:D1)\nB3 =MATCH(2.5,A2:D2,-1)\nC3 =MATCH(3,A1:D1,0)\nD3 =INDEX(A2:D2,3)")?
+    assert b.number("A3")? == 3.0 && b.number("B3")? == 2.0
+    assert b.number("C3")? == 2.0 && b.number("D3")? == 2.0
+}
+
+test "Lookups reject matrices, overflow and out-of-range indices before conversion" {
+    assert shown("MATCH(1,B1:C3,0)")? == "#N/A"
+    assert shown("MATCH(1,B1:B3,0)")? == "#N/A"
+    assert shown("INDEX(B1:C2,3,1)")? == "#REF!"
+    assert shown("INDEX(B1:B2,1e99)")? == "#REF!"
+    assert shown("INDEX(B1:B2,0)")? == "#VALUE!"
+    assert shown("INDEX(A1:A2,1)")? == "#CYCLE!"
+    assert shown("MATCH(1,A1:A3,0)")? == "#CYCLE!"
+}
+
+test "Table lookups search one axis and return the selected field" {
+    let b = Book.from_text("A1 10\nB1 30\nC1 50\nA2 Low\nB2 Mid\nC2 High\nD1 =HLOOKUP(45,A1:C2,2)\nD2 =HLOOKUP(10,A1:C2,2,FALSE)\nD3 =HLOOKUP(45,A1:C2,2,FALSE)\nD4 =HLOOKUP(7,A1:C2,2)")?
+    assert b.text("D1")? == "Mid" && b.text("D2")? == "Low"
+    assert b.text("D3")? == "#N/A" && b.text("D4")? == "#N/A"
+    let _ = b.set("B1", "48")?
+    assert b.text("D1")? == "Low"
+}
+
+test "Exact VLOOKUP handles literal wildcards and missing keys" {
+    let b = Book.from_text("A1 A*\nB1 4\nA2 Ab\nB2 6\nC1 =VLOOKUP(\"a~*\", A1:B2, 2, FALSE)\nC2 =VLOOKUP(\"*b\",A1:B2,2,0)")?
+    assert b.number("C1")? == 4.0 && b.number("C2")? == 6.0
+    assert shown("VLOOKUP(1,B1:C2,3)")? == "#REF!"
+    assert shown("HLOOKUP(1,B1:C2,0)")? == "#VALUE!"
+    assert shown("VLOOKUP(1,B1:C2,2,FALSE)")? == "#N/A"
+}
+
+test "CHOOSE evaluates only the selected expression" {
+    assert shown("CHOOSE(2.5,A1,4,NA())")? == "4"
+    assert shown("CHOOSE(1,1/0,3)")? == "#DIV/0!"
+    assert shown("CHOOSE(4,1,2)")? == "#VALUE!"
+}
+
+test "Logical range functions ignore non-numeric references and visit later errors" {
+    let b = Book.from_text("A1 1\nA2 note\nA4 FALSE\nB1 =AND(A1:A3)\nB2 =OR(A2:A4)\nB3 =AND(A2:A3)\nB4 =NOT(B2)")?
+    assert b.text("B1")? == "TRUE" && b.text("B2")? == "FALSE"
+    assert b.text("B3")? == "#VALUE!" && b.text("B4")? == "TRUE"
+    assert shown("OR(TRUE,1/0)")? == "#DIV/0!"
+    assert shown("AND(FALSE,#N/A)")? == "#N/A"
+}
+
+test "Type tests keep blank, empty text, logical and error values separate" {
+    assert shown("AND(ISBLANK(B1), ISTEXT(\"\"), NOT(ISNUMBER(\"4\")),ISLOGICAL(FALSE))")? == "TRUE"
+    assert shown("AND(ISNA(NA()),NOT(ISERR(NA())),ISERR(1/0),ISERROR(#REF!))")? == "TRUE"
+    assert shown("ISERROR(A1)")? == "#CYCLE!"
+    assert shown("ISNA()")? == "#VALUE!"
+    let b = Book.from_text("A1 =AND(NOT(FALSE),ISNUMBER(4))")?
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.text("A1")? == "TRUE"
+}

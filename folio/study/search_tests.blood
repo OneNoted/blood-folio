@@ -1,0 +1,77 @@
+namespace folio
+
+test "A search counts hits by place and kind of cell" {
+    let b = Book.from_text("@name Scope Data!A2:C7\n[Data]\nC7 ÅÅÅ\nA2 åå\nB3 =\"åå\"\nD2@money 3.5\n[Other page]\nXFD1048576 ÅÅ")?
+    let all = b.find(text_search("åå"), 0)?
+    assert all.cells == 3 && all.occurrences == 3 && all.hits[0].address == "Data!A2"
+    assert all.hits[2].address == "'Other page'!XFD1048576"
+    let scope: Option<str> = .Some("Scope")
+    assert b.find(Search { text: "ÅÅ", match_case: true, whole_cell: true }, 0)?.cells == 1
+    assert b.find(Search { text: "ÅÅ", within: .Formula, range: scope.clone() }, 0)?.cells == 1
+    assert b.find(Search { text: "ÅÅ", within: .Value, range: scope }, 0)?.cells == 3
+    assert b.find(Search { text: "$$3.50", within: .Label }, 0)?.cells == 1
+    assert b.find(Search { text: "3.5", within: .Value, whole_cell: true }, 0)?.cells == 1
+    assert (try b.find(text_search(""), 0)) is .Err(.Expected { .. })
+}
+
+test "Search pages keep the totals and never cut a character" {
+    let text = ""
+    for i in 1..56u64 { text.push("A$i =REPT(\"🐙\",100)&\"needleNEEDLE\"\n") }
+    let b = Book.from_text(text)?
+    let search = Search { text: "needle", within: .Value }
+    let first = b.find(search, 0)?
+    assert first.hits.len() == 50 && first.cells == 55 && first.occurrences == 110
+    let next = b.find(search, 50)?
+    assert next.hits.len() == 5 && next.hits[0].address == "Sheet1!A51"
+    assert next.hits[0].excerpt.starts_with("…🐙") && next.hits[0].excerpt.ends_with("needleNEEDLE")
+}
+
+test "Replacing keeps the case around it, Unicode, the kind of cell and the style" {
+    let b = Book.from_text("A1@input œıxAAıX\nA2 ıx\nA3 =A1&A2\nA4 'ix")?
+    assert b.text("A3")? == "œıxAAıXıx"
+    let report = b.replace(Search { text: "IX", range: .Some("A1:A2") }, "=5")?
+    assert report.cells == 2 && report.occurrences == 3 && report.downstream == 1
+    assert b.text("A3")? == "œ=5AA=5=5"
+    assert b.kind("A2")? == .Text && b.text("A4")? == "ix"
+    assert b.to_text()?.contains("A1@input œ=5AA=5")
+    let _ = b.replace(Search { text: "ix", match_case: true }, "007")?
+    assert b.text("A4")? == "007"
+    let _ = b.replace(text_search("007"), "")?
+    assert b.kind("A4")? == .Text && b.source("A4")? == "'"
+}
+
+test "A replacement that breaks one formula changes none" {
+    let b = Book.from_text("A1 2\nA2 4\nB1 =\"A1\"\nB2 =A1+3\nB3 =B2*2")?
+    let before = b.to_text()?
+    let formulas = Search { text: "A1", within: .Formula }
+    assert (try b.replace(formulas, "(")) is .Err(.In { place: "Sheet1!B2", .. })
+    assert (try b.replace(Search { text: "A1", within: .Value }, "x")) is .Err(.Expected { .. })
+    assert b.to_text()? == before
+    let report = b.replace(formulas, "A2")?
+    assert report.cells == 2 && report.downstream == 1
+    assert b.number("B3")? == 14.0 && b.text("B1")? == "A2"
+    assert b.set("A1", "8")?.stale == 0 && b.set("A2", "9")?.stale == 2
+    assert b.replace(Search { text: "A2", within: .Formula }, "A2")?.cells == 0
+}
+
+test "A dictionary translates all texts at once and counts every row" {
+    let b = Book.from_text("A1 North\nA2 East\nA3 North\nA4 3\nA5 =\"North\"\nA6 note\nB1 =A1&A2")?
+    let dictionary = comma_table("North,East\nEast,West\n3,three\nnote,note")?
+    let mapping = b.translate(.Some("A1:A6"), dictionary, .Fold)?
+    assert mapping.matched == 4 && mapping.unmatched == 0 && mapping.uses == [2, 1, 0, 1]
+    assert mapping.changed == 3 && mapping.downstream == 1
+    assert b.text("B1")? == "EastWest"
+    assert b.kind("A4")? == .Number && b.source("A5")? == "=\"North\""
+}
+
+test "A dictionary with repeated or missing entries is refused, and its text is never a formula" {
+    let b = Book.from_text("A1: \"  Sjö    A  \"\nA2 North\nA3 Unknown")?
+    let before = b.to_text()?
+    for rows in ["x,y\na,b,c", "a,b\n A,c", " ,b"] {
+        assert (try b.translate(.Some("A1:A3"), comma_table(rows)?, .Trim)) is .Err(.In { .. })
+        assert b.to_text()? == before
+    }
+    let mapping = b.translate(.Some("A1:A3"), tab_table("SJÖ A\t=7\nnorth\t123")?, .Trim)?
+    assert mapping.unmatched == 1 && mapping.changed == 2
+    assert b.text("A1")? == "=7" && b.kind("A2")? == .Text
+}

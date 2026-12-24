@@ -1,0 +1,73 @@
+namespace folio
+
+test "A goal is found on falling results without touching the workbook" {
+    let b = Book.from_text("A1 9\nA2 =50-A1*A1")?
+    let solution = b.seek(Goal { target: "A2", cell: "A1", wanted: 0.0, low: 0.0, high: 10.0 })?
+    assert solution.matched && solution.attempts.len() <= 50
+    assert (solution.attempts[solution.chosen].input - 7.071067811865).abs() < 1e-9
+    assert b.calculated == 0 && b.source("A1")? == "9"
+}
+
+test "A goal between whole numbers names the nearest and does not claim a match" {
+    let b = Book.from_text("@validate A1 integer -10 10\nA1 1\nA2 =A1*4")?
+    let goal = Goal { target: "A2", cell: "A1", wanted: -9.0, low: -10.0, high: 10.0, whole: true }
+    let near = b.seek(goal)?
+    assert !near.matched && near.attempts[near.chosen].input == -2.0 && near.attempts[near.chosen].gap == 1.0
+    let tie = b.seek(Goal { wanted: -10.0, ..goal.clone() })?
+    assert !tie.matched && tie.attempts[tie.chosen].input == -3.0
+    assert b.seek(Goal { wanted: 40.0, ..goal.clone() })?.matched
+}
+
+test "Jumps, errors and flat results have no solution" {
+    let b = Book.from_text("B1 =IF(A1<0,-1,1)\nB2 =1/A1\nB3 =1")?
+    let goal = Goal { target: "B1", cell: "A1", wanted: 0.0, low: -1.0, high: 1.0 }
+    assert (try b.seek(goal)) is .Err(.GoalMissed)
+    assert (try b.seek(Goal { target: "B2", ..goal.clone() })) is .Err(.NotNumeric { got: "#DIV/0!", .. })
+    assert (try b.seek(Goal { target: "B3", ..goal.clone() })) is .Err(.GoalOutside)
+    assert (try b.seek(Goal { target: "A1", ..goal.clone() })) is .Err(.Expected { .. }) && b.cells.len() == 3
+}
+
+test "A grid of two inputs follows names and leaves the workbook alone" {
+    let b = Book.from_text("@name Volume 'Run size'!A1\n[Cost]\nB1@money =Volume*B2\nB2 15\n[Run size]\nA1 100")?
+    let across = Series { cell: "Volume", first: 10.0, last: 30.0, count: 3 }
+    let table = b.sweep("B1", across, .Some(Series { cell: "B2", first: 5.0, last: 1.0, count: 5 }))?
+    assert table.row_cell == "'Run size'!A1" && table.column_cell == .Some("Cost!B2")
+    assert table.results[1][1].label == "$$80.00" && table.results[2][4].number == .Some(30.0)
+    assert b.calculated == 0 && b.number("B1")? == 1500.0
+    let twice = try b.sweep("B1", across, .Some(Series { cell: "'Run size'!A1", first: 5.0, last: 1.0, count: 5 }))
+    assert twice is .Err(.Expected { .. })
+}
+
+test "One failing sample does not stop the others" {
+    let b = Book.from_text("A1 =1/B2")?
+    let table = b.sweep("A1", Series { cell: "B2", first: -1.0, last: 1.0, count: 3 }, .None)?
+    assert table.columns.is_empty() && table.results[0][0].number == .Some(-1.0)
+    assert table.results[1][0].text == "#DIV/0!" && table.results[2][0].number == .Some(1.0)
+    assert b.cells.len() == 1
+}
+
+test "Samples respect rules, the number of combinations and the size of the results" {
+    let b = Book.from_text("@validate B1 integer 0 5\nA1 =B1+C1\nB1 1\nD1 =REPT(\"Z\",27000)&E1&F1")?
+    let across = Series { cell: "B1", first: 0.0, last: 5.0, count: 4 }
+    assert (try b.sweep("A1", across, .None)) is .Err(.RuleBroken { .. }) && b.source("B1")? == "1"
+    let many = Series { cell: "C1", first: 1.0, last: 2.0, count: 100 }
+    assert (try b.sweep("A1", Series { count: 50, ..across }, .Some(many))) is .Err(.Limit { most: 1024, .. })
+    let long = try b.sweep("D1", Series { cell: "E1", first: 1.0, last: 13.0, count: 13 }, .Some(Series { cell: "F1", first: 1.0, last: 13.0, count: 13 }))
+    assert long is .Err(.Limit { .. })
+}
+
+test "A script only changes the workbook with solve, and only for a match" {
+    let b = Book.from_text("[Rate card]\nA1 2\nA2 =A1*4")?
+    let text = b.run("seek A2 'Rate card'!A1 12 0 6\nexpect A1 2\nsolve A2 A1 12 0 6\nexpect A1 3")?
+    assert text.contains("matched: 'Rate card'!A1 = 3 gives 'Rate card'!A2 = 12")
+    assert (try b.run("solve A2 A1 14 0 9 integer")) is .Err(.In { .. }) && b.number("A1")? == 3.0
+}
+
+test "Sweeps print as CSV with every result in full" {
+    let b = Book.from_text("A1 =IF(B1=0,\"n,a\",B1+C1)\nA2 =REPT(\"🐙,\",180)&UNICHAR(10)&B1")?
+    assert b.run("sweep A1 B1 0 100% 2 C1 1 2 2")? == "Sheet1!B1,Sheet1!C1=1,Sheet1!C1=2\r\n0,\"n,a\",\"n,a\"\r\n1,2,3\r\n"
+    let rows = comma_table(b.run("sweep A2 B1 1 2 2")?)?.rows
+    assert rows[1][1].len() == 902 && rows[2][1].ends_with("🐙,\n2")
+    let outcome = b.sweep("A2", Series { cell: "B1", first: 1.0, last: 2.0, count: 2 }, .None)?.results[0][0].clone()
+    assert outcome.text == rows[1][1] && outcome.label.len() < outcome.text.len()
+}

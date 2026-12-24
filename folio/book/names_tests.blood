@@ -1,0 +1,118 @@
+namespace folio
+
+test "Workbook names resolve forward references and persist absolute targets" {
+    let b = Book.from_text("@name Prices 'Rate card'!B2:B4\n@name Markup 'Rate card'!B1\n[Invoice]\nA1 =SUM(prices)*MARKUP\nA2 =INDEX(Prices,3)\n[Rate card]\nB1 2\nB2 1\nB3 3\nB4 6")?
+    assert b.number("A1")? == 20.0 && b.number("A2")? == 6.0
+    assert b.to_text()?.starts_with("@name Prices 'Rate card'!$$B$$2:$$B$$4\n@name Markup 'Rate card'!$$B$$1\n")
+    assert b.set("'Rate card'!B4", "9")?.stale == 2
+    assert b.number("A1")? == 26.0 && b.number("A2")? == 9.0
+    let copy = Book.from_text(b.to_text()?)?
+    assert copy.inputs_of("A1")? == ["'Rate card'!B2:B4", "'Rate card'!B1"]
+}
+
+test "Names behave as references for logical, conditional and calendar folds" {
+    let b = Book.from_text("@name Flags B1:B3\n@name Closed C1:C2\nA1 =AND(Flags)\nA2 =COUNTIF(Flags,1)\nA3 =NETWORKDAYS(45292,45296,Closed)\nB1 1\nB2 TRUE\nC1 45292")?
+    assert b.text("A1")? == "TRUE"
+    assert b.number("A2")? == 1.0 && b.number("A3")? == 4.0
+}
+
+test "Broken targets, missing names and cycles have distinct error values" {
+    let b = Book.from_text("@name Broken #REF!\n@name Loop A3\nA1 =Broken\nA2 =INDEX(Unknown,1)\nA3 =Loop")?
+    assert b.text("A1")? == "#REF!"
+    assert b.text("A2")? == "#NAME?"
+    assert b.text("A3")? == "#CYCLE!"
+}
+
+test "Names reject ambiguous identifiers, duplicates and unresolved sheets" {
+    for spec in ["A1 B1", "R2C4 C5", "TRUE A1", "FALSE A1", "2X A1", "! A1", "Ok Missing!A1", "Ok A1\n@name OK B1"] {
+        assert (try Book.from_text("@name $spec")) is .Err(.In { .. })
+    }
+}
+
+test "Named ranges expand and shrink with structural edits and retain broken definitions" {
+    let b = Book.from_text("@name Series Source!A1:A2\n[Other]\nA1 =SUM(Series)\n[Source]\nA1 2\nA2 7")?
+    let _ = b.run("insert-rows Source!A2\nset Source!A2 3\nexpect A1 12\ninsert-cols Source!A1\nrename Source Series data")?
+    assert b.to_text()?.starts_with("@name Series 'Series data'!$$B$$1:$$B$$3")
+    let _ = b.run("delete-rows 'Series data'!B1\nexpect A1 10\ndelete-cols 'Series data'!B1\nexpect A1 #REF!")?
+    assert b.to_text()?.starts_with("@name Series #REF!")
+    let copy = Book.from_text(b.to_text()?)?
+    assert copy.text("A1")? == "#REF!"
+}
+
+test "Names stay fixed during sorts and copying a tab retains workbook scope" {
+    let b = Book.from_text("@name First Data!A1\n[Data]\nA1 7\nA2 4\nB1 =First")?
+    let _ = b.run("sort A1:A2 A\nexpect B1 4\nduplicate Data Next\nset Next!A1 3\nexpect Next!B1 4\nremove Data")?
+    assert b.text("Next!B1")? == "#REF!"
+    assert b.names.len() == 1 && b.names[0].target.is_none()
+}
+
+test "Usage reports distinguish names from functions and literals" {
+    let b = Book.from_text("@name Sum A1\n[Status]\nA1 7\nB9 =SUM+sum\nA2 =SUM(Sum, 3)\nA5 =SUM(A1)\nA4 =\"Sum\"\n[Other tab]\nA1 =SUM+Unknown")?
+    assert b.number("A2")? == 10.0
+    assert b.run("uses Sum")? == "Status!A2\nStatus!B9\n'Other tab'!A1\n"
+    assert b.run("uses unknown")? == "'Other tab'!A1\n"
+    assert b.run("uses Unused")? == ""
+    b.rename_name("Sum", "Total")?
+    assert b.run("uses Sum")? == ""
+    assert b.number("A2")? == 10.0 && b.source("A2")? == "=SUM(Total,3)"
+}
+
+test "Rebinding a name only dirties direct and transitive callers" {
+    let b = Book.from_text("A1 7\nA2 11\nB1 =Tax+Tax\nB2 =B1+1\nB3 =A2+3")?
+    assert b.recalculate() == 3 && b.text("B2")? == "#NAME?"
+    let _ = b.run("define Tax A1\nrecalc 2\nexpect B2 15\ndefine tax A1\nrecalc 0\ndefine TAX A2\nrecalc 2\nexpect B2 23")?
+    assert b.run("names")? == "Tax Sheet1!$$A$$2\n"
+    assert b.set("A1", "4")?.stale == 0
+    assert b.set("A2", "3")?.stale == 3
+    assert b.number("B2")? == 7.0
+    let _ = b.run("recalc 1\nundefine tax\nrecalc 2\nexpect B2 #NAME?")?
+}
+
+test "Names survive undo and a failed replacement leaves view state unchanged" {
+    let s = Session.new(Book.from_text("A1 =SUM(Series)\nB1 7\nB2 8")?)?
+    s.enter("define Series B1:B2")?
+    let v = s.book.view("A1")?
+    assert v.names[0].target == "Sheet1!$$B$$1:$$B$$2" && v.cells[0].text == "15"
+    assert (try s.enter("define Series Absent!B2")) is .Err(.UnknownSheet(_)) && s.state().revision == 1
+    s.enter("undefine Series")?
+    assert s.book.text("A1")? == "#NAME?"
+    s.undo()?
+    assert s.book.number("A1")? == 15.0
+}
+
+test "Editing and inspection commands accept named locations without rewriting formulas" {
+    let b = Book.from_text("@name Price Data!A2\n@name Totals Data!B1:B3\n@name Total Data!C1\n[Data]\nB1 =Price+1\nC1 =SUM(Totals)")?
+    let _ = b.run("set price 5\nfill B1 Totals\nexpect Total 18\nstyle Totals money\nwidth Totals 17")?
+    assert b.source("Total")? == "=SUM(Totals)" && b.source("Price")? == "5"
+    assert b.to_csv(.Some("Totals"))? == "6\r\n6\r\n6\r\n"
+    assert b.inputs_of("Total")? == ["Data!B1:B3"]
+    assert b.sheets[0].widths[0].characters == 17
+    assert (try b.set("Totals", "oops")) is .Err(.NotOneCell(_))
+    assert b.number("Total")? == 18.0
+    let _ = b.run("clear Totals\nexpect Total 0\ndelete-rows Price")?
+    assert (try b.text("Price")) is .Err(.NameWithoutTarget(_))
+}
+
+test "Renaming a definition preserves token boundaries and computed values" {
+    let b = Book.from_text("@name Tax Tax!B1\n@name TaxRate Tax!B2\n[Report]\nA1 =Tax * TaxRate + tax\nA2 =\"Tax\" & Tax!B2\n[Tax]\nB1 7\nB2 2\nC1 =tAx")?
+    assert b.recalculate() == 3
+    let _ = b.run("rename-name tax Duty\nrecalc 0\nexpect Duty 7\nexpect A1 21")?
+    assert b.source("A1")? == "=Duty * TaxRate + Duty"
+    assert b.source("A2")? == "=\"Tax\" & Tax!B2"
+    assert b.source("Tax!C1")? == "=Duty"
+    assert b.set("Duty", "5")?.stale == 2
+    assert b.number("A1")? == 15.0
+    b.rename_name("Duty", "DUTY")?
+    assert b.source("Tax!C1")? == "=DUTY"
+}
+
+test "Rename conflicts never change history or capture unresolved names" {
+    let s = Session.new(Book.from_text("@name Old A1\n@name Other B1\nC1 =New+Old")?)?
+    for name in ["Other", "NEw", "A2"] {
+        assert (try s.enter("rename-name Old $name")).is_err() && s.state().revision == 0
+    }
+    s.enter("rename-name Old Fresh")?
+    assert s.book.source("C1")? == "=New+Fresh"
+    s.undo()?
+    assert s.book.source("C1")? == "=New+Old"
+}

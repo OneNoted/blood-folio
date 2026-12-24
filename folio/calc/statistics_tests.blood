@@ -1,0 +1,130 @@
+namespace folio
+
+test "Linked rectangular aggregates ignore text and boolean references" {
+    let b = Book.from_text("[Out]\nA1 =SUM(In!B3:A1, TRUE,\"3\")\nA2 =AVERAGE(In!A1:B3)\nA3 =MIN(In!A1:B3)\nA4 =MAX(In!A1:B3)\nA5 =PRODUCT(In!A1:B3)\n[In]\nA1 2\nB2 6\nA2 Label\nA3 TRUE")?
+    assert b.to_csv(.None)? == "12\r\n4\r\n2\r\n6\r\n12\r\n"
+}
+
+test "Counts distinguish blanks, empty formulas, booleans and errors" {
+    let b = Book.from_text("A1 4\nA2 =\"\"\nA3 TRUE\nA4 #N/A\nB1 =COUNT(A1:A5)\nB2 =COUNTA(A1:A5)\nB3 =COUNTBLANK(A1:A5)\nB4 =SUM(A1:A5)\nB5 =COUNT(B5:B5)")?
+    assert b.to_csv(.Some("B1:B5"))? == "1\r\n4\r\n2\r\n#N/A\r\n#CYCLE!\r\n"
+}
+
+test "Prices and quoted CSV values survive rectangular export" {
+    let b = Book.from_text("A1 Coffee, black\nB1 2.85\nC1 =ROUND(B1*1.07, 2)\nA2 12\" ruler\nC2 =ROUND(-15,-1)")?
+    assert b.to_csv(.Some("A1:C2"))? == "\"Coffee, black\", 2.85, 3.05\r\n\"12\"\" ruler\",,-20\r\n"
+}
+
+test "Unbounded range requests and empty averages produce explicit errors" {
+    assert shown("=SUM(B1:XFD1048576)")? == "#LIMIT!"
+    assert shown("=AVERAGE(B1:B2)")? == "#DIV/0!"
+}
+
+test "Sample and population spread agree with a shifted series" {
+    let b = Book.from_text("A1 1000000000000000\nA2 1000000000000001\nA3 1000000000000002\nB1 =VAR(A1:A3)\nB2 =STDEV(A1:A3)\nB3 =VARP(A1:A3)\nB4 =STDEVP(A1:A3)")?
+    assert b.number("B1")? == 1.0 && b.number("B2")? == 1.0
+    assert (b.number("B3")? - 2.0 / 3.0).abs() < 0.0000000001
+    assert (b.number("B4")? - 0.816496580927726).abs() < 0.0000000001
+    let _ = b.set("A2", "'text")?
+    assert b.number("B1")? == 2.0 && b.number("B4")? == 1.0
+}
+
+test "Spread rejects insufficient data and ignores text and booleans in ranges" {
+    let b = Book.from_text("B1 7\nB2 TRUE\nB3 note\nA1 =VAR(B1:B4)\nA2 =STDEVP(B1:B4)")?
+    assert b.text("A1")? == "#DIV/0!" && b.text("A2")? == "0"
+    assert shown("STDEVP(B1:B3)")? == "#DIV/0!"
+    assert shown("VARP(1,NA())")? == "#N/A"
+    assert solved("VARP(TRUE,\"3\")")? == 1.0
+}
+
+test "Standard deviation survives variance overflow" {
+    assert shown("VARP(-1e200,1e200)")? == "#NUM!"
+    assert solved("STDEVP(-1e200,1e200)")? == 1e200
+}
+
+test "Order statistics support signed fractional data and inclusive interpolation" {
+    let b = Book.from_text("@name Series A1:A8\nA1 8\nA2 -1.75\nA3 TRUE\nA5 3.75\nA6 note\nA7 3.5\nB1 =MEDIAN(Series)\nB2 =PERCENTILE(Series,0.25)\nB3 =QUARTILE(Series,3)\nB4 =LARGE(Series,2)\nB5 =SMALL(Series,2)")?
+    assert b.number("B1")? == 3.625
+    assert b.number("B2")? == 2.1875
+    assert b.number("B3")? == 4.8125
+    assert b.number("B4")? == 3.75
+    assert b.number("B5")? == 3.5
+    assert b.set("A1", "=NA()")?.stale == 5
+    assert b.text("B4")? == "#N/A"
+    assert solved("MEDIAN(3,-2, TRUE,\"3\",9)")? == 3.0
+    assert solved("MEDIAN(-1e308,1e308)")? == 0.0
+}
+
+test "Tied ranks skip positions and missing ranks return NA" {
+    let b = Book.from_text("A1 8\nA2 7\nA3 7\nA4 6\nB1 =RANK(7,A1:A4)\nB2 =RANK(6,A1:A4)\nB3 =RANK(6,A1:A4,1)\nB4 =RANK(9,A1:A4)")?
+    assert b.number("B1")? == 2.0 && b.number("B2")? == 4.0 && b.number("B3")? == 1.0
+    assert b.text("B4")? == "#N/A"
+    for expr in ["MEDIAN(B1)", "PERCENTILE(1,2)", "SMALL(2,0)", "LARGE(2,7)", "QUARTILE(1,5)"] {
+        assert shown(expr)? == "#NUM!"
+    }
+}
+
+test "Alternative means use positive domains and avoid overflowing products" {
+    assert (solved("GEOMEAN(1e200,1e200,1e-200,1e-200)")? - 1.0).abs() < 0.00000000001
+    assert (solved("HARMEAN(2,4,8)")? - 24.0 / 7.0).abs() < 0.00000000001
+    assert shown("HARMEAN(0,4)")? == "#NUM!"
+    assert shown("GEOMEAN(2,-4)")? == "#NUM!"
+}
+
+test "Trimmed means remove even numbers of observations symmetrically" {
+    let b = Book.from_text("A1 100\nA2 1\nA3 2\nA4 -40\nA5 3\nB1 =TRIMMEAN(A1:A5,0.6)\nB2 =TRIMMEAN(A1:A5,0.3)")?
+    assert b.number("B1")? == 2.0
+    assert (b.number("B2")? - 13.2).abs() < 0.00000000001
+    assert shown("TRIMMEAN(1,1)")? == "#NUM!"
+}
+
+test "Mode selects the lowest repeated tie and deviations use centered values" {
+    assert solved("MODE(9,8,8,9)")? == 8.0
+    assert shown("MODE(1,2,3)")? == "#N/A"
+    assert solved("AVEDEV(1,2,3,4)")? == 1.0
+    assert solved("DEVSQ(1,2,3,4)")? == 5.0
+}
+
+test "Regression fits paired values with a missing observation and a large time origin" {
+    let b = Book.from_text("@name Times A1:A4\n@name Distance B1:B4\nA1 1000000000000\nA2 1000000000001\nA3 1000000000002\nA4 1000000000003\nB1 7\nB2 5\nB3 lost\nB4 1\nC1 =SLOPE(Distance,Times)\nC2 =FORECAST(1000000000004,Distance,Times)\nC3 =PEARSON(Times,Distance)\nC4 =RSQ(Distance,Times)\nC5 =STEYX(Distance,Times)")?
+    assert b.number("C1")? == -2.0 && b.number("C2")? == -1.0
+    assert b.number("C3")? == -1.0 && b.number("C4")? == 1.0
+    assert b.number("C5")? == 0.0
+    assert b.set("B3", "=NA()")?.stale == 5
+    assert b.text("C1")? == "#N/A"
+}
+
+test "Regression treats constant and mismatched ranges explicitly" {
+    let b = Book.from_text("A1 1\nA2 2\nA3 3\nB1 5\nB2 5\nB3 5\nC1 =CORREL(B1:B3,A1:A3)\nC2 =COVAR(A1:A3,B1:B3)\nC3 =INTERCEPT(B1:B3,A1:A3)\nC4 =SLOPE(A1:A3,B1:B3)\nC5 =SLOPE(A1:A2,B1:B3)")?
+    assert b.text("C1")? == "#DIV/0!"
+    assert b.number("C2")? == 0.0 && b.number("C3")? == 5.0
+    assert b.text("C4")? == "#DIV/0!"
+    assert b.text("C5")? == "#N/A"
+}
+
+test "Centered residuals yield a nonzero standard error" {
+    let b = Book.from_text("A1 1\nA2 2\nA3 3\nB1 2\nB2 4\nB3 3\nC1 =SLOPE(B1:B3,A1:A3)\nC2 =STEYX(B1:B3,A1:A3)\nC3 =COVAR(B1:B3,A1:A3)")?
+    assert b.number("C1")? == 0.5
+    assert (b.number("C2")? - 1.5f64.sqrt()).abs() < 0.00000000001
+    assert (b.number("C3")? - 1.0 / 3.0).abs() < 0.00000000001
+}
+
+test "ROW and COLUMN select coordinates without evaluating referenced data" {
+    let b = Book.from_text("A1 =ROW(A1)\nB3 =ROW()*10+COLUMN()\nC1 =ROWS(Other!D9:F3)+COLUMNS(Other!D9:F3)\n[Other]\nD9 #N/A")?
+    assert b.number("A1")? == 1.0 && b.number("B3")? == 32.0
+    assert b.number("C1")? == 10.0
+    let _ = b.fill("B3", "B3:C4")?
+    assert b.number("C4")? == 43.0
+    assert shown("COLUMN(Missing!A1)")? == "#REF!"
+    assert shown("COLUMNS()")? == "#VALUE!"
+}
+
+test "SUMPRODUCT requires congruent rectangles and propagates errors" {
+    let b = Book.from_text("A1 2\nA2 3\nA3 TRUE\nA4 '9\nB1 7\nB2 5\nB3 1\nB4 4\nC1 =SUMPRODUCT(A1:A4,B1:B4)")?
+    assert b.number("C1")? == 29.0
+    let _ = b.set("B4", "#N/A")?
+    assert b.text("C1")? == "#N/A"
+    assert shown("SUMPRODUCT(B1:B2,B1:C1)")? == "#VALUE!"
+    assert shown("SUMPRODUCT(A1:A5)")? == "#CYCLE!"
+    assert shown("SUMPRODUCT(B1:B100001)")? == "#LIMIT!"
+}

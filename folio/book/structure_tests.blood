@@ -1,0 +1,101 @@
+namespace folio
+
+test "Insertion shifts data, styled blanks, local and qualified references" {
+    let b = Book.from_text("[View]\nA1 =SUM('A plan'!$$A$$2:A5)\nA2 =\"A3\"&a1\n[A plan]\nA2 1\nA3 2\nA4 3\nA5 4\nB4 =A4+View!A1\nB5@input: \"\"")?
+    assert b.number("A1")? == 10.0
+    let _ = b.run("insert-rows 'A plan'!A3:B4")?
+    assert b.source("A1")? == "=SUM('A plan'!$$A$$2:A7)"
+    assert b.source("A2")? == "=\"A3\"&a1"
+    assert b.source("'A plan'!B6")? == "=A6+View!A1"
+    assert b.to_text()?.contains("B7@input: \"\"")
+    let _ = b.set("'A plan'!A3", "5")?
+    assert b.number("'A plan'!B6")? == 18.0
+}
+
+test "Deletion rewrites formulas and preserves explicit errors across serialization" {
+    let b = Book.from_text("@width B 10\n@width D 20\nA1 =SUM(B1:D1)\nB1 1\nC1 2\nD1 3\nA2 =B1+1")?
+    let _ = b.run("delete-cols B1:C2\nexpect A1 3\nexpect A2 #REF!")?
+    assert b.source("A1")? == "=SUM(B1:B1)" && b.source("A2")? == "=#REF!+1"
+    assert b.to_text()?.contains("@width B 20")
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.text("A2")? == "#REF!"
+}
+
+test "An insertion cannot discard stored content or column widths" {
+    for s in ["A1 =1+1\nXFD9 3", "@width XFD 9\nA1 =1+1"] {
+        let b = Book.from_text(s)?
+        let initial = b.to_text()?
+        let _ = b.recalculate()
+        assert (try b.reshape("C1", .Columns, true)) is .Err(.WouldDiscard(_))
+        assert b.to_text()? == initial && b.recalculate() == 0
+    }
+}
+
+test "Entire structural edits can be undone" {
+    let s = Session.new(Book.from_text("A1 4\nB1 =A1+2")?)?
+    s.enter("insert-cols B1")?
+    assert s.book.source("C1")? == "=A1+2"
+    s.enter("delete-rows A1")?
+    assert s.book.cells.len() == 0
+    s.undo()?
+    assert s.book.number("C1")? == 6.0
+}
+
+test "Quoted rename updates qualified references even inside the renamed sheet" {
+    let b = Book.from_text("[View]\nA1 =SUM('Old sheet'!$$A1:A2)\nA2 =\"Old sheet!A1\"\n[Old sheet]\nA1 3\nA2 5\nA3 ='OLD SHEET'!A1+A2")?
+    let _ = b.run("rename 'Old sheet' Sam's jobs")?
+    assert b.source("A1")? == "=SUM('Sam''s jobs'!$$A1:A2)"
+    assert b.source("A2")? == "=\"Old sheet!A1\""
+    assert b.source("'Sam''s jobs'!A3")? == "='Sam''s jobs'!A1+A2"
+    assert b.number("A1")? == 8.0
+}
+
+test "Duplicate copies local data, widths and styles while retaining explicit links" {
+    let b = Book.from_text("[Rates]\n@width A 20\nA1@input 2\nA2 =A1+Rates!A1")?
+    let _ = b.run("duplicate Rates New rates\nset 'New rates'!A1 10")?
+    assert b.number("'New rates'!A2")? == 12.0 && b.number("Rates!A2")? == 4.0
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.to_text()? == b.to_text()?
+}
+
+test "Removing a sheet preserves unrelated grid coordinates and undo restores links" {
+    let s = Session.new(Book.from_text("[First]\nA1 =Second!A1\n[Second]\nA1 3\n[Third]\nA1 7\nB1 =A1+First!A1")?)?
+    s.enter("remove Second")?
+    assert s.book.source("A1")? == "=#REF!" && s.book.text("Third!B1")? == "#REF!"
+    assert s.book.number("Third!A1")? == 7.0
+    s.undo()?
+    assert s.book.number("Third!B1")? == 10.0
+}
+
+test "Invalid sheet operations leave all existing content intact" {
+    let b = Book.from_text("[Only]\nA1 5")?
+    for op in ["remove Only", "duplicate Only ONLY", "rename Only bad/name", "remove 'Only' more"] {
+        assert (try b.run(op)).is_err() && b.to_text()? == "[Only]\nA1 5\n"
+    }
+}
+
+test "Stable multi-key sorting moves rows, styles and formulas together" {
+    let b = Book.from_text("A1 Code\nA2@note B\nA3 a\nA4 A\nA5 a\nB2 1\nB3 2\nB4 4\nB5 2\nC2 =B2*$$D$$1\nD1 3\nD2 fixed\nD3 stays\nE2 =A2\nF2 First\nF3 Second\nF4 Third\nF5 Fourth")?
+    let _ = b.run("fill C2 C2:C5\nsort A2:F5 A -B")?
+    assert b.source("F2")? == "Third" && b.source("F3")? == "Second" && b.source("F4")? == "Fourth"
+    assert b.to_text()?.contains("A5@note B")
+    assert b.source("C2")? == "=B2*$$D$$1" && b.number("C2")? == 12.0
+    assert b.source("C5")? == "=B5*$$D$$1" && b.source("A1")? == "Code"
+}
+
+test "Keys use computed values, with errors before blanks and excluded columns fixed" {
+    let b = Book.from_text("A1 =2+2\nA2 7\nA3 #N/A\nB1 first\nB2 second\nB3 missing\nB4 none\nC1 fixed\nC2 =A1")?
+    b.sort("A1:B4", "-A")?
+    assert b.source("B1")? == "second" && b.source("B2")? == "first"
+    assert b.source("B3")? == "missing" && b.source("B4")? == "none"
+    assert b.source("C1")? == "fixed" && b.number("C2")? == 7.0
+    let _ = b.set("A1", "1")?
+    assert b.number("C2")? == 1.0
+}
+
+test "Invalid keys and cycles cannot reorder a sheet" {
+    let s = Session.new(Book.from_text("A1 =A1\nA2 4")?)?
+    for spec in ["-A", "B A", "B -B", "A2", "C", ""] {
+        assert (try s.enter("sort A1:B2 $spec")).is_err() && s.state().revision == 0
+    }
+}

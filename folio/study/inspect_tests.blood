@@ -1,0 +1,42 @@
+namespace folio
+
+test "A summary pairs numbers only when they share a row" {
+    let b = Book.from_text("A1 X\nB1 Y\nA2 1\nB2 3\nA3 4\nB4 7\nA1048576 3\nB1048576 7\nB8 =NA()")?
+    let summary = b.inspect("A1:B1048576")?
+    let .Some(numbers) = summary.numbers else { assert false; return }
+    let .Some(fit) = summary.fit else { assert false; return }
+    assert numbers.count == 6 && summary.errors == 1 && numbers.median == 3.5
+    assert fit.pairs == 2 && fit.slope == .Some(2.0) && fit.intercept == .Some(1.0) && fit.correlation == .Some(1.0)
+    assert numbers.bins.len() == 2 && numbers.bins[0].high == 4.0 && numbers.bins[0].count == 4 && numbers.bins[1].count == 2
+}
+
+test "A summary handles equal numbers, blank ranges and lines that do not exist" {
+    let b = Book.from_text("A1 8\nA2 8\nA3 8\nA4 8\nB1 1\nB2 2")?
+    let .Some(numbers) = b.inspect("A1:A4")?.numbers else { assert false; return }
+    assert numbers.bins.len() == 1 && numbers.bins[0].count == 4
+    assert numbers.deviation == .Some(0.0) && numbers.upper == 8.0
+    let .Some(fit) = b.inspect("A1:B4")?.fit else { assert false; return }
+    assert fit.pairs == 2 && fit.slope.is_none() && fit.correlation.is_none()
+    assert b.inspect("C1:C3")?.numbers.is_none()
+}
+
+test "A summary separates errors, numbers and text" {
+    let b = Book.from_text("A1 5\nA2 7\nB1 =A1+A2\nB2 =1/0\nB3 '12\nC2 FALSE")?
+    let summary = b.inspect("A1:XFD1048576")?
+    assert summary.cells == 6 && summary.errors == 1 && summary.formulas == 2
+    let .Some(numbers) = summary.numbers else { assert false; return }
+    assert numbers.count == 3 && numbers.sum == 24.0 && numbers.average == 8.0 && numbers.smallest == 5.0 && numbers.largest == 12.0
+    assert b.inspect("B1:B1")?.inputs == ["Sheet1!A1", "Sheet1!A2"]
+    assert b.inspect("A2")?.dependents == ["Sheet1!B1"]
+}
+
+test "A view calculates only visible cells and what they need" {
+    let b = Book.from_text("[X]\nA1 =Y!A1+1\nB1 =1/0\n[Y]\nA1 =1+4\nB1 =50*2")?
+    let first = b.view("X!A1:A4")?
+    assert first.calculated == 2 && first.cells.len() == 1
+    assert first.cells[0].text == "6" && first.cells[0].input == "=Y!A1+1"
+    assert b.view("X!A1:XFD1048576")?.calculated == 1
+    let _ = b.set("Y!A1", "20")?
+    let next = b.view("A1:Z50")?
+    assert next.calculated == 1 && next.cells[0].text == "21"
+}

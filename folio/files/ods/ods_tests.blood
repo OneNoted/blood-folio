@@ -1,0 +1,157 @@
+namespace folio
+
+priv fn ods_part(source: str) -> str fails { Error } {
+    let book = Book.from_text(source)?
+    Package.open(book.to_ods()?)?.part("content.xml")?
+}
+
+test "The package starts with its type and stores empty regions as repeats" {
+    let source = "@name Amount Data!B2\n[View]\nA1 =Amount*2\nXFD1048576 TRUE\n[Data]\nB2 32\n[Empty]"
+    let book = Book.from_text(source)?
+    let package = Package.open(book.to_ods()?)?
+    assert package.archive.find("mimetype") == .Some(0) && package.part("mimetype")? == ODS_TYPE
+    assert package.part("META-INF/manifest.xml")?.contains("content.xml")
+    let content = ods_part(source)?
+    assert content.len() < 4096 && content.contains("number-columns-repeated=\"16383\"")
+    assert content.contains("number-rows-repeated=\"1048574\"")
+    assert content.contains("table:formula=\"of:=Amount*2\"") && content.contains("office:value=\"64\"")
+    assert content.contains("office:boolean-value=\"true\"") && content.contains("$$Data.$$B$$2")
+}
+
+test "Spaces, tabs, dates and times are written the way ODF wants them" {
+    let content = ods_part("A1: \"  a\\tb\\nc&<> \"\nB1@date =DATE(2028,2,29)\nC1@time =TIME(16,30,0)")?
+    assert content.contains("<text:s text:c=\"2\"/>a<text:tab/>b<text:line-break/>c&amp;&lt;&gt;")
+    assert content.contains("office:date-value=\"2028-02-29\"") && content.contains("PT16H30M0S")
+    assert (try ods_part("B3 #REF!")) is .Err(.In { place: "Sheet1!B3", .. })
+}
+
+priv fn book_of_document(parts: str) -> Book fails { Error } {
+    read_ods("<office:document-content>$parts</office:document-content>", "")?
+}
+
+priv fn book_of_table(before: str, rows: str) -> Book fails { Error } {
+    book_of_document("<office:body><office:spreadsheet>$before<table:table table:name=\"Test\">$rows</table:table></office:spreadsheet></office:body>")?
+}
+
+priv fn cell_of(xml: str) -> Cell fails { Error } {
+    let reader = XmlReader.new(xml)
+    let _ = reader.next()?
+    read_ods_cell(mut reader, Place { tab: 0, at: Point { column: 1, row: 1 } })?
+}
+
+test "Sparse cells, names and live formulas survive a round trip" {
+    let b = Book.from_text("@name Jobs 'New jobs'!A1:A2\n[Report]\nA1 =SUM(Jobs)\nXFD1048576 TRUE\n[New jobs]\nA1 2\nA2 7\nB2: \"  x\\ty\\nz \"\n[Blank]")?
+    let back = Book.from_ods(b.to_ods()?)?
+    assert back.cells.len() == 5 && back.to_text()? == b.to_text()? && back.number("A1")? == 9.0
+    assert back.set("'New jobs'!A2", "3")?.stale == 1 && back.number("A1")? == 5.0
+}
+
+test "Repeated cells and rows are filled in, empty runs are not" {
+    let b = book_of_table("", "<table:table-row table:number-rows-repeated=\"3\"><table:table-cell table:number-columns-repeated=\"4\"/><table:table-cell table:number-columns-repeated=\"2\" office:value-type=\"float\" office:value=\"6\"/></table:table-row>")?
+    assert b.cells.len() == 6 && b.number("F3")? == 6.0 && b.source("D1")? == ""
+}
+
+test "Files that would explode, lose a formula or shift dates are refused" {
+    for rows in [
+        "<table:table-row table:number-rows-repeated=\"100001\"><table:table-cell office:value-type=\"float\" office:value=\"1\"/></table:table-row>",
+        "<table:table-row><table:table-cell table:number-columns-repeated=\"16384\"/><table:table-cell/></table:table-row>",
+        "<table:table-row><table:table-cell table:number-columns-repeated=\"2\" table:formula=\"of:=1\"/></table:table-row>",
+        "<table:table-row table:number-rows-repeated=\"1048576\"/><table:table-row/>",
+    ] {
+        assert (try book_of_table("", rows)) is .Err(.In { place: "Test", .. })
+    }
+    assert (try book_of_document("<table:null-date table:date-value=\"1904-01-01\"/>")) is .Err(.Unsupported(_))
+}
+
+test "Text keeps its spans, spaces and lines and is never a formula" {
+    let cell = cell_of("<table:table-cell office:value-type=\"string\"><text:p>=<text:span>A1</text:span><text:s text:c=\"2\"/><text:tab/>B</text:p><text:p>🚃<text:line-break/>C</text:p><office:annotation><text:p>Note</text:p></office:annotation></table:table-cell>")?
+    assert cell.input == "'=A1  \tB\n🚃\nC" && cell.formula.is_none()
+}
+
+test "Typed cells keep their meaning and formulas ignore stored values" {
+    let formula = cell_of("<c table:formula=\"of:=[.B1]*7\" office:value-type=\"float\" office:value=\"invalid\"/>")?
+    assert formula.input == "=B1*7" && formula.state == .Stale
+    let day = cell_of("<c office:value-type=\"date\" office:date-value=\"2028-02-29T12:00:00\"/>")?
+    assert day.style.format == .Datetime && Format.Datetime.label(day.result) == "2028-02-29 12:00:00"
+    assert parse_duration("PT36H30M0.5S")? == 131_400.5 / 86_400.0
+    assert cell_of("<c office:value-type=\"percentage\" office:value=\"0.25\"/>")?.input == "0.25"
+    assert cell_of("<c office:value-type=\"boolean\" office:boolean-value=\"true\"/>")?.input == "TRUE"
+}
+
+test "Damaged and merged cells are refused" {
+    for xml in ["<c><text:p><text:s text:c=\"999999\"/></text:p></c>", "<c office:value-type=\"time\" office:time-value=\"PT5M3H\"/>", "<c office:value-type=\"float\"/>", "<c table:number-rows-spanned=\"4\"/>"] {
+        assert (try cell_of(xml)).is_err()
+    }
+}
+
+test "Only styles and widths in use are written" {
+    let content = ods_part("@width D 18\nA1@header Caption\nB2@money 15\nC2@input.percent 5%\nD4@input.date: \"\"")?
+    assert content.contains("style:column-width=\"1.5in\"") && content.contains("table:style-name=\"col18\"")
+    assert content.contains("fo:background-color=\"#17483D\"") && content.contains("office:currency=\"USD\"")
+    assert content.contains("style:data-style-name=\"num-percent\"")
+    assert content.contains("number:date-style") && !content.contains("number:time-style")
+    assert content.contains("table:style-name=\"cell37\"/>")
+}
+
+test "Styles of blank cells and column widths survive a round trip" {
+    let b = Book.from_text("@width A 18\n@width C 10\nA1@header Test\nB2@money 37\nC4@input.date: \"\"\nD4@input.percent 10%")?
+    assert Book.from_ods(b.to_ods()?)?.to_text()? == b.to_text()?.replace("10%", "0.1")
+    assert characters_of("2.54cm") == .Some(12) && characters_of("90pt") == .Some(15) && characters_of("3🚃").is_none()
+}
+
+test "Column styles reach single ruled blanks but not a rule over the whole column" {
+    let styles = "<office:automatic-styles><style:style style:name=\"ce2\" style:family=\"table-cell\"><style:table-cell-properties fo:background-color=\"#eaf3ff\"/></style:style></office:automatic-styles>"
+    let rule = "<table:content-validations><table:content-validation table:name=\"v\" table:condition=\"of:cell-content-text-length-is-between(1,9)\"/></table:content-validations>"
+    let cell = "<table:table-cell table:content-validation-name=\"v\"/>"
+    let rows = "<table:table-column table:default-cell-style-name=\"ce2\"/><table:table-row>$cell</table:table-row><table:table-row table:number-rows-repeated=\"1048575\">$cell</table:table-row>"
+    let b = book_of_document("$styles<office:body><office:spreadsheet>$rule<table:table table:name=\"Form\">$rows</table:table></office:spreadsheet></office:body>")?
+    assert b.cells.len() == 1 && b.cells[0].style.tone == .Input
+    assert b.sheets[0].rules.len() == 1 && b.sheets[0].rules[0].block.bottom == ROWS
+}
+
+test "Rules are written once for whole bands of rows" {
+    let content = ods_part("@validate B2:F1048576 integer 0 4\n@validate G6:G8 list North,South & West\nD7 4")?
+    assert content.len() < 5000 && content.contains("number-rows-repeated=\"1048568\"")
+    assert content.contains("of:cell-content-is-whole-number() and cell-content-is-between(0,4)")
+    assert content.contains("North&quot;;&quot;South &amp; West")
+    assert content.contains("table:content-validation-name=\"v0-0\" office:value-type=\"float\" office:value=\"4\"")
+    let corner = ods_part("@validate XFD1048576 decimal -1 1")?
+    assert corner.contains("table:number-columns-repeated=\"16384\"") && corner.contains("table:number-rows-repeated=\"1048575\"")
+}
+
+test "Rules come back as the same rectangles and still hold" {
+    let b = Book.from_text("@validate B2:F1048576 integer 0 4\n@validate G6:G8 list North,South & West,East;2\n@validate G9:G10 list North,South & West,East;2\nD7 4")?
+    let back = Book.from_ods(b.to_ods()?)?
+    assert back.sheets[0].rules.len() == 3 && back.cells.len() == 1 && back.run("rules")? == b.run("rules")?
+    assert (try back.set("B999999", "7")) is .Err(.RuleBroken { .. })
+}
+
+test "Conditions are read when they are constant" {
+    assert Check.from_ods("of:cell-content-is-date() and cell-content-is-between(46813,46843)")?.to_str() == "date 2028-03-01 2028-03-31"
+    assert Check.from_ods("of:cell-content-text-length-is-between(3;10)")?.to_str() == "length 3 10"
+    for condition in ["of:cell-content-is-in-list([.A1:.A2])", "of:cell-content-is-in-list(\"A,B\")", "of:cell-content-is-date() and cell-content-is-between(TODAY(),40)"] {
+        assert (try Check.from_ods(condition)) is .Err(.Unsupported(_))
+    }
+}
+
+priv fn as_ods(source: str) -> str fails { Error } {
+    let book = Book.from_text(source)?
+    let .Some(formula) = book.cells[0].formula else { return "" }
+    to_ods_formula(book, book.cells[0], formula)?
+}
+
+test "Formulas translate to OpenFormula and back" {
+    let source = "=IF(B2>0,SUM('O''Neil Co.'!$$A3:C$$4),\"[,;] \"\".\")"
+    let text = as_ods("[View]\nA1 $source\n[O'Neil Co.]")?
+    assert text == "of:=IF([.B2]>0;SUM([$$'O''Neil Co.'.$$A3:.C$$4]);\"[,;] \"\".\")" && from_ods_formula(text)? == source
+    let joined = as_ods("@name Jobs Sheet1!A2:A5\nA1 =TEXTJOIN(\",\",TRUE,Jobs)")?
+    assert joined == "of:=COM.MICROSOFT.TEXTJOIN(\",\";TRUE();Jobs)"
+    assert from_ods_formula(joined)? == "=TEXTJOIN(\",\",TRUE(),Jobs)"
+    assert from_ods_formula("of:=[$$Other.A1:Other.B3]")? == "=Other!A1:B3"
+}
+
+test "Formulas from elsewhere are refused before anything is calculated" {
+    for source in ["of:=[A1]", "of:=[X.A1:Y.A2]", "of:=[.A1", "oooc:=1", "of:=['book'#Other.C3]", "of:=A1+1", "of:=UNSUPPORTED(1)"] {
+        assert (try from_ods_formula(source)).is_err()
+    }
+}

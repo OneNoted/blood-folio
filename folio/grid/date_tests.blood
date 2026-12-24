@@ -1,0 +1,36 @@
+namespace folio
+
+priv fn date_of_serial(serial: u64) -> str fails { Fault } { Date.from_serial(serial)?.to_str() }
+
+test "Serials keep the day that spreadsheets invented and Gregorian centuries" {
+    assert date_of_serial(1)? == "1900-01-01"
+    assert date_of_serial(59)? == "1900-02-28" && date_of_serial(60)? == "1900-02-29"
+    assert date_of_serial(61)? == "1900-03-01"
+    assert Date.from_str("1970-01-01")?.to_serial()? == 25_569
+    assert Date.from_str("2000-01-01")?.to_serial()? == 36_526
+    assert date_of_serial(LAST_SERIAL)? == "9999-12-31"
+    for year in [1900u64, 1901, 1999, 2000, 2100, 2400, 9999] {
+        for month in 1..=12u64 {
+            for day in [1u64, month_length(year, month)] {
+                let date = Date { year, month, day }
+                assert Date.from_serial(date.to_serial()?)? == date && Date.from_str(date.to_str())? == date
+            }
+        }
+    }
+}
+
+test "Date parts carry over while written dates stay strict" {
+    assert date_of_serial(Date.from_parts(2024, 3, 0)?)? == "2024-02-29"
+    assert date_of_serial(Date.from_parts(99, 13, 1)?)? == "2000-01-01"
+    assert date_of_serial(Date.from_parts(2025, 0, 32)?)? == "2025-01-01"
+    for text in ["2001-02-29", "2100-02-29", "2024-02-30", "2024-2-29", "2024/03/04", "1899-12-31", "202a-05-01"] {
+        assert (try Date.from_str(text)) is .Err(.Value)
+    }
+}
+
+test "Labels round to the second and refuse impossible moments" {
+    assert moment_label(25_569.9999999, .Datetime)? == "1970-01-02 00:00:00"
+    assert Format.Date.label(.Ok(.Number(-1.0))) == "#####"
+    assert parse_moment("2024-02-29T18:30:45")? == 45_351.0 + 66_645.0 / 86_400.0
+    assert (try parse_moment("2024-02-29T13:00:00Z")) is .Err(.Value)
+}

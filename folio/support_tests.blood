@@ -1,0 +1,32 @@
+namespace folio
+
+fn Book.number(mut book: Book, reference: str) -> f64 fails { Error } {
+    match book.value(reference)? {
+        .Ok(.Number(number)) => number,
+        other => fail expected("a number in $reference", result_text(other)),
+    }
+}
+
+fn Book.kind(mut book: Book, reference: str) -> Kind fails { Error } { Kind.of(book.value(reference)?) }
+
+fn Session.enter(mut session: Session, line: str) fails { Error } {
+    let (command, rest) = split_word(line)
+    session.edit(Edit.from_line(command, rest)? ?? fail expected("an edit", line))?
+}
+
+priv fn shown(formula: str) -> str fails { Error } { result_text(calculate(formula)?) }
+
+priv fn solved(formula: str) -> f64 fails { Error } {
+    match calculate(formula)? {
+        .Ok(.Number(number)) => number,
+        other => fail expected("a number from $formula", result_text(other)),
+    }
+}
+
+priv fn agrees(formula: str, number: f64, tolerance: f64) -> bool fails { Error } {
+    (solved(formula)? - number).abs() <= tolerance
+}
+
+priv fn tab_table(text: str) -> Table fails { Error } { Table.from_text(text, '\t')? }
+
+priv fn comma_table(text: str) -> Table fails { Error } { Table.from_text(text, ',')? }
