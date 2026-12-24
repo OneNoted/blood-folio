@@ -323,6 +323,6 @@ function spread(range) {
   const parts = at => [at.replace(/\d+/,"").charCodeAt(0),Number(at.replace(/\D+/,""))]
   const [left,top] = parts(from), [right,bottom] = parts(to)
   const found = []
-  for (let row = top; row<=bottom; row++) for (let column = left; column<=right; column++) found.push(sheet+"!"+String.fromCharCode(column)+row)
+  for (let row = top; row<=Math.min(bottom,18); row++) for (let column = left; column<=Math.min(right,72); column++) found.push(sheet+"!"+String.fromCharCode(column)+row)
   return found
 }

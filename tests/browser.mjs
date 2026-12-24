@@ -2,7 +2,7 @@ import {spawn} from "node:child_process"
 import {once} from "node:events"
 import {mkdtemp, mkdir, rm, writeFile, readFile} from "node:fs/promises"
 import {tmpdir} from "node:os"
-import {join} from "node:path"
+import {join,resolve} from "node:path"
 import assert from "node:assert/strict"
 import {setTimeout as delay} from "node:timers/promises"
 import {serve} from "./serve.mjs"
@@ -96,6 +96,12 @@ async function arrange(op,answer) {
   }
 }
 
+async function choose(file) {
+  const {root} = await call("DOM.getDocument")
+  const {nodeId} = await call("DOM.querySelector",{nodeId:root.nodeId,selector:"#file"})
+  await call("DOM.setFileInputFiles",{nodeId,files:[file]})
+}
+
 async function saved(name) {
   for (let i=0;i<60;i++) {
     try { return await readFile(name) }
@@ -154,6 +160,18 @@ try {
   await waitFor("document.querySelector('.rates [data-at=B5]').textContent==='$4.93'")
   await evaluate("document.querySelector('#carry').click()")
   await waitFor("location.pathname.endsWith('/editor/') && document.querySelector('#cell-G2')?.textContent==='$600.35'")
+  await call("Page.navigate",{url})
+  await waitFor("document.querySelector('#open')?.disabled===false")
+  await choose(resolve("examples/workshops.xlsx"))
+  await waitFor("location.pathname.endsWith('/editor/') && document.querySelector('#losses')?.open")
+  assert.equal(await evaluate("document.querySelectorAll('#missing li').length"),4)
+  await capture("missing.png")
+  await click("#losses .primary")
+  assert.equal(await evaluate("document.querySelector('#cell-F9').textContent"),"$2,350.00")
+  await jump("D6")
+  await edit("20")
+  await waitFor("document.querySelector('#cell-F10').textContent==='$960.00'")
+  await jump("C:C")
   await call("Page.navigate",{url:url+"editor/"})
   await waitFor("document.querySelector('#details h2')?.textContent==='$3,922.30'")
   await capture("editor.png")
@@ -287,9 +305,7 @@ try {
     await waitFor("document.querySelector('#entry').open")
     await click("#entry .primary")
     await waitFor("document.querySelector('#cell-A1')?.textContent===''")
-    const root = (await call("DOM.getDocument")).root
-    const {nodeId} = await call("DOM.querySelector",{nodeId:root.nodeId,selector:"#file"})
-    await call("DOM.setFileInputFiles",{nodeId,files:[filename]})
+    await choose(filename)
     await waitFor("document.querySelector('#cell-B22')?.textContent==='$180.00'")
     await waitFor("document.querySelector('#cell-G2')?.textContent==='$436.20'")
     await jump("XFD1048576")

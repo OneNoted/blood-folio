@@ -211,8 +211,8 @@ thead td, thead th, .grid tbody th, .sweep th { background: var(--strip); color:
   .lead, .start, .rates, .editions, .sample, .bench { grid-column: 1 / -1; grid-row: auto; width: 100% }
   .lead { padding: 14px 16px 0 }
   .lead p { line-height: 25px; margin-top: 10px }
-  .lead { padding-bottom: 14px; border-width: 0 0 1px }
-  .start { order: 1; padding: 21px 16px }
+  .lead { padding-bottom: 14px; border: 0 }
+  .start { padding: 0 16px 14px; border-width: 0 0 1px }
   .editions .c, .editions .e, .editions .f, .editions .h { display: none }
   .editions .a { width: 25% }
   .editions .b { width: 14.5% }
@@ -225,7 +225,7 @@ thead td, thead th, .grid tbody th, .sweep th { background: var(--strip); color:
   #story:has(.from) strong { display: none }
   .rates { margin-top: 0 }
   .ask { padding: 14px 16px; font-size: 19px }
-  .formats { min-width: 760px }
+  .formats { min-width: 620px }
   .names button { font-size: 12.5px; padding: 0 6px }
   .tabs a { padding: 0 16px }
 }

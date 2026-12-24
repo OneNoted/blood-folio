@@ -26,11 +26,11 @@ export const cell = (x,y) => ({x:Math.min(COLS,Math.max(1,x)), y:Math.min(ROWS,M
 export const point = el => cell(Number(el.dataset.x), Number(el.dataset.y))
 export const same = (a,b) => a.x === b.x && a.y === b.y
 
-function parseCell(text) {
-  const match = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/i.exec(text)
-  if (!match) throw new Error("Enter an address like B12 or A2:C6")
-  const x = [...match[1].toUpperCase()].reduce((v,ch) => 26*v + ch.charCodeAt(0)-64,0)
-  const y = Number(match[2])
+function parseCell(text,missing) {
+  const match = /^\$?([A-Z]{1,3})?\$?([1-9]\d{0,6})?$/i.exec(text)
+  if (!match || !(match[1] || missing && match[2]) || !(match[2] || missing)) throw new Error("Enter an address like B12, A2:C6 or B:D")
+  const x = match[1] ? [...match[1].toUpperCase()].reduce((v,ch) => 26*v + ch.charCodeAt(0)-64,0) : missing.x
+  const y = match[2] ? Number(match[2]) : missing.y
   if (x > COLS || y > ROWS) throw new Error("Address outside A1:XFD1048576")
   return {x,y}
 }
@@ -48,15 +48,19 @@ export function parseLocation(text, sheets, active) {
   }
   const parts = input.slice(at+1).split(":")
   if (parts.length > 2) throw new Error("Choose one rectangular range")
-  return {tab, start:parseCell(parts[0]), end:parseCell(parts.at(-1))}
+  const [first,last] = parts.length===2 ? [cell(1,1),cell(COLS,ROWS)] : []
+  return {tab, start:parseCell(parts[0],first), end:parseCell(parts.at(-1),last)}
 }
 
 export function selection(start, end) {
   const a = {x:Math.min(start.x,end.x),y:Math.min(start.y,end.y)}
   const b = {x:Math.max(start.x,end.x),y:Math.max(start.y,end.y)}
+  const ends = same(a,b) ? [address(a)]
+    : a.y===1 && b.y===ROWS ? [letters(a.x),letters(b.x)]
+    : a.x===1 && b.x===COLS ? [a.y,b.y] : [address(a),address(b)]
   return {
     a,b,
-    name:address(a)+(same(a,b) ? "" : ":"+address(b)),
+    name:ends.join(":"),
     width:b.x-a.x+1,
     height:b.y-a.y+1,
   }

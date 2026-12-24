@@ -321,6 +321,13 @@
       <div class="actions"><button type="button" data-close>Cancel</button><button class="primary">Apply</button></div>
     </form>
   </dialog>
+  <dialog id="losses">
+    <div class="dialog-title">Not everything came through<button data-close data-icon="x" title="Close"></button></div>
+    <p>Folio cannot hold everything in it. Your file is unchanged, and this is the difference:</p>
+    <ul id="missing"></ul>
+    <p>A cell that keeps its last result no longer changes with the others.</p>
+    <div class="actions"><button class="primary" data-close autofocus>Show the sheet</button></div>
+  </dialog>
   <div id="notice" role="alert" hidden></div>
 </body>
 </html>

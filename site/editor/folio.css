@@ -140,6 +140,8 @@ dialog { width: min(460px,92vw); border-radius: 12px; padding: 22px; background:
 dialog::backdrop { background: #1f38334a }
 .dialog-title { font-size: 18px; font-weight: 665; justify-content: space-between }
 dialog p { color: var(--subtle); line-height: 1.5; font-size: 13px }
+#missing { max-height: 40vh; overflow: auto; margin: 12px 0; padding-left: 18px; font-size: 13px; line-height: 1.5 }
+#missing li { margin: 5px 0; overflow-wrap: anywhere }
 dialog input { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 5px; margin: 20px 0 }
 .actions { justify-content: end; gap: 8px }
 dl { display: grid; grid-template-columns: auto auto; font-size: 13px; gap: 11px 6px }

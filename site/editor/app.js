@@ -354,9 +354,17 @@ async function load(name,bytes) {
   return opened
 }
 
+function report({losses}) {
+  if (!losses.length) return
+  $("missing").replaceChildren(...losses.map(line => node("li","",line[0].toUpperCase()+line.slice(1))))
+  $("losses").showModal()
+}
+
 const openFile = async file => {
-  await show(await load(file.name,new Uint8Array(await file.arrayBuffer())),"",cell(1,1))
+  const opened = await load(file.name,new Uint8Array(await file.arrayBuffer()))
+  await show(opened,"",cell(1,1))
   dirty = false
+  report(opened)
 }
 
 const commands = {
@@ -574,8 +582,9 @@ document.ondrop = e => {
 action(async () => {
   const carried = await take()
   let example = !carried || carried.name==="Harbor editions.folio"
+  let opened
   try {
-    if (carried) await load(carried.name,carried.bytes)
+    if (carried) opened = await load(carried.name,carried.bytes)
   } catch (error) {
     announce(carried.name+": "+error.message)
     example = true
@@ -591,4 +600,5 @@ action(async () => {
     mark()
   }
   focus()
+  if (opened) report(opened)
 })
