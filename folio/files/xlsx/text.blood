@@ -1,0 +1,47 @@
+namespace folio
+
+priv const MAX_UNITS: u64 = 32_767
+
+fn to_office(text: str) -> str fails { Error } {
+    if utf16_len(text) > MAX_UNITS { fail .Limit { what: "characters in an Excel cell", most: MAX_UNITS } }
+    let safe = ""
+    for (at, c) in text.char_indices() {
+        let control = c < ' ' && c != '\n' && c != '\r' && c != '\t'
+        if control || c == 0xFFFE || c == 0xFFFF || (c == '_' && office_unit(text, at).is_some()) {
+            safe.push("_x${std.text.fmt_hex_u64_upper(c.to_u64(), 4)}_")
+        } else { safe.push_char(c) }
+    }
+    safe
+}
+
+fn from_office(text: str) -> str fails { Error } {
+    let units: Vec<u16> = []
+    let plain = ""
+    let at: u64 = 0
+    while at < text.len() {
+        if office_unit(text, at) is .Some(unit) {
+            units.push(unit)
+            at += 7
+            continue
+        }
+        plain.push(units_text(units)?)
+        units.clear()
+        let end = at + std.text.scalar_len(text.byte(at))
+        plain.push(text[at..end])
+        at = end
+    }
+    plain.push(units_text(units)?)
+    plain
+}
+
+priv fn units_text(units: Vec<u16>) -> str fails { Error } {
+    if units.is_empty() { "" } else { std.sys.utf16_to_utf8(units) ?? fail damaged("text", "half of a surrogate pair") }
+}
+
+priv fn office_unit(text: str, at: u64) -> Option<u16> {
+    if at + 7 > text.len() || !text.is_char_boundary(at + 7) { return .None }
+    let code = text[at..at + 7]
+    if !code.starts_with("_x") || !code.ends_with("_") || !code.is_ascii() { return .None }
+    let unit = std.num.parse_u64_radix(code[2..6], 16) ?? return .None
+    .Some(unit.to_u16())
+}

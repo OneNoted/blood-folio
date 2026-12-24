@@ -1,0 +1,166 @@
+namespace folio
+
+priv const MAX_MATCH_WORK: u64 = 1_000_000
+
+struct Pattern { symbols: Vec<Symbol> }
+
+@derive(Copy, Eq)
+enum Symbol { AnyText, AnyChar, Char(std.text.Char) }
+
+priv fn code_points(text: str) -> Vec<std.text.Char> { [c for c in text.chars()] }
+
+fn has_wildcard(text: str) -> bool { text.contains("*") || text.contains("?") || text.contains("~") }
+
+fn Pattern.from_str(text: str) -> Pattern {
+    let symbols: Vec<Symbol> = []
+    let escaped = false
+    let chars = code_points(text)
+    for i in 0..chars.len() {
+        let c = chars[i]
+        let special = c == '*' || c == '?' || c == '~'
+        if escaped { symbols.push(.Char(c)); escaped = false }
+        else if c == '~' && i + 1 < chars.len() && (chars[i + 1] == '*' || chars[i + 1] == '?' || chars[i + 1] == '~') { escaped = true }
+        else if c == '*' { symbols.push(.AnyText) }
+        else if c == '?' { symbols.push(.AnyChar) }
+        else { symbols.push(.Char(c)) }
+    }
+    Pattern { symbols }
+}
+
+fn Pattern.matches(pattern: Pattern, text: str) -> bool fails { Fault } {
+    let chars = code_points(text)
+    pattern.matches_from(chars, 0, false)?
+}
+
+fn Pattern.matches_from(pattern: Pattern, text: [std.text.Char], from: u64, open_end: bool) -> bool fails { Fault } {
+    let symbols = pattern.symbols
+    if symbols.len() * (text.len() - from) > MAX_MATCH_WORK { fail .Limit }
+    let at: u64 = 0
+    let next = from
+    let retry: Option<(u64, u64)> = .None
+    while next < text.len() {
+        if open_end && at == symbols.len() { return true }
+        if at < symbols.len() {
+            match symbols[at] {
+                .AnyText => {
+                    at += 1
+                    retry = .Some((at, next))
+                    continue
+                }
+                .AnyChar => { at += 1; next += 1; continue }
+                .Char(c) if c == text[next] => { at += 1; next += 1; continue }
+                .Char(_) => (),
+            }
+        }
+        let (symbol, start) = retry ?? return false
+        retry = .Some((symbol, start + 1))
+        at = symbol
+        next = start + 1
+    }
+    while at < symbols.len() && symbols[at] is .AnyText { at += 1 }
+    at == symbols.len()
+}
+
+struct Criterion {
+    operator: Operator
+    target: Value
+    pattern: Option<Pattern>
+}
+
+fn Criterion.from_value(value: Value) -> Criterion {
+    let .Text(text) = value else {
+        return Criterion { operator: .Equal, target: if value is .Blank { .Number(0.0) } else { value.clone() }, pattern: .None }
+    }
+    let operator: Operator = .Equal
+    let rest = text.clone()
+    for candidate in [Operator.AtLeast, .AtMost, .NotEqual, .More, .Less, .Equal] {
+        if text.starts_with(candidate.name()) {
+            operator = candidate
+            rest = text[candidate.name().len()..].clone()
+            break
+        }
+    }
+    match Value.from_input(rest) {
+        .Ok(.Number(number)) => Criterion { operator, target: .Number(number), pattern: .None },
+        .Ok(.Logical(flag)) => Criterion { operator, target: .Logical(flag), pattern: .None },
+        _ => {
+            let wild = operator is .Equal | .NotEqual && has_wildcard(rest)
+            Criterion { operator, target: .Text(rest.upper()), pattern: if wild { .Some(Pattern.from_str(rest.upper())) } else { .None } }
+        }
+    }
+}
+
+fn Criterion.accepts(criterion: Criterion, item: Result<Value, Fault>) -> bool fails { Fault } {
+    match criterion.operator {
+        .Equal => criterion.equals(item)?,
+        .NotEqual => !criterion.equals(item)?,
+        operator => match (item, criterion.target) {
+            (.Ok(.Number(a)), .Number(b)) => operator.holds(compare_numbers(a, b)),
+            (.Ok(.Text(a)), .Text(b)) => operator.holds(a.upper().cmp(b)),
+            (.Ok(.Logical(a)), .Logical(b)) => operator.holds(if a == b { .Equal } else if b { .Less } else { .Greater }),
+            _ => false,
+        },
+    }
+}
+
+priv fn Criterion.equals(criterion: Criterion, item: Result<Value, Fault>) -> bool fails { Fault } {
+    match (item, criterion.target) {
+        (.Err(fault), .Text(text)) => fault.name() == text,
+        (.Ok(.Blank), .Text(text)) => text.is_empty(),
+        (.Ok(.Text(text)), .Text(wanted)) => match criterion.pattern {
+            .Some(pattern) => pattern.matches(text.upper())?,
+            .None => text.upper() == wanted,
+        },
+        (.Ok(.Text(text)), .Number(wanted)) => (try std.num.parse_f64(text.trim_view())) is .Ok(number) && number == wanted,
+        (.Ok(.Number(number)), .Number(wanted)) => number == wanted,
+        (.Ok(.Logical(flag)), .Logical(wanted)) => flag == wanted,
+        _ => false,
+    }
+}
+
+fn Operator.holds(operator: Operator, order: Ordering) -> bool {
+    match operator {
+        .Equal => order is .Equal,
+        .NotEqual => !(order is .Equal),
+        .Less => order is .Less,
+        .AtMost => !(order is .Greater),
+        .More => order is .Greater,
+        .AtLeast => !(order is .Less),
+        _ => false,
+    }
+}
+
+fn Call.passing(c: Call, from: u64, to: u64) -> Vec<u64> fails { Fault, Stop } {
+    if (to - from) % 2 != 0 { fail Fault.Value }
+    let block = c.range(from)?.block
+    let passing = [index for index in 0..block.len()]
+    for pair in 0..(to - from) / 2 {
+        let range = c.range(from + 2 * pair)?
+        if !range.block.is_same_size(block) { fail Fault.Value }
+        let criterion = Criterion.from_value(c.value(from + 2 * pair + 1)?)
+        passing = [index for index in passing if criterion.accepts(c.scope.peek(range, index)?)?]
+    }
+    passing
+}
+
+fn Call.chosen(c: Call) -> Vec<f64> fails { Fault, Stop } {
+    let source = c.range(0)?
+    let given = c.arguments.len()
+    c.numbers_at(source, c.passing(1, given)?)?
+}
+
+fn Call.chosen_if(c: Call) -> Vec<f64> fails { Fault, Stop } {
+    let tested = c.range(0)?
+    let source = if c.has(2) { c.range(2)? } else { tested }
+    if !source.block.is_same_size(tested.block) { fail Fault.Value }
+    c.numbers_at(source, c.passing(0, 2)?)?
+}
+
+priv fn Call.numbers_at(c: Call, source: Range, indexes: [u64]) -> Vec<f64> fails { Fault, Stop } {
+    let numbers: Vec<f64> = []
+    for index in indexes {
+        if index >= source.block.len() { fail Fault.Value }
+        if c.scope.read(source, index)? is .Number(number) { numbers.push(number) }
+    }
+    numbers
+}

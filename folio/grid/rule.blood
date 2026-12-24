@@ -1,0 +1,112 @@
+namespace folio
+
+priv const LONGEST_CHOICES: u64 = 255
+
+pub struct Rule {
+    pub block: Block
+    pub check: Check
+}
+
+pub enum Check {
+    Between { measure: Measure, low: f64, high: f64 }
+    List(Vec<str>)
+}
+
+@derive(Copy, Eq, std.Name, std.FromName)
+pub enum Measure { Integer, Decimal, Date, Length }
+
+pub fn Check.from_str(text: str) -> Check fails { Error } {
+    let (kind, rest) = split_word(text)
+    if kind == "list" { return Check.from_choices(rest)? }
+    let measure: Measure = Measure.from_name(kind) ?? fail expected("integer, decimal, date, length or list", kind)
+    let (low, high) = split_word(rest)
+    Check.between(measure, measure.bound(low)?, measure.bound(high)?)?
+}
+
+fn Check.between(measure: Measure, low: f64, high: f64) -> Check fails { Error } {
+    for bound in [low, high] { measure.check_bound(bound)? }
+    if low > high { fail expected("a lower bound below the upper one", "${number_text(low)} ${number_text(high)}") }
+    .Between { measure, low, high }
+}
+
+priv fn Measure.bound(measure: Measure, text: str) -> f64 fails { Error } {
+    if measure is .Date {
+        let date = Date.from_str(text) ?? fail expected("a date such as 2028-02-29", text)
+        return (date.to_serial() ?? 0).to_f64()
+    }
+    std.num.parse_f64(text) ?? fail expected("a number as bound", text)
+}
+
+priv fn Measure.check_bound(measure: Measure, bound: f64) fails { Error } {
+    let text = number_text(bound)
+    if !bound.is_finite() { fail expected("a finite bound", text) }
+    if !(measure is .Decimal) && bound != bound.trunc() { fail expected("a whole bound", text) }
+    if measure is .Length && (bound < 0.0 || bound > MAX_TEXT.to_f64()) { fail expected("a length from 0 to $MAX_TEXT", text) }
+    if measure is .Date { let _ = Date.from_serial(bound.to_u64()) ?? fail expected("a date from 1900 to 9999", text) }
+}
+
+fn Check.from_choices(text: str) -> Check fails { Error } {
+    if utf16_len(text) > LONGEST_CHOICES { fail .Limit { what: "characters in a list of choices", most: LONGEST_CHOICES } }
+    let choices = text.split(",")
+    for i in 0..choices.len() {
+        let choice = choices[i]
+        if choice.is_empty() || choice.trim_view() != choice || choice.contains("\"") || has_control(choice) {
+            fail expected("choices separated by commas, without quotes or spaces around them", choice)
+        }
+        for earlier in choices.view_of()[..i] {
+            if earlier.upper() == choice.upper() { fail expected("different choices", choice) }
+        }
+    }
+    .List(choices)
+}
+
+pub fn Check.to_str(check: Check) -> str {
+    match check {
+        .List(choices) => "list ${std.text.join(choices, ",")}",
+        .Between { measure: .Date, low, high } => "date ${date_text(low)} ${date_text(high)}",
+        .Between { measure, low, high } => "${measure.name()} ${number_text(low)} ${number_text(high)}",
+    }
+}
+
+priv fn date_text(serial: f64) -> str {
+    let date = Date.from_serial(serial.to_u64()) ?? return Fault.Number.name()
+    date.to_str()
+}
+
+fn Check.accepts(check: Check, result: Result<Value, Fault>) -> bool {
+    let .Ok(value) = result else { return false }
+    if value is .Blank { return true }
+    match check {
+        .List(choices) => {
+            let text = value.to_text().upper()
+            choices.any({ choice => choice.upper() == text })
+        }
+        .Between { measure: .Length, low, high } => within(value.to_text().char_count().to_f64(), low, high),
+        .Between { measure, low, high } => match value {
+            .Number(number) => within(number, low, high) && (measure is .Decimal || number == number.trunc()),
+            _ => false,
+        },
+    }
+}
+
+priv fn within(number: f64, low: f64, high: f64) -> bool { number >= low && number <= high }
+
+priv fn has_control(text: str) -> bool {
+    for i in 0..text.len() {
+        if text.byte(i) < ' ' { return true }
+    }
+    false
+}
+
+priv fn utf16_len(text: str) -> u64 {
+    let units: u64 = 0
+    for c in text.chars() { units += if c > 0xFFFF { 2 } else { 1 } }
+    units
+}
+
+priv fn split_word(text: str) -> (str, str) {
+    let trimmed = text.trim_view()
+    let at = if trimmed.starts_with("'") { quote_end(trimmed, 0) ?? trimmed.len() } else { 0 }
+    while at < trimmed.len() && !std.text.is_ascii_space(trimmed.byte(at)) { at += 1 }
+    (trimmed[..at].clone(), trimmed[at..].trim())
+}

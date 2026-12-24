@@ -1,0 +1,185 @@
+namespace folio
+
+pub const ROWS: u64 = 1_048_576
+pub const COLUMNS: u64 = 16_384
+
+@derive(Copy, Eq)
+pub struct Point {
+    pub column: u64
+    pub row: u64
+}
+
+@derive(Copy, Eq)
+pub struct Address {
+    pub at: Point
+    pub fixed_column: bool = false
+    pub fixed_row: bool = false
+}
+
+pub struct Area {
+    pub sheet: Option<str> = .None
+    pub start: Address
+    pub stop: Option<Address> = .None
+}
+
+@derive(Copy, Eq)
+pub enum Axis { Rows, Columns }
+
+priv fn corner_name() -> str { Point { column: COLUMNS, row: ROWS }.name() }
+
+pub fn column_name(column: u64) -> str {
+    let letters = ""
+    let rest = column
+    while rest > 0 {
+        let letter: u8 = 'A' + ((rest - 1) % 26).to_u8()
+        letters = "${std.text.from_scalar(letter.to_u32())}$letters"
+        rest = (rest - 1) / 26
+    }
+    letters
+}
+
+pub fn Point.name(p: Point) -> str { "${column_name(p.column)}${p.row}" }
+
+fn Point.along(p: Point, axis: Axis) -> u64 { if axis is .Rows { p.row } else { p.column } }
+
+fn Point.with(p: Point, axis: Axis, index: u64) -> Point {
+    if axis is .Rows { Point { row: index, ..p } } else { Point { column: index, ..p } }
+}
+
+fn Axis.limit(axis: Axis) -> u64 { if axis is .Rows { ROWS } else { COLUMNS } }
+
+pub fn Address.from_str(text: str) -> Address fails { Error } {
+    let at: u64 = 0
+    let fixed_column = skip_dollar(text, mut at)
+    let column: u64 = 0
+    while at < text.len() && std.text.is_ascii_alpha(text.byte(at)) && column <= COLUMNS {
+        column = column * 26 + (text.byte(at) & 31).to_u64()
+        at += 1
+    }
+    let fixed_row = skip_dollar(text, mut at)
+    let row: u64 = 0
+    while at < text.len() && std.text.is_ascii_digit(text.byte(at)) && row <= ROWS {
+        row = row * 10 + (text.byte(at) - '0').to_u64()
+        at += 1
+    }
+    if column > COLUMNS || row > ROWS { fail .OffGrid(text.clone()) }
+    if at != text.len() || column == 0 || row == 0 { fail .NotAReference(text.clone()) }
+    Address { at: Point { column, row }, fixed_column, fixed_row }
+}
+
+priv fn skip_dollar(text: str, mut at: u64) -> bool {
+    let found = at < text.len() && text.byte(at) == '$'
+    if found { at += 1 }
+    found
+}
+
+pub fn Address.to_str(a: Address) -> str {
+    let column = if a.fixed_column { "$$" } else { "" }
+    let row = if a.fixed_row { "$$" } else { "" }
+    "$column${column_name(a.at.column)}$row${a.at.row}"
+}
+
+fn Address.moved(a: Address, rows: i64, columns: i64) -> Option<Address> {
+    let row = if a.fixed_row { a.at.row } else { offset(a.at.row, rows, ROWS)? }
+    let column = if a.fixed_column { a.at.column } else { offset(a.at.column, columns, COLUMNS)? }
+    .Some(Address { at: Point { column, row }, ..a })
+}
+
+priv fn offset(index: u64, by: i64, limit: u64) -> Option<u64> {
+    let moved = index.to_i64().checked_add(by) ?? return .None
+    if moved >= 1 && moved <= limit.to_i64() { .Some(moved.to_u64()) } else { .None }
+}
+
+fn Address.with_next_anchor(a: Address) -> Address {
+    Address { at: a.at, fixed_column: !a.fixed_column, fixed_row: a.fixed_column == a.fixed_row }
+}
+
+pub fn Area.from_str(text: str) -> Area fails { Error } {
+    let mark = sheet_end(text) ?? fail .NotAReference(text.clone())
+    let sheet: Option<str> = if mark == 0 { .None } else { .Some(unquote_sheet(text[..mark - 1].clone())) }
+    if sheet is .Some(name) { check_sheet_name(name)? }
+    let ends = text[mark..].clone().split(":")
+    if ends.len() > 2 { fail .NotAReference(text.clone()) }
+    let start = Address.from_str(ends[0])?
+    let stop: Option<Address> = if ends.len() == 2 { .Some(Address.from_str(ends[1])?) } else { .None }
+    Area { sheet, start, stop }
+}
+
+priv fn sheet_end(text: str) -> Option<u64> {
+    if text.starts_with("'") {
+        let end = quote_end(text, 0)?
+        return if end < text.len() && text.byte(end) == '!' { .Some(end + 1) } else { .None }
+    }
+    let mark = text.find("!") ?? return .Some(0)
+    if is_plain_name(text[..mark]) { .Some(mark + 1) } else { .None }
+}
+
+fn Area.to_str(a: Area) -> str {
+    let text = ""
+    if a.sheet is .Some(name) { text.push(sheet_prefix(name)) }
+    text.push(a.start.to_str())
+    if a.stop is .Some(stop) { text.push(":${stop.to_str()}") }
+    text
+}
+
+fn Area.block(a: Area) -> Block { Block.between(a.start.at, (a.stop ?? a.start).at) }
+
+fn Area.moved(a: Area, rows: i64, columns: i64) -> Option<Area> {
+    let start = a.start.moved(rows, columns)?
+    let stop: Option<Address> = match a.stop {
+        .Some(address) => .Some(address.moved(rows, columns)?),
+        .None => .None,
+    }
+    .Some(Area { sheet: a.sheet.clone(), start, stop })
+}
+
+fn Area.fixed(a: Area, sheet: str) -> Area {
+    Area {
+        sheet: .Some(sheet.clone())
+        start: a.start.fixed()
+        stop: a.stop.map { move address => address.fixed() }
+    }
+}
+
+priv fn Address.fixed(a: Address) -> Address { Address { at: a.at, fixed_column: true, fixed_row: true } }
+
+fn Area.is_fixed(a: Area) -> bool {
+    let stop = a.stop ?? a.start
+    a.start.fixed_column && a.start.fixed_row && stop.fixed_column && stop.fixed_row
+}
+
+priv fn is_plain_name(name: str) -> bool {
+    if name.is_empty() || std.text.is_ascii_digit(name.byte(0)) { return false }
+    for i in 0..name.len() {
+        if !std.text.is_ascii_alnum(name.byte(i)) && name.byte(i) != '_' { return false }
+    }
+    true
+}
+
+priv fn sheet_prefix(name: str) -> str {
+    if is_plain_name(name) { "$name!" } else { "'${name.replace("'", "''")}'!" }
+}
+
+priv fn unquote_sheet(text: str) -> str {
+    if text.starts_with("'") { text[1..text.len() - 1].clone().replace("''", "'") } else { text.clone() }
+}
+
+priv fn check_sheet_name(name: str) fails { Error } {
+    if name.trim_view().is_empty() || name.len() > 128 { fail .BadSheetName(name.clone()) }
+    for i in 0..name.len() {
+        let byte = name.byte(i)
+        if byte < ' ' || byte == 127 || "[]:*?/\\".contains(name[i..i + 1]) { fail .BadSheetName(name.clone()) }
+    }
+}
+
+priv fn quote_end(text: str, start: u64) -> Option<u64> {
+    let quote = text.byte(start)
+    let at = start + 1
+    while at < text.len() {
+        if text.byte(at) != quote { at += 1; continue }
+        at += 1
+        if at == text.len() || text.byte(at) != quote { return .Some(at) }
+        at += 1
+    }
+    .None
+}

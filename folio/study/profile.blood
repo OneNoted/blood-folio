@@ -1,0 +1,89 @@
+namespace folio
+
+priv const MAX_HOTSPOTS: u64 = 32
+
+@derive(std.Json)
+pub struct Profile {
+    pub after: Workload
+    pub result: Option<str>
+    pub formulas: u64 = 0
+    pub errors: u64 = 0
+    pub nodes: u64 = 0
+    pub reads: u64 = 0
+    pub blanks: u64 = 0
+    pub hotspots: Vec<Hotspot> = []
+}
+
+@derive(std.Json)
+@std.Json(tag: "kind", rename_all: "snake_case")
+pub enum Workload {
+    Workbook
+    Cell { cell: str }
+    Change { cell: str, input: str }
+}
+
+@derive(std.Json)
+pub struct Hotspot {
+    pub address: str
+    pub input: str
+    pub result: str
+    pub nodes: u64
+    pub reads: u64
+    pub blanks: u64
+}
+
+pub fn Book.profile(book: Book, work: Workload) -> Profile fails { Error } {
+    let fresh = book.unsettled()
+    let watch = Watch { mode: .Costs }
+    let result: Option<str> = match work {
+        .Workbook => {
+            fresh.settle_all(mut watch)
+            .None
+        }
+        .Cell { cell } => {
+            let place = fresh.place(cell)?
+            .Some(result_text(fresh.watched_result(place, mut watch)))
+        }
+        .Change { cell, input } => {
+            let _ = fresh.recalculate()
+            let _ = fresh.set(cell, input)?
+            fresh.settle_all(mut watch)
+            .Some(fresh.text(cell)?)
+        }
+    }
+    let costs = move watch.costs
+    costs.sort_by { a, b => b.weight().cmp(a.weight()).then(fresh.cells[a.slot].place.key().cmp(fresh.cells[b.slot].place.key())) }
+    let profile = Profile { after: work.clone(), result, formulas: costs.len() }
+    for cost in costs {
+        let cell = fresh.cells[cost.slot]
+        profile.nodes += cost.work.nodes
+        profile.reads += cost.work.reads
+        profile.blanks += cost.work.blanks
+        if cell.result.is_err() { profile.errors += 1 }
+        if profile.hotspots.len() == MAX_HOTSPOTS { continue }
+        profile.hotspots.push(Hotspot {
+            address: fresh.place_name(cell.place)
+            input: excerpt(cell.input, 0)
+            result: excerpt(result_text(cell.result), 0)
+            nodes: cost.work.nodes
+            reads: cost.work.reads
+            blanks: cost.work.blanks
+        })
+    }
+    profile
+}
+
+priv fn Cost.weight(cost: Cost) -> u64 { cost.work.nodes + cost.work.reads }
+
+pub fn Profile.to_text(profile: Profile) -> str {
+    let text = match profile.after {
+        .Workbook => "whole workbook",
+        .Cell { cell } => "$cell = ${profile.result ?? ""}",
+        .Change { cell, .. } => "after a change of $cell to ${profile.result ?? ""}",
+    }
+    text.push(": ${profile.formulas} formulas, ${profile.nodes} operations, ${profile.reads} cells read, ${profile.blanks} of them blank\n")
+    for spot in profile.hotspots {
+        text.push("${spot.address}  ${spot.nodes} operations  ${spot.reads} reads  ${spot.input}  = ${spot.result}\n")
+    }
+    text
+}

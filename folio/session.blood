@@ -1,0 +1,133 @@
+namespace folio
+
+priv const MAX_HISTORY: u64 = 64
+priv const MAX_HISTORY_CELLS: u64 = 400_000
+
+pub struct Session {
+    pub book: Book
+    revision: u64 = 0
+    text: str
+    past: Vec<Book> = []
+    future: Vec<Book> = []
+}
+
+@derive(std.Json)
+@std.Json(tag: "ask", rename_all: "snake_case")
+pub enum Request {
+    View { range: str }
+    Inspect { range: str }
+    Trace { cell: str }
+    Audit { skip: u64 }
+    Impact { cell: str, skip: u64 }
+    Path { from: str, to: str }
+    Profile { work: Workload }
+    Find { search: Search, skip: u64 }
+    Propose { search: Search, with: str }
+    Replace { search: Search, with: str }
+    Preview { cell: str, input: str }
+    Assist { draft: str, caret: u64 }
+    Functions
+    Sweep { target: str, across: Series, down: Option<Series> }
+    Seek { goal: Goal }
+    Edit { edit: Edit }
+    Undo
+    Redo
+}
+
+@derive(Copy, std.Json)
+pub struct History {
+    pub revision: u64
+    pub undo: u64
+    pub redo: u64
+}
+
+pub fn Session.new(move book: Book) -> Session fails { Error } {
+    let text = book.to_text()?
+    Session { book, text }
+}
+
+pub fn Session.state(session: Session) -> History {
+    History { revision: session.revision, undo: session.past.len(), redo: session.future.len() }
+}
+
+pub fn Session.commit(mut session: Session, move next: Book) fails { Error } {
+    let text = next.to_text()?
+    if text == session.text { return }
+    session.past.push(std.mem.replace(mut session.book, move next))
+    session.text = move text
+    session.future = []
+    session.revision += 1
+    trim_history(mut session.past)
+}
+
+priv fn trim_history(mut history: Vec<Book>) {
+    let cells: u64 = 0
+    let kept: u64 = 0
+    while kept < history.len() && kept < MAX_HISTORY && cells <= MAX_HISTORY_CELLS {
+        kept += 1
+        cells += history[history.len() - kept].cells.len()
+    }
+    history.drop_front(history.len() - kept)
+}
+
+pub fn Session.undo(mut session: Session) fails { Error } {
+    let book = session.past.try_pop() ?? fail .NothingToUndo
+    session.text = book.to_text()?
+    session.future.push(std.mem.replace(mut session.book, move book))
+    session.revision += 1
+}
+
+pub fn Session.redo(mut session: Session) fails { Error } {
+    let book = session.future.try_pop() ?? fail .NothingToRedo
+    session.text = book.to_text()?
+    session.past.push(std.mem.replace(mut session.book, move book))
+    session.revision += 1
+}
+
+pub fn Session.edit(mut session: Session, edit: Edit) fails { Error } {
+    let next = session.book.clone()
+    next.apply(edit)?
+    session.commit(move next)?
+}
+
+pub fn Session.replace(mut session: Session, search: Search, with: str) -> Replacement fails { Error } {
+    let next = session.book.clone()
+    let replacement = next.replace(search, with)?
+    session.commit(move next)?
+    replacement
+}
+
+pub fn Session.answer(mut session: Session, request: Request) -> str fails { Error } {
+    match request {
+        .View { range } => std.json.encode(session.book.view(range)?),
+        .Inspect { range } => std.json.encode(session.book.inspect(range)?),
+        .Trace { cell } => std.json.encode(session.book.trace(cell)?),
+        .Audit { skip } => std.json.encode(session.book.audit(skip)),
+        .Impact { cell, skip } => std.json.encode(session.book.reach(cell, skip)?),
+        .Path { from, to } => std.json.encode(session.book.path(from, to)?),
+        .Profile { work } => std.json.encode(session.book.profile(work)?),
+        .Find { search, skip } => std.json.encode(session.book.find(search, skip)?),
+        .Propose { search, with } => {
+            let trial = session.book.clone()
+            std.json.encode(trial.replace(search, with)?)
+        }
+        .Replace { search, with } => std.json.encode(session.replace(search, with)?),
+        .Preview { cell, input } => std.json.encode(session.book.preview(cell, input)?),
+        .Assist { draft, caret } => std.json.encode(session.book.assist(draft, caret)?),
+        .Functions => std.json.encode(functions_about("")),
+        .Sweep { target, across, down } => std.json.encode(session.book.sweep(target, across, down)?),
+        .Seek { goal } => std.json.encode(session.book.seek(goal)?),
+        .Edit { edit } => {
+            session.edit(edit)?
+            std.json.encode(session.state())
+        }
+        .Undo => {
+            session.undo()?
+            std.json.encode(session.state())
+        }
+        .Redo => {
+            session.redo()?
+            std.json.encode(session.state())
+        }
+    }
+}

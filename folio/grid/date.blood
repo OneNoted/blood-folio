@@ -1,0 +1,122 @@
+namespace folio
+
+priv const LAST_SERIAL: u64 = 2_958_465
+priv const PHANTOM_LEAP_DAY: u64 = 60
+priv const DAYS_BEFORE_1970: i64 = 25_569
+pub const DAY_SECONDS: u64 = 86_400
+
+@derive(Copy, Eq)
+pub struct Date {
+    pub year: u64
+    pub month: u64
+    pub day: u64
+}
+
+pub fn Date.from_serial(serial: u64) -> Date fails { Fault } {
+    if serial < 1 || serial > LAST_SERIAL { fail .Number }
+    if serial == PHANTOM_LEAP_DAY { return Date { year: 1900, month: 2, day: 29 } }
+    let shift: i64 = if serial < PHANTOM_LEAP_DAY { 1 } else { 0 }
+    let civil = std.time.civil_from_days(serial.to_i64() - DAYS_BEFORE_1970 + shift)
+    Date { year: civil.year.to_u64(), month: civil.month.to_u64(), day: civil.day.to_u64() }
+}
+
+pub fn Date.to_serial(d: Date) -> u64 fails { Fault } {
+    if d.year < 1900 || d.year > 9999 || d.month < 1 || d.month > 12 || d.day < 1 || d.day > month_length(d.year, d.month) {
+        fail .Number
+    }
+    first_of_month(d.year * 12 + d.month - 1) + d.day - 1
+}
+
+priv fn first_of_month(months: u64) -> u64 {
+    let civil = std.time.add_months(std.time.civil_from_days(0), months.to_i64() - 1970 * 12)
+    let serial = (std.time.days_from_civil(civil) + DAYS_BEFORE_1970).to_u64()
+    if serial <= PHANTOM_LEAP_DAY { serial - 1 } else { serial }
+}
+
+priv fn month_length(year: u64, month: u64) -> u64 {
+    if month == 2 {
+        if year == 1900 || std.time.is_leap(year.to_i32()) { 29 } else { 28 }
+    } else if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 }
+}
+
+priv fn serial_of_month(months: i64) -> u64 fails { Fault } {
+    if months < 1900 * 12 || months >= 10_000 * 12 { fail .Number }
+    first_of_month(months.to_u64())
+}
+
+fn Date.from_parts(year: i64, month: i64, day: i64) -> u64 fails { Fault } {
+    let limit = LAST_SERIAL.to_i64()
+    if year < 0 || year > 9999 || month < -120_000 || month > 120_000 || day < -limit || day > limit { fail .Number }
+    let full_year = if year < 1900 { year + 1900 } else { year }
+    let serial = serial_of_month(full_year * 12 + month - 1)?.to_i64() + day - 1
+    if serial < 1 || serial > limit { fail .Number }
+    serial.to_u64()
+}
+
+@derive(Copy)
+enum MonthDay { Same, Last }
+
+fn Date.months_later(d: Date, months: i64, day: MonthDay) -> u64 fails { Fault } {
+    let first = serial_of_month((d.year * 12 + d.month - 1).to_i64() + months)?
+    let target = Date.from_serial(first)?
+    let length = month_length(target.year, target.month)
+    first - 1 + if day is .Last || d.day > length { length } else { d.day }
+}
+
+pub fn Date.to_str(d: Date) -> str { "${pad(d.year, 4)}-${pad(d.month, 2)}-${pad(d.day, 2)}" }
+
+pub fn Date.from_str(text: str) -> Date fails { Fault } {
+    if text.len() != 10 || text.byte(4) != '-' || text.byte(7) != '-' { fail .Value }
+    let date = Date { year: digits(text[..4])?, month: digits(text[5..7])?, day: digits(text[8..])? }
+    let _ = date.to_serial() ?? fail .Value
+    date
+}
+
+fn parse_clock(text: str) -> u64 fails { Fault } {
+    let parts = text.split(":")
+    if (text.len() != 5 && text.len() != 8) || parts.len() != (text.len() + 1) / 3 { fail .Value }
+    let hours = digits(parts[0])?
+    let minutes = digits(parts[1])?
+    let seconds = if parts.len() == 3 { digits(parts[2])? } else { 0 }
+    if hours >= 24 || minutes >= 60 || seconds >= 60 { fail .Value }
+    hours * 3600 + minutes * 60 + seconds
+}
+
+fn clock_text(seconds: u64) -> str {
+    "${pad(seconds / 3600 % 24, 2)}:${pad(seconds / 60 % 60, 2)}:${pad(seconds % 60, 2)}"
+}
+
+fn parse_moment(text: str) -> f64 fails { Fault } {
+    let day = Date.from_str(text[..std.num.min(text.len(), 10)])?.to_serial()?
+    if text.len() <= 10 { return day.to_f64() }
+    if text.byte(10) != 'T' && text.byte(10) != ' ' { fail .Value }
+    day.to_f64() + parse_clock(text[11..])?.to_f64() / DAY_SECONDS.to_f64()
+}
+
+fn seconds_of_day(moment: f64) -> u64 fails { Fault } {
+    if moment < 0.0 || moment >= (LAST_SERIAL + 1).to_f64() { fail .Number }
+    (moment.fract() * DAY_SECONDS.to_f64()).round().to_u64()
+}
+
+fn moment_label(moment: f64, format: Format) -> str fails { Fault } {
+    let seconds = seconds_of_day(moment)?
+    if format is .Time { return clock_text(seconds) }
+    let day = moment.to_u64()
+    if format is .Date { return Date.from_serial(day)?.to_str() }
+    let date = Date.from_serial(if seconds == DAY_SECONDS { day + 1 } else { day })?
+    "${date.to_str()} ${clock_text(seconds)}"
+}
+
+priv fn digits(text: str) -> u64 fails { Fault } {
+    if !text.is_ascii() { fail .Value }
+    for i in 0..text.len() {
+        if !std.text.is_ascii_digit(text.byte(i)) { fail .Value }
+    }
+    std.num.parse_u64(text) ?? fail .Value
+}
+
+priv fn pad(number: u64, width: u64) -> str {
+    let text = ""
+    text.push_u64_pad_start(number, width, std.text.Char('0'))
+    text
+}

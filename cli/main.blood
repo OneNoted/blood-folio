@@ -1,0 +1,391 @@
+namespace folio.cli
+
+priv const VERSION: str = "folio 0.19.0"
+
+@derive(cli.Command)
+priv struct App {
+    @cli.Command(help: "Print reports as JSON")
+    json: bool
+    command: Command
+}
+
+@derive(cli.Command)
+priv enum Command {
+    @cli.Command(root: true, help: "Calculate, edit, check and convert spreadsheets: folio, xlsx, ods, csv and tsv files.")
+    Help
+    @cli.Command(help: "Calculate one formula")
+    Calc {
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Such as '=ROUND(120*0.64,2)'")
+        formula: str
+    }
+    @cli.Command(help: "Print cells of a workbook")
+    Get {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        @cli.Command(positional: true, help: "Cells or names, such as B2 or 'Price list'!B2")
+        cells: Vec<str>
+        @cli.Command(default: "value", help: "The value, the label as formatted, or the input as typed")
+        show: Show
+    }
+    @cli.Command(help: "Print calculated values as CSV")
+    Csv {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        @cli.Command(positional: true, help: "Range (default: everything on the first sheet)")
+        range: Option<str>
+    }
+    @cli.Command(help: "Convert between folio, xlsx, ods and csv files")
+    Convert {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        @cli.Command(positional: true, help: "File to write: .folio, .xlsx, .ods or .csv")
+        output: str
+    }
+    @cli.Command(help: "Run a script of edits, queries and expectations")
+    Run {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        @cli.Command(positional: true, help: "Script, one command per line")
+        script: str
+        @cli.Command(positional: true, help: "Save the changed workbook here")
+        output: Option<str>
+    }
+    @cli.Command(help: "Paste a CSV or TSV table into a workbook")
+    Paste {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Top left cell")
+        cell: str
+        @cli.Command(positional: true, help: "Table to paste")
+        table: str
+        @cli.Command(positional: true, help: "File to write")
+        output: str
+        @cli.Command(default: "auto", help: "Recognise numbers, keep all as text, or also accept formulas")
+        reading: folio.Reading
+    }
+    @cli.Command(help: "Find text in cells")
+    Find {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        search: Search
+        @cli.Command(default: "0", help: "Skip this many cells")
+        skip: u64
+    }
+    @cli.Command(help: "Replace text in cells")
+    Replace {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        search: Search
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Replacement")
+        with: str
+        @cli.Command(positional: true, help: "File to write")
+        output: str
+    }
+    @cli.Command(help: "Replace whole texts by the second column of a dictionary")
+    Translate {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        @cli.Command(positional: true, help: "CSV or TSV with two columns")
+        dictionary: str
+        @cli.Command(positional: true, help: "File to write")
+        output: str
+        @cli.Command(help: "Range (default: everything on the first sheet)")
+        range: Option<str>
+        @cli.Command(default: "exact", help: "Match exactly, ignore case, or also ignore extra spaces")
+        matching: folio.Folding
+    }
+    @cli.Command(help: "Describe the numbers in a range")
+    Inspect {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        @cli.Command(positional: true, help: "Range")
+        range: str
+    }
+    @cli.Command(help: "List errors, broken references and values that break a rule")
+    Audit {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(default: "0", help: "Skip this many issues")
+        skip: u64
+    }
+    @cli.Command(help: "Show every step behind a value")
+    Trace {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Cell")
+        cell: str
+    }
+    @cli.Command(help: "List the formulas that depend on a cell")
+    Impact {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Cell")
+        cell: str
+        @cli.Command(default: "0", help: "Skip this many formulas")
+        skip: u64
+    }
+    @cli.Command(help: "Show the shortest way from one cell to another")
+    Path {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Cell to start from")
+        from: str
+        @cli.Command(positional: true, help: "Cell that depends on it")
+        to: str
+    }
+    @cli.Command(help: "Try an input without saving it")
+    Preview {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Cell")
+        cell: str
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Value or formula")
+        input: str
+    }
+    @cli.Command(help: "Calculate a formula for a series of inputs, as CSV")
+    Sweep {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Formula to watch")
+        target: str
+        @cli.Command(positional: true, value_name: "CELL FIRST LAST COUNT", allow_hyphen_values: true, help: "One or two series, such as B2 100 200 5")
+        series: Vec<str>
+    }
+    @cli.Command(help: "Find the input that makes a formula reach a goal")
+    Seek {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Formula to watch")
+        target: str
+        @cli.Command(positional: true, help: "Cell to change")
+        cell: str
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Wanted result")
+        goal: str
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Smallest input to try")
+        low: str
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Largest input to try")
+        high: str
+        @cli.Command(help: "Try whole numbers only")
+        whole: bool
+    }
+    @cli.Command(help: "Count the work behind a workbook, a cell or a change")
+    Profile {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Cell")
+        cell: Option<str>
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Input to try in that cell")
+        input: Option<str>
+    }
+    @cli.Command(help: "List workbook names, or the formulas that use one")
+    Names {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Name")
+        name: Option<str>
+    }
+    @cli.Command(help: "List the rules for inputs")
+    Rules {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+    }
+    @cli.Command(help: "Look up the functions formulas can use")
+    Functions {
+        @cli.Command(positional: true, help: "Name or topic")
+        topic: Option<str>
+    }
+}
+
+@derive(cli.Command)
+priv struct Search {
+    @cli.Command(positional: true, allow_hyphen_values: true, help: "Text to find")
+    text: str
+    @cli.Command(long: "in", default: "text", help: "Where to look")
+    within: folio.Within
+    @cli.Command(help: "Tell capitals from small letters")
+    match_case: bool
+    @cli.Command(help: "Match whole cells only")
+    whole_cell: bool
+    @cli.Command(help: "Look in this range only")
+    range: Option<str>
+}
+
+@derive(cli.Value, Copy)
+enum Show { Value, Label, Input }
+
+enum Fault {
+    Usage(str)
+    NotText(str)
+    In { file: str, error: folio.Error }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { run(std.os.args()) }
+
+fn run(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let app = try { cli.parse_versioned<App>("folio", VERSION, words)? } catch { usage => return cli.report(usage) }
+    try {
+        let output = app.output()?
+        std.sys.Stdio.write_out(output)?
+        0
+    } catch {
+        std.sys.IoError { path, kind } => complain(if path.is_empty() { "$kind" } else { "$path: ${describe_io(kind)}" }, 1),
+        Fault.Usage(text) => complain(text, 2),
+        Fault.NotText(path) => complain("$path is not UTF-8 text", 2),
+        Fault.In { file, error } => complain("$file: ${error.message()}", 2),
+        error => complain(error.message(), 2),
+    }
+}
+
+priv fn complain(text: str, code: u8) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("folio: $text")
+    code
+}
+
+priv fn describe_io(kind: std.sys.IoKind) -> str {
+    match kind {
+        .NotFound => "no such file or folder",
+        .Denied => "permission denied",
+        .IsDir => "this is a directory",
+        _ => "$kind",
+    }
+}
+
+priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
+    let json = app.json
+    match app.command {
+        .Help => fail .Usage("name a command; folio --help lists them"),
+        .Calc { formula } => "${folio.result_text(folio.calculate(formula)?)}\n",
+        .Get { file, cells, show } => {
+            let book = read_book(file)?
+            let text = ""
+            for cell in cells {
+                text.push(match show {
+                    .Value => book.text(cell)?,
+                    .Label => book.label(cell)?,
+                    .Input => book.source(cell)?,
+                })
+                text.push("\n")
+            }
+            text
+        }
+        .Csv { file, range } => {
+            let book = read_book(file)?
+            book.to_csv(range)?
+        }
+        .Convert { file, output } => {
+            write_book(read_book(file)?, output)?
+            ""
+        }
+        .Run { file, script, output } => {
+            let book = read_book(file)?
+            let commands = read_text(script)?
+            let text = book.run(commands) catch { error => fail Fault.In { file: script.clone(), error } }
+            if output is .Some(path) { write_book(move book, path)? }
+            text
+        }
+        .Paste { file, cell, table, output, reading } => {
+            let book = read_book(file)?
+            let _ = book.paste(cell, read_table(table)?, reading)?
+            write_book(move book, output)?
+            ""
+        }
+        .Find { file, search, skip } => {
+            let book = read_book(file)?
+            let found = book.find(search.to_engine(), skip)?
+            if json { json_line(found) } else { found.to_text() }
+        }
+        .Replace { file, search, with, output } => {
+            let book = read_book(file)?
+            let report = book.replace(search.to_engine(), with)?
+            write_book(move book, output)?
+            if json { json_line(report) } else { report.to_text() }
+        }
+        .Translate { file, dictionary, output, range, matching } => {
+            let book = read_book(file)?
+            let report = book.translate(range, read_table(dictionary)?, matching)?
+            write_book(move book, output)?
+            if json { json_line(report) } else { report.to_text() }
+        }
+        .Inspect { file, range } => {
+            let book = read_book(file)?
+            let summary = book.inspect(range)?
+            if json { json_line(summary) } else { summary.to_text() }
+        }
+        .Audit { file, skip } => {
+            let audit = read_book(file)?.audit(skip)
+            if json { json_line(audit) } else { audit.to_text() }
+        }
+        .Trace { file, cell } => {
+            let trace = read_book(file)?.trace(cell)?
+            if json { json_line(trace) } else { trace.to_text() }
+        }
+        .Impact { file, cell, skip } => {
+            let book = read_book(file)?
+            let reach = book.reach(cell, skip)?
+            if json { json_line(reach) } else { reach.to_text() }
+        }
+        .Path { file, from, to } => {
+            let book = read_book(file)?
+            let path = book.path(from, to)?
+            if json { json_line(path) } else if path.is_empty() { "$to does not depend on $from\n" } else { "${std.text.join(path, " -> ")}\n" }
+        }
+        .Preview { file, cell, input } => {
+            let preview = read_book(file)?.preview(cell, input)?
+            if json { json_line(preview) } else { "${preview.label}\n${preview.downstream} formulas depend on it\n" }
+        }
+        .Sweep { file, target, series } => {
+            if series.len() != 4 && series.len() != 8 { fail .Usage("sweep needs CELL FIRST LAST COUNT once or twice") }
+            let across = folio.Series.from_words(series.view_of()[..4])?
+            let down: Option<folio.Series> = if series.len() == 8 { .Some(folio.Series.from_words(series.view_of()[4..])?) } else { .None }
+            let table = read_book(file)?.sweep(target, across, down)?
+            if json { json_line(table) } else { table.to_csv() }
+        }
+        .Seek { file, target, cell, goal, low, high, whole } => {
+            let wanted = folio.Goal { target: target.clone(), cell: cell.clone(), wanted: number(goal)?, low: number(low)?, high: number(high)?, whole }
+            let solution = read_book(file)?.seek(wanted)?
+            if json { json_line(solution) } else { solution.to_text() }
+        }
+        .Profile { file, cell, input } => {
+            let work: folio.Workload = match (cell, input) {
+                (.Some(cell), .Some(input)) => .Change { cell: cell.clone(), input: input.clone() },
+                (.Some(cell), .None) => .Cell { cell: cell.clone() },
+                _ => .Workbook,
+            }
+            let profile = read_book(file)?.profile(work)?
+            if json { json_line(profile) } else { profile.to_text() }
+        }
+        .Names { file, name } => {
+            let book = read_book(file)?
+            match name {
+                .Some(name) => book.run("uses $name")?,
+                .None => if json { json_line(book.name_views()) } else { book.run("names")? },
+            }
+        }
+        .Rules { file } => read_book(file)?.rules_text(),
+        .Functions { topic } => {
+            let functions = folio.functions_about(topic ?? "")
+            if json { return json_line(functions) }
+            let text = ""
+            for function in functions {
+                text.push("${function.name}(${function.arguments})\n  ${function.purpose}\n  ${function.example}\n")
+            }
+            text
+        }
+    }
+}
+
+priv fn json_line<T: std.Json>(report: T) -> str { "${std.json.encode(report)}\n" }
+
+priv fn number(text: str) -> f64 fails { Fault } {
+    if folio.Value.from_input(text) is .Ok(.Number(number)) { number } else { fail .Usage("expected a number, got '$text'") }
+}
+
+priv fn Search.to_engine(search: Search) -> folio.Search {
+    folio.Search {
+        text: search.text.clone()
+        within: search.within
+        match_case: search.match_case
+        whole_cell: search.whole_cell
+        range: search.range.clone()
+    }
+}

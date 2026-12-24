@@ -1,0 +1,82 @@
+namespace folio
+
+pub fn Book.from_text(text: str) -> Book fails { Error } {
+    if text.len() > MAX_BYTES { fail .Limit { what: "bytes in a workbook", most: MAX_BYTES } }
+    let book = Book { sheets: [], names: [] }
+    let names: Vec<(u64, str)> = []
+    let lines = text.split("\n")
+    for i in 0..lines.len() {
+        let line = lines[i].trim()
+        if line.starts_with("@name ") { names.push((i + 1, line[6..].clone())) }
+        else if !line.is_empty() { book.read_line(line) catch { cause => fail cause.within("line ${i + 1}") } }
+    }
+    if book.sheets.is_empty() { book.add_sheet("Sheet1")? }
+    for (number, line) in names {
+        let (name, target) = split_word(line)
+        try { book.add_name(book.new_name(name, target)?)? } catch { cause => fail cause.within("line $number") }
+    }
+    book
+}
+
+priv fn Book.read_line(mut book: Book, line: str) fails { Error } {
+    if line.starts_with("[") {
+        if !line.ends_with("]") { fail expected("] after the sheet name", line) }
+        book.add_sheet(line[1..line.len() - 1].clone())?
+        return
+    }
+    if book.sheets.is_empty() { book.add_sheet("Sheet1")? }
+    let tab = book.sheets.len() - 1
+    let (head, rest) = split_word(line)
+    match head {
+        "@width" => {
+            let (column, characters) = split_word(rest)
+            let at = Address.from_str("${column}1")?.at.column
+            book.sheets[tab].set_width(at, at, whole_from(characters)?)?
+        }
+        "@validate" => {
+            let (range, check) = split_word(rest)
+            book.sheets[tab].add_rule(Rule { block: Area.from_str(range)?.block(), check: Check.from_str(check)? })?
+        }
+        _ => book.insert(read_cell(tab, head, rest)?)?,
+    }
+}
+
+priv fn read_cell(tab: u64, head: str, rest: str) -> Cell fails { Error } {
+    let quoted = head.ends_with(":")
+    let parts = head[..if quoted { head.len() - 1 } else { head.len() }].clone().splitn("@", 2)
+    let at = Address.from_str(parts[0])?.at
+    let input = if quoted { std.json.decode<str>(rest) ?? fail expected("text in double quotes", rest) } else { rest }
+    if input.is_empty() && !quoted { fail expected("an input after the cell", head) }
+    let cell = Cell.parse(Place { tab, at }, input)?
+    if parts.len() == 2 { cell.style = Style {}.with(parts[1])? }
+    cell
+}
+
+pub fn Book.to_text(book: Book) -> str fails { Error } {
+    let text = ""
+    for name in book.names { text.push("@name ${name.name} ${name.target_text()}\n") }
+    let slots = book.in_order()
+    let next: u64 = 0
+    for tab in 0..book.sheets.len() {
+        let sheet = book.sheets.get_view(tab) ?? break
+        if tab > 0 { text.push("\n") }
+        text.push("[${sheet.name}]\n")
+        for width in sheet.widths { text.push("@width ${column_name(width.column)} ${width.characters}\n") }
+        for rule in sheet.rules { text.push("@validate ${rule.block.name()} ${rule.check.to_str()}\n") }
+        while next < slots.len() && book.cells[slots[next]].place.tab == tab {
+            text.push(book.cells[slots[next]].to_line())
+            next += 1
+        }
+        if text.len() > MAX_BYTES { fail .Limit { what: "bytes in a workbook", most: MAX_BYTES } }
+    }
+    text
+}
+
+priv fn Cell.to_line(cell: Cell) -> str {
+    let style = if cell.style.is_default() { "" } else { "@${cell.style.to_str()}" }
+    let plain = !cell.input.is_empty() && cell.input.trim_view() == cell.input && !has_control(cell.input)
+    let input = if plain { " ${cell.input}" } else { ": ${std.json.encode(cell.input)}" }
+    "${cell.place.at.name()}$style$input\n"
+}
+
+priv fn whole_from(text: str) -> u64 fails { Error } { std.num.parse_u64(text) ?? fail expected("a whole number", text) }

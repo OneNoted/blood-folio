@@ -1,0 +1,143 @@
+namespace folio
+
+priv const SHEET_SPACE: str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+priv const LINK_SPACE: str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+priv const PACKAGE_SPACE: str = "http://schemas.openxmlformats.org/package/2006"
+priv const PART_TYPE: str = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+
+pub fn Book.to_xlsx(mut book: Book) -> Vec<u8> fails { Error } {
+    let package = Package.new()
+    let count = book.sheets.len()
+    let types = Markup.document()
+    types.open("Types", [("xmlns", "$PACKAGE_SPACE/content-types")])
+    types.leaf("Default", [("Extension", "rels"), ("ContentType", "application/vnd.openxmlformats-package.relationships+xml")])
+    types.leaf("Default", [("Extension", "xml"), ("ContentType", "application/xml")])
+    types.leaf("Override", [("PartName", "/xl/workbook.xml"), ("ContentType", "$PART_TYPE.sheet.main+xml")])
+    types.leaf("Override", [("PartName", "/xl/styles.xml"), ("ContentType", "$PART_TYPE.styles+xml")])
+    for id in 1..=count {
+        types.leaf("Override", [("PartName", "/xl/worksheets/sheet$id.xml"), ("ContentType", "$PART_TYPE.worksheet+xml")])
+    }
+    types.close("Types")
+    package.add("[Content_Types].xml", move types)?
+    package.add("_rels/.rels", links([("officeDocument", "xl/workbook.xml")]))?
+    package.add("xl/workbook.xml", book.workbook_part()?)?
+    let targets: Vec<(str, str)> = [("worksheet", "worksheets/sheet$id.xml") for id in 1..=count]
+    targets.push(("styles", "styles.xml"))
+    package.add("xl/_rels/workbook.xml.rels", links(targets))?
+    package.add("xl/styles.xml", stylesheet())?
+    let _ = book.recalculate()
+    for tab in 0..count { package.add("xl/worksheets/sheet${tab + 1}.xml", book.sheet_part(tab)?)? }
+    package.to_bytes()
+}
+
+priv fn links(targets: [(str, str)]) -> Markup {
+    let m = Markup.document()
+    m.open("Relationships", [("xmlns", "$PACKAGE_SPACE/relationships")])
+    for i in 0..targets.len() {
+        let (kind, target) = targets[i]
+        m.leaf("Relationship", [("Id", "rId${i + 1}"), ("Type", "$LINK_SPACE/$kind"), ("Target", target.clone())])
+    }
+    m.close("Relationships")
+    m
+}
+
+priv fn Book.workbook_part(book: Book) -> Markup fails { Error } {
+    let m = Markup.document()
+    m.open("workbook", [("xmlns", SHEET_SPACE), ("xmlns:r", LINK_SPACE)])
+    m.open("sheets", [])
+    for tab in 0..book.sheets.len() {
+        let name = book.sheets[tab].name
+        if name.starts_with("'") || name.ends_with("'") || utf16_len(name) > 31 {
+            fail .Unsupported("the sheet name '$name' (Excel allows 31 characters and no quotes at the ends)")
+        }
+        m.leaf("sheet", [("name", to_office(name)?), ("sheetId", "${tab + 1}"), ("r:id", "rId${tab + 1}")])
+    }
+    m.close("sheets")
+    if !book.names.is_empty() {
+        m.open("definedNames", [])
+        for name in book.names { m.element("definedName", [("name", name.name.clone())], name.target_text()) }
+        m.close("definedNames")
+    }
+    m.leaf("calcPr", [("calcId", "0"), ("calcMode", "auto"), ("fullCalcOnLoad", "1")])
+    m.close("workbook")
+    m
+}
+
+priv fn Book.sheet_part(book: Book, tab: u64) -> Markup fails { Error } {
+    let sheet = book.sheets[tab]
+    let m = Markup.document()
+    m.open("worksheet", [("xmlns", SHEET_SPACE)])
+    if !sheet.widths.is_empty() {
+        m.open("cols", [])
+        for width in sheet.widths {
+            let column = "${width.column}"
+            m.leaf("col", [("min", column.clone()), ("max", column), ("width", "${width.characters}"), ("customWidth", "1")])
+        }
+        m.close("cols")
+    }
+    m.open("sheetData", [])
+    let row: u64 = 0
+    for slot in book.in_order() {
+        let cell = book.cells[slot]
+        if cell.place.tab != tab { continue }
+        if cell.place.at.row != row {
+            if row > 0 { m.close("row") }
+            row = cell.place.at.row
+            m.open("row", [("r", "$row")])
+        }
+        m.excel_cell(book, cell) catch { cause => fail cause.within(book.place_name(cell.place)) }
+    }
+    if row > 0 { m.close("row") }
+    m.close("sheetData")
+    m.excel_rules(sheet.rules)
+    m.close("worksheet")
+    m
+}
+
+priv fn Markup.excel_cell(mut m: Markup, book: Book, cell: Cell) fails { Error } {
+    let name = cell.place.at.name()
+    let style = if cell.style.is_default() { "" } else { "${cell.style.index()}" }
+    let (kind, value): (str, str) = match cell.result {
+        .Ok(.Blank) => ("", ""),
+        .Ok(.Number(number)) => ("n", number_text(number)),
+        .Ok(.Logical(flag)) => ("b", if flag { "1" } else { "0" }),
+        .Ok(.Text(text)) => (if cell.formula.is_some() { "str" } else { "inlineStr" }, to_office(text)?),
+        .Err(fault) => if fault.is_fatal() { fail .Unsupported(fault.name()) } else { ("e", fault.name()) },
+    }
+    if cell.input.is_empty() { m.leaf("c", [("r", name), ("s", style)]); return }
+    m.open("c", [("r", name), ("s", style), ("t", kind.clone())])
+    if kind == "inlineStr" {
+        m.open("is", [])
+        m.element("t", [("xml:space", "preserve")], value)
+        m.close("is")
+    } else {
+        if cell.formula is .Some(formula) { m.element("f", [], to_excel_formula(book, cell, formula)?) }
+        m.element("v", [], value)
+    }
+    m.close("c")
+}
+
+priv fn Measure.excel_name(measure: Measure) -> str {
+    match measure {
+        .Integer => "whole",
+        .Length => "textLength",
+        _ => measure.name(),
+    }
+}
+
+priv fn Markup.excel_rules(mut m: Markup, rules: [Rule]) {
+    if rules.is_empty() { return }
+    m.open("dataValidations", [("count", "${rules.len()}")])
+    for rule in rules {
+        let (kind, operator, formulas): (str, str, Vec<str>) = match rule.check {
+            .List(choices) => ("list", "", ["\"${std.text.join(choices, ",")}\""]),
+            .Between { measure, low, high } => (measure.excel_name(), "between", [number_text(low), number_text(high)]),
+        }
+        m.open("dataValidation", [
+            ("type", kind), ("operator", operator), ("showErrorMessage", "1"), ("allowBlank", "1"), ("sqref", rule.block.name()),
+        ])
+        for i in 0..formulas.len() { m.element("formula${i + 1}", [], formulas[i]) }
+        m.close("dataValidation")
+    }
+    m.close("dataValidations")
+}

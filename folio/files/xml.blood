@@ -1,0 +1,155 @@
+namespace folio
+
+priv const XML_HEADER: str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+
+struct Markup { bytes: std.bytes.Bytes }
+
+fn Markup.new() -> Markup { Markup { bytes: std.bytes.Bytes.new() } }
+
+fn Markup.document() -> Markup {
+    let markup = Markup.new()
+    markup.bytes.push_str(XML_HEADER)
+    markup
+}
+
+fn Markup.open(mut m: Markup, name: str, attributes: [(str, str)]) {
+    m.start(name, attributes)
+    m.bytes.push_byte('>')
+}
+
+fn Markup.leaf(mut m: Markup, name: str, attributes: [(str, str)]) {
+    m.start(name, attributes)
+    m.bytes.push_str("/>")
+}
+
+priv fn Markup.start(mut m: Markup, name: str, attributes: [(str, str)]) {
+    m.bytes.push_byte('<')
+    m.bytes.push_str(name)
+    for (key, value) in attributes {
+        if value.is_empty() { continue }
+        m.bytes.push_byte(' ')
+        m.bytes.push_str(key)
+        m.bytes.push_str("=\"")
+        xml.escape_attr(mut m.bytes, value)
+        m.bytes.push_byte('"')
+    }
+}
+
+fn Markup.close(mut m: Markup, name: str) {
+    m.bytes.push_str("</")
+    m.bytes.push_str(name)
+    m.bytes.push_byte('>')
+}
+
+fn Markup.text(mut m: Markup, text: str) { xml.escape_text(mut m.bytes, text) }
+
+fn Markup.element(mut m: Markup, name: str, attributes: [(str, str)], text: str) {
+    m.open(name, attributes)
+    m.text(text)
+    m.close(name)
+}
+
+struct XmlReader {
+    scanner: xml.Scanner
+    tag: Option<xml.Token> = .None
+    names: Vec<str> = []
+    path: str = ""
+    started: bool = false
+    closes: bool = false
+}
+
+enum Event { Start(str), End(str), Text(str), Done }
+
+fn XmlReader.new(text: str) -> XmlReader {
+    let scanner = xml.Scanner.new()
+    scanner.push(text)
+    scanner.finish()
+    XmlReader { scanner }
+}
+
+priv fn broken(problem: str) -> Error { damaged("XML", problem) }
+
+fn XmlReader.next(mut r: XmlReader) -> Event fails { Error } {
+    if r.closes {
+        r.closes = false
+        return r.leave()?
+    }
+    loop {
+        let step = r.scanner.next() catch { _ => fail broken("malformed near byte ${r.scanner.offset()}") }
+        let .Token(token) = step else {
+            if !r.names.is_empty() || !r.started { fail broken("the document is incomplete") }
+            return .Done
+        }
+        match token.kind {
+            .Declaration => fail broken("document types are not supported"),
+            .Pi | .Comment => continue,
+            .Text | .Cdata => {
+                let raw = std.text.from_utf8_lossy(token.content(r.scanner.buffer()))
+                if r.names.is_empty() {
+                    if raw.trim_view().is_empty() { continue }
+                    fail broken("text outside the root element")
+                }
+                return .Text(if token.kind is .Text { decoded(raw)? } else { raw })
+            }
+            .EndTag => {
+                let name = tag_name(token, r.scanner.buffer())
+                if !(r.names.get_view(r.names.len() - 1) is .Some(open) && open == name) { fail broken("unexpected </$name>") }
+                return r.leave()?
+            }
+            .StartTag | .EmptyTag => {
+                let name = tag_name(token, r.scanner.buffer())
+                if r.names.is_empty() && r.started { fail broken("more than one root element") }
+                if r.names.len() == 64 { fail broken("more than 64 nested elements") }
+                r.started = true
+                r.closes = token.kind is .EmptyTag
+                r.tag = .Some(token)
+                r.path.push("/$name")
+                r.names.push(name.clone())
+                return .Start(name)
+            }
+        }
+    }
+}
+
+priv fn tag_name(token: xml.Token, buffer: [u8]) -> str { std.text.from_utf8_lossy(token.qualified(buffer)) }
+
+priv fn XmlReader.leave(mut r: XmlReader) -> Event fails { Error } {
+    let name = r.names.try_pop() ?? fail broken("unexpected closing tag")
+    r.path = r.path[..r.path.len() - name.len() - 1].clone()
+    .End(name)
+}
+
+fn XmlReader.attribute(r: XmlReader, name: str) -> Option<str> fails { Error } {
+    let .Some(tag) = r.tag else { return .None }
+    let buffer = r.scanner.buffer()
+    let .Some(attribute) = tag.attr_qualified(buffer, name) else { return .None }
+    .Some(decoded(std.text.from_utf8_lossy(attribute.raw_value(buffer)))?)
+}
+
+fn XmlReader.word(r: XmlReader, name: str) -> str fails { Error } { r.attribute(name)? ?? "" }
+
+fn XmlReader.rest_of_text(mut r: XmlReader) -> str fails { Error } {
+    let text = ""
+    let depth = r.names.len()
+    loop {
+        match r.next()? {
+            .Text(part) => if r.names.len() == depth { text.push(part) },
+            .End(_) if r.names.len() < depth => return text,
+            .Done => return text,
+            _ => (),
+        }
+        if text.len() > MAX_BYTES { fail .Limit { what: "bytes in one element", most: MAX_BYTES } }
+    }
+}
+
+priv fn decoded(raw: str) -> str fails { Error } {
+    let at = raw.find("&") ?? return raw.clone()
+    while at < raw.len() {
+        let end = raw.find_from(";", at) ?? fail broken("an unfinished entity")
+        let entity = raw[at + 1..end].clone()
+        let known = entity.starts_with("#") || entity is "amp" | "lt" | "gt" | "quot" | "apos"
+        if !known || xml.decode("&$entity;") == "&$entity;" { fail broken("the unknown entity &$entity;") }
+        at = raw.find_from("&", end) ?? break
+    }
+    xml.decode(raw)
+}

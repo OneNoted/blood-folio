@@ -1,0 +1,171 @@
+namespace folio
+
+@derive(Copy)
+struct Plan {
+    rate: f64
+    periods: f64
+    payment: f64 = 0.0
+    present: f64 = 0.0
+    future: f64 = 0.0
+    at_start: bool = false
+}
+
+@derive(Copy)
+priv struct Weights {
+    present: f64 = 1.0
+    payment: f64
+    future: f64 = 1.0
+}
+
+priv fn Plan.weights(plan: Plan) -> Weights fails { Fault } {
+    if plan.rate <= -1.0 { fail .Number }
+    if plan.rate == 0.0 { return Weights { payment: plan.periods } }
+    let growth = plan.periods * plan.rate.log1p()
+    let first = if plan.at_start { 1.0 + plan.rate } else { 1.0 }
+    if growth > 0.0 {
+        Weights { payment: -std.f64.expm1(-growth) / plan.rate * first, future: std.f64.exp(-growth) }
+    } else {
+        Weights { payment: std.f64.expm1(growth) / plan.rate * first, present: std.f64.exp(growth) }
+    }
+}
+
+fn Plan.present_value(plan: Plan) -> f64 fails { Fault } {
+    let weights = plan.weights()?
+    if weights.present == 0.0 { fail .Number }
+    -(plan.payment * weights.payment + plan.future * weights.future) / weights.present
+}
+
+fn Plan.future_value(plan: Plan) -> f64 fails { Fault } {
+    let weights = plan.weights()?
+    if weights.future == 0.0 { fail .Number }
+    -(plan.payment * weights.payment + plan.present * weights.present) / weights.future
+}
+
+fn Plan.installment(plan: Plan) -> f64 fails { Fault } {
+    let weights = plan.weights()?
+    quotient(-(plan.present * weights.present + plan.future * weights.future), weights.payment)?
+}
+
+fn Plan.interest(plan: Plan, period: f64) -> f64 fails { Fault } {
+    if plan.rate <= -1.0 || period < 1.0 || period > plan.periods { fail .Number }
+    let payment = plan.installment()?
+    if plan.rate == 0.0 || (plan.at_start && period == 1.0) { return 0.0 }
+    let balance = Plan { payment, periods: plan.periods - period + 1.0, ..plan }.present_value()?
+    let interest = -plan.rate * balance
+    if plan.at_start { interest / (1.0 + plan.rate) } else { interest }
+}
+
+fn Plan.principal(plan: Plan, period: f64) -> f64 fails { Fault } {
+    let interest = plan.interest(period)?
+    plan.installment()? - interest
+}
+
+fn Plan.length(plan: Plan) -> f64 fails { Fault } {
+    let total = plan.present + plan.future
+    if plan.rate <= -1.0 { fail .Number }
+    if plan.rate == 0.0 { return quotient(-total, plan.payment)? }
+    let flow = if plan.at_start { plan.payment * (1.0 + plan.rate) } else { plan.payment }
+    let divisor = flow + plan.present * plan.rate
+    let change = -total * plan.rate / divisor
+    if divisor == 0.0 || change <= -1.0 { fail .Number }
+    change.log1p() / plan.rate.log1p()
+}
+
+fn Plan.solve_rate(plan: Plan, guess: f64) -> f64 fails { Fault } {
+    let settled_at_once = plan.periods == 1.0 && plan.at_start && plan.payment + plan.present == 0.0 && plan.future == 0.0
+    if plan.periods <= 0.0 || settled_at_once { fail .Number }
+    find_rate(guess) { growth =>
+        let trial = Plan { rate: std.f64.expm1(growth), ..plan }
+        let weights = trial.weights()?
+        let parts = [weights.present * plan.present, weights.payment * plan.payment, weights.future * plan.future]
+        balance_of(sum(parts), parts[0].abs() + parts[1].abs() + parts[2].abs())?
+    }?
+}
+
+priv fn net_present_value(rate: f64, flows: [f64]) -> f64 fails { Fault } {
+    if rate < -1.0 { fail .Number }
+    let value: f64 = 0.0
+    for i in 0..flows.len() { value = quotient(flows[flows.len() - 1 - i] + value, 1.0 + rate)? }
+    value
+}
+
+priv fn internal_rate(flows: [f64], guess: f64) -> f64 fails { Fault } {
+    let first = flows.len()
+    let end: u64 = 0
+    let signs = Votes {}
+    for i in 0..flows.len() {
+        if flows[i] == 0.0 { continue }
+        if flows[i] > 0.0 { signs.for_it += 1 } else { signs.against += 1 }
+        first = std.num.min(first, i)
+        end = i + 1
+    }
+    if signs.for_it == 0 || signs.against == 0 { fail .Number }
+    let active = flows[first..end]
+    find_rate(guess) { growth =>
+        let factor = std.f64.exp(-growth.abs())
+        let total: f64 = 0.0
+        let size: f64 = 0.0
+        for i in 0..active.len() {
+            let flow = active[if growth < 0.0 { i } else { active.len() - 1 - i }]
+            total = total * factor + flow
+            size = size * factor + flow.abs()
+        }
+        balance_of(total, size)?
+    }?
+}
+
+priv fn modified_rate(flows: [f64], cost: f64, gain: f64) -> f64 fails { Fault } {
+    if cost <= -1.0 || gain <= -1.0 { fail .Number }
+    let received: f64 = 0.0
+    let paid: f64 = 0.0
+    for i in 0..flows.len() {
+        paid = paid / (1.0 + cost) - std.f64.min(flows[flows.len() - 1 - i], 0.0)
+        received = received * (1.0 + gain) + std.f64.max(flows[i], 0.0)
+    }
+    if received == 0.0 || paid == 0.0 { fail .Division }
+    if !received.is_finite() || !paid.is_finite() { fail .Number }
+    std.f64.expm1((received.ln() - paid.ln()) / (flows.len() - 1).to_f64())
+}
+
+priv fn balance_of(total: f64, size: f64) -> f64 fails { Fault } {
+    if size == 0.0 || !size.is_finite() { fail .Number }
+    total / size
+}
+
+priv const WIDEST_GROWTH: f64 = 24.0
+
+priv fn find_rate(guess: f64, balance: (f64) -> f64 fails E) -> f64 fails { Fault, E } {
+    if guess <= -1.0 || guess.log1p().abs() > WIDEST_GROWTH { fail Fault.Number }
+    let center = guess.log1p()
+    let start = balance(center)?
+    if start.abs() < 1e-15 { return guess }
+    let (low, low_balance) = (center, start)
+    let (high, high_balance) = (center, start)
+    let distance: f64 = 0.001
+    while low > -WIDEST_GROWTH || high < WIDEST_GROWTH {
+        let next_low = std.f64.max(center - distance, -WIDEST_GROWTH)
+        let below = balance(next_low)?
+        if (below < 0.0) != (low_balance < 0.0) { return bisect(next_low, low, below < 0.0, balance)? }
+        let next_high = std.f64.min(center + distance, WIDEST_GROWTH)
+        let above = balance(next_high)?
+        if (above < 0.0) != (high_balance < 0.0) { return bisect(high, next_high, high_balance < 0.0, balance)? }
+        low = next_low
+        low_balance = below
+        high = next_high
+        high_balance = above
+        distance *= 1.65
+    }
+    fail Fault.Number
+}
+
+priv fn bisect(from: f64, to: f64, starts_below: bool, balance: (f64) -> f64 fails E) -> f64 fails { Fault, E } {
+    let low = from
+    let high = to
+    for _ in 0..64 {
+        let middle = (low + high) / 2.0
+        let found = balance(middle)?
+        if found == 0.0 || (high - low < 1e-14 && found.abs() < 1e-10) { return std.f64.expm1(middle) }
+        if (found < 0.0) == starts_below { low = middle } else { high = middle }
+    }
+    fail Fault.Number
+}

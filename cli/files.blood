@@ -1,0 +1,56 @@
+namespace folio.cli
+
+priv const LARGEST_FILE: u64 = 33_554_432
+priv const PERMISSIONS: u32 = 0o777
+priv const NEW_FILE: u32 = 0o644
+
+priv fn read_file(path: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { folio.Error, std.sys.IoError } {
+    let bytes = std.bytes.Bytes.new()
+    if path == "-" {
+        while bytes.len() <= LARGEST_FILE && std.sys.Stdio.read_in(mut bytes)? > 0 {}
+    } else {
+        let file = std.sys.Fs.open(path, .Read)?
+        defer std.sys.Fs.close_quiet(move file)
+        loop {
+            let read = std.sys.Fs.read_some(file, mut bytes) catch {
+                std.sys.IoError { kind, .. } => fail std.sys.IoError { kind, path: path.clone() },
+            }
+            if read == 0 || bytes.len() > LARGEST_FILE { break }
+        }
+    }
+    if bytes.len() > LARGEST_FILE { fail folio.Error.Limit { what: "bytes in $path", most: LARGEST_FILE } }
+    bytes.into_vec()
+}
+
+priv fn read_text(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
+    read_file(path)?.into_str() ?? fail Fault.NotText(path.clone())
+}
+
+priv fn read_book(path: str) -> folio.Book needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
+    let kind = folio.FileKind.of_path(path) ?? .Folio
+    let bytes = read_file(path)?
+    folio.Book.from_file(kind, bytes) catch { error => fail Fault.In { file: path.clone(), error } }
+}
+
+priv fn read_table(path: str) -> folio.Table needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
+    let separator: u8 = if folio.FileKind.of_path(path) is .Some(.Tsv) { '\t' } else { ',' }
+    let text = read_text(path)?
+    folio.Table.from_text(text, separator) catch { error => fail Fault.In { file: path.clone(), error } }
+}
+
+priv fn write_book(move book: folio.Book, path: str) needs { std.sys.Fs } fails { Fault, folio.Error, std.sys.IoError } {
+    let kind = folio.FileKind.of_path(path) ?? fail Fault.Usage("$path needs an ending: .folio, .xlsx, .ods or .csv")
+    replace_file(path, book.to_file(kind)?)?
+}
+
+priv fn replace_file(link: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let known = (try std.sys.Fs.stat(link)).ok()
+    let path = if known.is_some() { std.sys.Fs.resolve(link)? } else { link.clone() }
+    let mode = if known is .Some(_) { std.sys.Fs.stat(path)?.mode.to_u32() & PERMISSIONS } else { NEW_FILE }
+    let staged = std.sys.AtomicFile.create(path, mode)?
+    if (try staged.write_all(bytes)) is .Err(error) {
+        staged.abort()
+        fail error
+    }
+    staged.commit()?
+}

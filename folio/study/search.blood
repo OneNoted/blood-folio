@@ -1,0 +1,208 @@
+namespace folio
+
+priv const MAX_EXAMPLES: u64 = 5
+
+@derive(std.Json)
+pub struct Search {
+    pub text: str
+    pub within: Within = .Text
+    pub match_case: bool = false
+    pub whole_cell: bool = false
+    pub range: Option<str> = .None
+}
+
+@derive(Copy, Eq, std.Json, cli.Value)
+@std.Json(rename_all: "snake_case")
+pub enum Within { Text, Formula, Value, Label }
+
+@derive(std.Json)
+pub struct Matches {
+    pub cells: u64 = 0
+    pub occurrences: u64 = 0
+    pub hits: Vec<Hit> = []
+}
+
+@derive(std.Json)
+pub struct Hit {
+    pub address: str
+    pub excerpt: str
+    pub occurrences: u64
+}
+
+@derive(std.Json)
+pub struct Replacement {
+    pub cells: u64 = 0
+    pub occurrences: u64 = 0
+    pub downstream: u64 = 0
+    pub examples: Vec<Example> = []
+}
+
+@derive(std.Json)
+pub struct Example {
+    pub address: str
+    pub before: str
+    pub after: str
+}
+
+@derive(Copy)
+priv struct Found { start: u64, end: u64 }
+
+priv fn Search.found(search: Search, subject: str) -> Vec<Found> {
+    let text = if search.match_case { subject.clone() } else { subject.upper() }
+    let wanted = if search.match_case { search.text.clone() } else { search.text.upper() }
+    if search.whole_cell { return if text == wanted { [Found { start: 0, end: subject.len() }] } else { [] } }
+    let length = wanted.char_count()
+    let parts = text.split(wanted)
+    let found: Vec<Found> = []
+    let at: u64 = 0
+    for part in parts.view_of()[..parts.len() - 1] {
+        let start = chars_end(subject, at, part.char_count())
+        at = chars_end(subject, start, length)
+        found.push(Found { start, end: at })
+    }
+    found
+}
+
+priv fn Book.subjects(mut book: Book, search: Search) -> Vec<(u64, str)> fails { Error } {
+    if search.text.is_empty() || search.text.len() > MAX_TEXT { fail expected("some text to search for", "") }
+    let range: Option<Range> = match search.range {
+        .Some(text) => .Some(book.range(text)?),
+        .None => .None,
+    }
+    let subjects: Vec<(u64, str)> = []
+    for slot in book.in_order() {
+        let place = book.cells[slot].place
+        if range is .Some(limits) && !limits.contains(place) || book.cells[slot].input.is_empty() { continue }
+        let result = if search.within is .Value | .Label { book.result(place) } else { book.cells[slot].result.clone() }
+        let cell = book.cells.get_view(slot) ?? continue
+        let subject = match (search.within, cell.formula.is_some()) {
+            (.Formula, true) => cell.input.clone(),
+            (.Text, false) => if result is .Ok(.Text(text)) { text.clone() } else { continue },
+            (.Value, _) => result_text(result),
+            (.Label, _) => cell.style.format.label(result),
+            _ => continue,
+        }
+        subjects.push((slot, subject))
+    }
+    subjects
+}
+
+pub fn Book.find(mut book: Book, search: Search, skip: u64) -> Matches fails { Error } {
+    let matches = Matches {}
+    for (slot, subject) in book.subjects(search)? {
+        let found = search.found(subject)
+        if found.is_empty() { continue }
+        matches.cells += 1
+        matches.occurrences += found.len()
+        if matches.cells <= skip || matches.hits.len() == PAGE { continue }
+        matches.hits.push(Hit {
+            address: book.place_name(book.cells[slot].place)
+            excerpt: excerpt(subject, found[0].start)
+            occurrences: found.len()
+        })
+    }
+    matches
+}
+
+pub fn Book.replace(mut book: Book, search: Search, with: str) -> Replacement fails { Error } {
+    if search.within is .Value | .Label { fail expected("a search in text or formulas: results cannot be replaced", "") }
+    let replacement = Replacement {}
+    let cells: Vec<Cell> = []
+    for (slot, subject) in book.subjects(search)? {
+        let found = search.found(subject)
+        let place = book.cells[slot].place
+        let address = book.place_name(place)
+        let after = replaced(subject, found, with)
+        if after == subject { continue }
+        if after.len() > MAX_TEXT { fail .In { place: address, cause: Box.new(.Limit { what: "bytes in a cell", most: MAX_TEXT }) } }
+        let input = if search.within is .Text { literal_input(after) } else { after.clone() }
+        if search.within is .Formula && !after.starts_with("=") { fail .In { place: address, cause: Box.new(expected("a formula", after)) } }
+        cells.push(Cell.parse(place, input) catch { cause => fail cause.within(address) })
+        replacement.cells += 1
+        replacement.occurrences += found.len()
+        if replacement.examples.len() < MAX_EXAMPLES {
+            let first = found[0].start
+            replacement.examples.push(Example { address, before: excerpt(subject, first), after: excerpt(after, first) })
+        }
+    }
+    replacement.downstream = book.write(move cells)?.downstream
+    replacement
+}
+
+priv fn replaced(subject: str, found: [Found], with: str) -> str {
+    let text = ""
+    let from: u64 = 0
+    for hit in found {
+        text.push(subject[from..hit.start])
+        text.push(with)
+        from = hit.end
+        if text.len() > MAX_TEXT { return text }
+    }
+    text.push(subject[from..])
+    text
+}
+
+@derive(Copy, Eq, cli.Value)
+pub enum Folding { Exact, Fold, Trim }
+
+@derive(std.Json)
+pub struct Mapping {
+    pub matched: u64 = 0
+    pub unmatched: u64 = 0
+    pub changed: u64 = 0
+    pub downstream: u64 = 0
+    pub uses: Vec<u64>
+}
+
+priv fn Folding.key(folding: Folding, text: str) -> str {
+    match folding {
+        .Exact => text.clone(),
+        .Fold => text.upper(),
+        .Trim => std.text.join(text.split_whitespace(), " ").upper(),
+    }
+}
+
+pub fn Book.translate(mut book: Book, range: Option<str>, dictionary: Table, folding: Folding) -> Mapping fails { Error } {
+    let rows: Map<str, u64> = Map.new()
+    for i in 0..dictionary.rows.len() {
+        let row = dictionary.rows[i]
+        let line = "dictionary row ${i + 1}"
+        if row.len() != 2 { fail expected("two columns", "${row.len()}").within(line) }
+        let key = folding.key(row[0])
+        if key.is_empty() { fail expected("something to look for", "").within(line) }
+        if rows.contains(key) { fail expected("each entry once", row[0]).within(line) }
+        rows.insert(key, i)
+    }
+    if rows.is_empty() { fail expected("a dictionary with two columns", "") }
+    let mapping = Mapping { uses: Vec.filled(dictionary.rows.len(), 0u64) }
+    let cells: Vec<Cell> = []
+    let selection = book.selection(range)?
+    for cell in book.cells {
+        if !(selection is .Some(limits) && limits.contains(cell.place)) || cell.formula.is_some() { continue }
+        let .Ok(.Text(text)) = cell.result else { continue }
+        let row = rows.get_cloned(folding.key(text)) ?? { mapping.unmatched += 1; continue }
+        mapping.uses[row] += 1
+        mapping.matched += 1
+        if dictionary.rows[row][1] != text { cells.push(Cell.parse(cell.place, literal_input(dictionary.rows[row][1]))?) }
+    }
+    mapping.changed = cells.len()
+    mapping.downstream = book.write(move cells)?.downstream
+    mapping
+}
+
+pub fn Matches.to_text(matches: Matches) -> str {
+    let text = "${matches.occurrences} matches in ${matches.cells} cells\n"
+    for hit in matches.hits { text.push("${hit.address}  ${hit.excerpt}\n") }
+    text
+}
+
+pub fn Replacement.to_text(replacement: Replacement) -> str {
+    let text = "${replacement.occurrences} replacements in ${replacement.cells} cells, ${replacement.downstream} formulas depend on them\n"
+    for example in replacement.examples { text.push("${example.address}  ${example.before}  ->  ${example.after}\n") }
+    text
+}
+
+pub fn Mapping.to_text(mapping: Mapping) -> str {
+    let unused = mapping.uses.count({ uses => uses == 0 })
+    "${mapping.matched} cells translated, ${mapping.unmatched} not in the dictionary, $unused dictionary rows unused\n"
+}

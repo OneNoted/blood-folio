@@ -1,0 +1,227 @@
+namespace folio
+
+priv const ODS_TYPE: str = "application/vnd.oasis.opendocument.spreadsheet"
+priv const ODF: str = "urn:oasis:names:tc:opendocument:xmlns"
+
+pub fn Book.to_ods(mut book: Book) -> Vec<u8> fails { Error } {
+    let _ = book.recalculate()
+    let package = Package.new()
+    package.add_stored("mimetype", ODS_TYPE)?
+    package.add("META-INF/manifest.xml", manifest())?
+    package.add("content.xml", book.content()?)?
+    package.to_bytes()
+}
+
+priv fn manifest() -> Markup {
+    let m = Markup.document()
+    m.open("manifest:manifest", [("xmlns:manifest", "$ODF:manifest:1.0"), ("manifest:version", "1.3")])
+    m.leaf("manifest:file-entry", [("manifest:full-path", "/"), ("manifest:version", "1.3"), ("manifest:media-type", ODS_TYPE)])
+    m.leaf("manifest:file-entry", [("manifest:full-path", "content.xml"), ("manifest:media-type", "text/xml")])
+    m.close("manifest:manifest")
+    m
+}
+
+priv fn Book.content(book: Book) -> Markup fails { Error } {
+    let m = Markup.document()
+    m.open("office:document-content", [
+        ("office:version", "1.3"), ("xmlns:office", "$ODF:office:1.0"), ("xmlns:table", "$ODF:table:1.0"),
+        ("xmlns:text", "$ODF:text:1.0"), ("xmlns:style", "$ODF:style:1.0"), ("xmlns:number", "$ODF:datastyle:1.0"),
+        ("xmlns:of", "$ODF:of:1.2"), ("xmlns:fo", "$ODF:xsl-fo-compatible:1.0"),
+    ])
+    m.ods_styles(book)
+    m.open("office:body", [])
+    m.open("office:spreadsheet", [])
+    m.ods_rules(book)
+    let slots = book.in_order()
+    let next: u64 = 0
+    for tab in 0..book.sheets.len() {
+        let end = next
+        while end < slots.len() && book.cells[slots[end]].place.tab == tab { end += 1 }
+        m.ods_table(book, tab, slots.view_of()[next..end])?
+        next = end
+    }
+    if !book.names.is_empty() {
+        m.open("table:named-expressions", [])
+        for name in book.names {
+            let area = name.target.clone() ?? fail .NameWithoutTarget(name.name.clone())
+            let origin = Area { sheet: area.sheet.clone(), start: Address { at: Point { column: 1, row: 1 }, fixed_column: true, fixed_row: true } }
+            m.leaf("table:named-range", [
+                ("table:name", name.name.clone()), ("table:base-cell-address", origin.to_ods()), ("table:cell-range-address", area.to_ods()),
+            ])
+        }
+        m.close("table:named-expressions")
+    }
+    m.close("office:spreadsheet")
+    m.close("office:body")
+    m.close("office:document-content")
+    m
+}
+
+priv fn Markup.ods_rules(mut m: Markup, book: Book) {
+    if !book.sheets.any({ sheet => !sheet.rules.is_empty() }) { return }
+    m.open("table:content-validations", [])
+    for tab in 0..book.sheets.len() {
+        let sheet = book.sheets[tab]
+        for i in 0..sheet.rules.len() {
+            let rule = sheet.rules[i]
+            let origin = Area { sheet: .Some(sheet.name.clone()), start: Address { at: rule.block.start() } }
+            m.open("table:content-validation", [
+                ("table:name", rule_name(tab, i)), ("table:condition", rule.check.to_ods()), ("table:allow-empty-cell", "true"),
+                ("table:base-cell-address", origin.to_ods()), ("table:display-list", if rule.check is .List(_) { "unsorted" } else { "" }),
+            ])
+            m.open("table:error-message", [("table:display", "true"), ("table:message-type", "stop")])
+            m.element("text:p", [], "Expected ${rule.check.to_str()}")
+            m.close("table:error-message")
+            m.close("table:content-validation")
+        }
+    }
+    m.close("table:content-validations")
+}
+
+priv fn rule_name(tab: u64, index: u64) -> str { "v$tab-$index" }
+
+priv struct Band {
+    end: u64
+    width: u64 = 1
+    rules: Vec<u64> = []
+}
+
+priv fn Sheet.band(sheet: Sheet, row: u64, limit: u64) -> Band {
+    let band = Band { end: limit }
+    for i in 0..sheet.rules.len() {
+        let block = sheet.rules[i].block
+        if block.bottom < row { continue }
+        if block.top > row { band.end = std.num.min(band.end, block.top); continue }
+        band.end = std.num.min(band.end, block.bottom + 1)
+        band.width = std.num.max(band.width, block.right)
+        band.rules.push(i)
+    }
+    band.rules.sort_by_key { i => sheet.rules[i].block.left }
+    band
+}
+
+priv fn Markup.ods_table(mut m: Markup, book: Book, tab: u64, slots: [u64]) fails { Error } {
+    let sheet = book.sheets[tab]
+    let corner = (book.used(tab) ?? Block { left: 1, top: 1, right: 1, bottom: 1 }).stop()
+    for rule in sheet.rules {
+        corner = Point { column: std.num.max(corner.column, rule.block.right), row: std.num.max(corner.row, rule.block.bottom) }
+    }
+    m.open("table:table", [("table:name", sheet.name.clone())])
+    m.ods_columns(sheet, corner.column)
+    let next: u64 = 0
+    let row: u64 = 1
+    while row <= corner.row {
+        let limit = corner.row + 1
+        if next < slots.len() {
+            let filled = book.cells[slots[next]].place.at.row
+            limit = if filled == row { row + 1 } else { filled }
+        }
+        let band = sheet.band(row, limit)
+        m.open("table:table-row", [("table:number-rows-repeated", repeats(band.end - row))])
+        let column: u64 = 1
+        while next < slots.len() && book.cells[slots[next]].place.at.row == row {
+            let cell = book.cells[slots[next]]
+            m.ods_gap(sheet, tab, band, column, cell.place.at.column)
+            m.ods_cell(book, cell) catch { cause => fail cause.within(book.place_name(cell.place)) }
+            column = cell.place.at.column + 1
+            next += 1
+        }
+        m.ods_gap(sheet, tab, band, column, band.width + 1)
+        m.close("table:table-row")
+        row = band.end
+    }
+    m.close("table:table")
+}
+
+priv fn repeats(count: u64) -> str { if count == 1 { "" } else { "$count" } }
+
+priv fn Markup.ods_columns(mut m: Markup, sheet: Sheet, last: u64) {
+    let next: u64 = 1
+    for width in sheet.widths {
+        if width.column > next { m.leaf("table:table-column", [("table:number-columns-repeated", repeats(width.column - next))]) }
+        m.leaf("table:table-column", [("table:style-name", "col${width.characters}")])
+        next = width.column + 1
+    }
+    if next <= last { m.leaf("table:table-column", [("table:number-columns-repeated", repeats(last - next + 1))]) }
+}
+
+priv fn Markup.ods_gap(mut m: Markup, sheet: Sheet, tab: u64, band: Band, from: u64, to: u64) {
+    let column = from
+    while column < to {
+        let end = to
+        let rule = ""
+        for i in band.rules {
+            let block = sheet.rules[i].block
+            if block.right < column { continue }
+            if block.left > column { end = std.num.min(end, block.left); break }
+            end = std.num.min(end, block.right + 1)
+            rule = rule_name(tab, i)
+            break
+        }
+        m.leaf("table:table-cell", [("table:content-validation-name", rule), ("table:number-columns-repeated", repeats(end - column))])
+        column = end
+    }
+}
+
+priv fn Markup.ods_cell(mut m: Markup, book: Book, cell: Cell) fails { Error } {
+    let rules = book.sheets[cell.place.tab].rules
+    let rule = rules.find_index({ rule => rule.block.contains(cell.place.at) })
+    let attributes: Vec<(str, str)> = [
+        ("table:style-name", if cell.style.is_default() { "" } else { "cell${cell.style.index()}" })
+        ("table:content-validation-name", if rule is .Some(i) { rule_name(cell.place.tab, i) } else { "" })
+    ]
+    if cell.input.is_empty() { m.leaf("table:table-cell", attributes); return }
+    if cell.formula is .Some(formula) { attributes.push(("table:formula", to_ods_formula(book, cell, formula)?)) }
+    match cell.result {
+        .Ok(.Number(number)) => attributes.append_move(number_attributes(number, cell.style.format)),
+        .Ok(.Logical(flag)) => {
+            attributes.push(("office:value-type", "boolean"))
+            attributes.push(("office:boolean-value", if flag { "true" } else { "false" }))
+        }
+        .Ok(_) => attributes.push(("office:value-type", "string")),
+        .Err(fault) => if cell.formula.is_none() || fault.is_fatal() { fail .Unsupported(fault.name()) },
+    }
+    m.open("table:table-cell", attributes)
+    m.ods_paragraph(cell.style.format.label(cell.result))?
+    m.close("table:table-cell")
+}
+
+priv fn number_attributes(number: f64, format: Format) -> Vec<(str, str)> {
+    let value = number_text(number)
+    match format {
+        .Money => return [("office:value-type", "currency"), ("office:currency", "USD"), ("office:value", value)],
+        .Percent => return [("office:value-type", "percentage"), ("office:value", value)],
+        .Time => if number < 1.0 && exact_seconds(number) is .Some(seconds) {
+            let duration = "PT${seconds / 3600}H${seconds / 60 % 60}M${seconds % 60}S"
+            return [("office:value-type", "time"), ("office:time-value", duration)]
+        },
+        .Date | .Datetime => if number >= 61.0 && exact_seconds(number) is .Some(seconds) {
+            let label = moment_label(number, if seconds == 0 && format is .Date { .Date } else { .Datetime }) ?? value.clone()
+            return [("office:value-type", "date"), ("office:date-value", label.replace(" ", "T"))]
+        },
+        _ => (),
+    }
+    [("office:value-type", "float"), ("office:value", value)]
+}
+
+priv fn exact_seconds(number: f64) -> Option<u64> {
+    let seconds = seconds_of_day(number) ?? return .None
+    if seconds < DAY_SECONDS && number == number.trunc() + seconds.to_f64() / DAY_SECONDS.to_f64() { .Some(seconds) } else { .None }
+}
+
+priv fn Markup.ods_paragraph(mut m: Markup, text: str) fails { Error } {
+    m.open("text:p", [])
+    let plain = ""
+    let spaces: u64 = 0
+    for c in text.chars() {
+        if c == ' ' { spaces += 1; continue }
+        if spaces > 0 { m.text(std.mem.take(mut plain)); m.leaf("text:s", [("text:c", "$spaces")]); spaces = 0 }
+        if c == '\t' || c == '\n' {
+            m.text(std.mem.take(mut plain))
+            m.leaf(if c == '\t' { "text:tab" } else { "text:line-break" }, [])
+        } else if c < ' ' && c != '\r' { fail .Unsupported("a control character") } else { plain.push_char(c) }
+    }
+    m.text(plain)
+    if spaces > 0 { m.leaf("text:s", [("text:c", "$spaces")]) }
+    m.close("text:p")
+}

@@ -1,0 +1,108 @@
+namespace folio
+
+pub const PAGE: u64 = 50
+priv const MAX_NOTES: u64 = 8
+
+@derive(std.Json)
+pub struct Audit {
+    pub checked: u64 = 0
+    pub formulas: u64 = 0
+    pub errors: u64 = 0
+    pub warnings: u64 = 0
+    pub broken_names: Vec<str> = []
+    pub issues: Vec<Issue> = []
+}
+
+@derive(std.Json)
+pub struct Issue {
+    pub address: str
+    pub input: str
+    pub result: str
+    pub severity: Severity
+    pub notes: Vec<str>
+}
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "snake_case")
+pub enum Severity { Error, Warning }
+
+pub fn Book.audit(book: Book, skip: u64) -> Audit {
+    let fresh = book.unsettled()
+    let _ = fresh.recalculate()
+    let audit = Audit { broken_names: [name.name.clone() for name in fresh.names if name.target.is_none()] }
+    for slot in fresh.in_order() {
+        let cell = fresh.cells[slot]
+        if cell.input.is_empty() { continue }
+        audit.checked += 1
+        if cell.formula.is_some() { audit.formulas += 1 }
+        let notes = fresh.notes(cell)
+        if notes.is_empty() { continue }
+        let failed = cell.result.is_err()
+        if failed { audit.errors += 1 } else { audit.warnings += 1 }
+        if audit.errors + audit.warnings <= skip || audit.issues.len() == PAGE { continue }
+        audit.issues.push(Issue {
+            address: fresh.place_name(cell.place)
+            input: excerpt(cell.input, 0)
+            result: excerpt(result_text(cell.result), 0)
+            severity: if failed { .Error } else { .Warning }
+            notes
+        })
+    }
+    audit
+}
+
+priv fn Book.notes(book: Book, cell: Cell) -> Vec<str> {
+    let notes: Vec<str> = []
+    if cell.formula is .Some(formula) {
+        for node in formula.nodes {
+            let note = book.note(node) ?? continue
+            if notes.contains(note) { continue }
+            if notes.len() == MAX_NOTES { notes.push("More references need review"); break }
+            notes.push(note)
+        }
+    }
+    if book.sheets[cell.place.tab].rule_at(cell.place.at) is .Some(rule) && !rule.check.accepts(cell.result) {
+        notes.push("Expected ${rule.check.to_str()}")
+    }
+    if cell.result is .Err(fault) { notes.push(if cell.formula.is_some() { fault.advice() } else { "The error was typed in" }) }
+    notes
+}
+
+priv fn Book.note(book: Book, node: Node) -> Option<str> {
+    match node {
+        .Range(Area { sheet: .Some(name), .. }) if book.find_sheet(name).is_none() => .Some("There is no sheet '$name'"),
+        .Name(name) => match book.name(name) {
+            .None => .Some("There is no name '$name'"),
+            .Some(known) => if known.target.is_none() { .Some("The cells behind '${known.name}' were deleted") } else { .None },
+        },
+        .Fault(.Reference) => .Some("A cell this formula used was deleted"),
+        .UnknownCall(name) => .Some("Folio has no function $name()"),
+        _ => .None,
+    }
+}
+
+priv fn Fault.advice(fault: Fault) -> str {
+    match fault {
+        .Missing => "Nothing was found, or a value is missing",
+        .Division => "Division by zero, or too few numbers",
+        .Value => "An argument has the wrong type, size or count",
+        .Reference => "A cell, range or position does not exist",
+        .Number => "A number is outside what the function accepts",
+        .Name => "A name or function is unknown",
+        .Cycle => "The cell depends on itself: trace it to see the path",
+        .Limit => "The calculation reads more than 100000 cells",
+        .Null => "The ranges do not meet",
+    }
+}
+
+pub fn Audit.to_text(audit: Audit) -> str {
+    let text = "${audit.checked} cells, ${audit.formulas} formulas, ${audit.errors} errors, ${audit.warnings} warnings\n"
+    for name in audit.broken_names { text.push("name $name: the cells behind it were deleted\n") }
+    for issue in audit.issues {
+        text.push("${issue.address}: ${issue.result}  ${issue.input}\n")
+        for note in issue.notes { text.push("  $note\n") }
+    }
+    let left = audit.errors + audit.warnings - std.num.min(audit.issues.len(), audit.errors + audit.warnings)
+    if left > 0 && !audit.issues.is_empty() { text.push("$left more\n") }
+    text
+}

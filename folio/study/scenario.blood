@@ -1,0 +1,224 @@
+namespace folio
+
+priv const MAX_SAMPLES: u64 = 101
+priv const MAX_GRID: u64 = 1024
+priv const MAX_WHOLE: f64 = 9_007_199_254_740_991.0
+
+@derive(std.Json)
+pub struct Series {
+    pub cell: str
+    pub first: f64
+    pub last: f64
+    pub count: u64
+}
+
+@derive(std.Json)
+pub struct Sensitivity {
+    pub target: str
+    pub row_cell: str
+    pub column_cell: Option<str>
+    pub rows: Vec<f64>
+    pub columns: Vec<f64>
+    pub results: Vec<Vec<Outcome>> = []
+}
+
+@derive(std.Json)
+pub struct Outcome {
+    pub kind: Kind
+    pub number: Option<f64>
+    pub text: str
+    pub label: str
+}
+
+@derive(std.Json)
+pub struct Goal {
+    pub target: str
+    pub cell: str
+    pub wanted: f64
+    pub low: f64
+    pub high: f64
+    pub whole: bool = false
+}
+
+@derive(std.Json)
+pub struct Solution {
+    pub target: str
+    pub cell: str
+    pub matched: bool
+    pub chosen: u64
+    pub attempts: Vec<Attempt>
+}
+
+@derive(std.Json)
+pub struct Attempt {
+    pub input: f64
+    pub result: f64
+    pub label: str
+    pub gap: f64
+}
+
+priv fn Book.formula_place(book: Book, reference: str) -> Place fails { Error } {
+    let place = book.place(reference)?
+    if !(book.cell(place) is .Some(Cell { formula: .Some(_), .. })) { fail expected("a formula", reference) }
+    place
+}
+
+priv fn Book.input_place(book: Book, reference: str) -> Place fails { Error } {
+    let place = book.place(reference)?
+    if book.cell(place) is .Some(cell) && !(cell.formula.is_none() && cell.result is .Ok(.Blank | .Number(_))) {
+        fail expected("a blank cell or a number", reference)
+    }
+    place
+}
+
+priv fn Book.trial(mut book: Book, target: Place, inputs: [(Place, f64)]) -> Outcome fails { Error } {
+    let cells: Vec<Cell> = []
+    for (place, number) in inputs {
+        if book.sheets[place.tab].rule_at(place.at) is .Some(rule) && !rule.check.accepts(.Ok(.Number(number))) {
+            fail .RuleBroken { cell: "${book.place_name(place)} at ${number_text(number)}", rule: rule.check.to_str() }
+        }
+        cells.push(Cell.parse(place, number_text(number))?)
+    }
+    let _ = book.replace_cells(move cells)?
+    let result = book.result(target)
+    let label = match book.cell(target) {
+        .Some(cell) => cell.style.format.label(result),
+        .None => "",
+    }
+    Outcome {
+        kind: Kind.of(result)
+        number: if result is .Ok(.Number(number)) { .Some(number) } else { .None }
+        text: result_text(result)
+        label: excerpt(label, 0)
+    }
+}
+
+priv fn Series.samples(series: Series) -> Vec<f64> fails { Error } {
+    if series.count < 2 || series.count > MAX_SAMPLES { fail expected("2 to $MAX_SAMPLES samples", "${series.count}") }
+    let step = (series.last - series.first) / (series.count - 1).to_f64()
+    let samples = [series.first + step * i.to_f64() for i in 0..series.count]
+    samples[series.count - 1] = series.last
+    for i in 1..samples.len() {
+        if !samples[i].is_finite() || samples[i] == samples[i - 1] { fail expected("two different ends for ${series.cell}", "") }
+    }
+    samples
+}
+
+pub fn Book.sweep(book: Book, target: str, across: Series, down: Option<Series>) -> Sensitivity fails { Error } {
+    let output = book.formula_place(target)?
+    let row = book.input_place(across.cell)?
+    let sensitivity = Sensitivity {
+        target: book.place_name(output)
+        row_cell: book.place_name(row)
+        column_cell: .None
+        rows: across.samples()?
+        columns: []
+    }
+    let column = row
+    if down is .Some(series) {
+        column = book.input_place(series.cell)?
+        if column == row { fail expected("two different input cells", series.cell) }
+        sensitivity.column_cell = .Some(book.place_name(column))
+        sensitivity.columns = series.samples()?
+    }
+    if sensitivity.rows.len() * sensitivity.columns.len() > MAX_GRID { fail .Limit { what: "combinations", most: MAX_GRID } }
+    let trial = book.clone()
+    let bytes: u64 = 0
+    for x in sensitivity.rows {
+        let results: Vec<Outcome> = []
+        if sensitivity.columns.is_empty() { results.push(trial.trial(output, [(row, x)])?) }
+        for y in sensitivity.columns { results.push(trial.trial(output, [(row, x), (column, y)])?) }
+        for outcome in results { bytes += outcome.text.len() }
+        if bytes > MAX_BYTES / 4 { fail .Limit { what: "bytes of results", most: MAX_BYTES / 4 } }
+        sensitivity.results.push(move results)
+    }
+    sensitivity
+}
+
+pub fn Sensitivity.to_csv(s: Sensitivity) -> str {
+    let out = std.bytes.Bytes.new()
+    let options = csv.Options.rfc4180()
+    let heads: Vec<str> = [s.row_cell.clone()]
+    match s.column_cell {
+        .Some(cell) => for x in s.columns { heads.push("$cell=${number_text(x)}") },
+        .None => heads.push(s.target.clone()),
+    }
+    write_csv_row(mut out, heads, options)
+    for i in 0..s.rows.len() {
+        let fields: Vec<str> = [number_text(s.rows[i])]
+        for outcome in s.results[i] { fields.push(outcome.text.clone()) }
+        write_csv_row(mut out, fields, options)
+    }
+    out.into_str_lossy()
+}
+
+priv fn write_csv_row(mut out: std.bytes.Bytes, fields: [str], options: csv.Options) {
+    for i in 0..fields.len() {
+        if i > 0 { out.push_byte(',') }
+        csv.write_field(mut out, fields[i], options)
+    }
+    out.push_str("\r\n")
+}
+
+pub fn Book.seek(book: Book, goal: Goal) -> Solution fails { Error } {
+    goal.check()?
+    let output = book.formula_place(goal.target)?
+    let input = book.input_place(goal.cell)?
+    let solution = Solution {
+        target: book.place_name(output)
+        cell: book.place_name(input)
+        matched: false
+        chosen: 0
+        attempts: []
+    }
+    let trial = book.clone()
+    let low = solution.attempt(mut trial, output, input, goal.low, goal.wanted)?
+    if solution.matched { return solution }
+    let high = solution.attempt(mut trial, output, input, goal.high, goal.wanted)?
+    if solution.matched { return solution }
+    if low.is_below() == high.is_below() { fail .GoalOutside }
+    while !goal.whole || high.input - low.input > 1.0 {
+        let middle = low.input + (high.input - low.input) * 0.5
+        if goal.whole { middle = middle.floor() }
+        if middle <= low.input || middle >= high.input { fail .GoalMissed }
+        let found = solution.attempt(mut trial, output, input, middle, goal.wanted)?
+        if solution.matched { return solution }
+        if found.is_below() == low.is_below() { low = found } else { high = found }
+    }
+    let nearest = if low.gap.abs() <= high.gap.abs() { low.input } else { high.input }
+    solution.chosen = solution.attempts.find_index({ attempt => attempt.input == nearest }) ?? 0
+    solution
+}
+
+priv fn Goal.check(goal: Goal) fails { Error } {
+    let ends = "${number_text(goal.low)} ${number_text(goal.high)}"
+    if !goal.wanted.is_finite() || !(goal.high - goal.low).is_finite() || goal.low >= goal.high {
+        fail expected("a finite goal and a lower end below the upper one", ends)
+    }
+    if goal.whole && (goal.low != goal.low.trunc() || goal.high != goal.high.trunc() || goal.low.abs() > MAX_WHOLE || goal.high.abs() > MAX_WHOLE) {
+        fail expected("whole numbers at both ends", ends)
+    }
+}
+
+priv fn Attempt.is_below(attempt: Attempt) -> bool { attempt.gap < 0.0 }
+
+priv fn Solution.attempt(
+    mut solution: Solution, mut book: Book, output: Place, input: Place, number: f64, wanted: f64,
+) -> Attempt fails { Error } {
+    let outcome = book.trial(output, [(input, number)])?
+    let result = outcome.number ?? fail .NotNumeric { cell: "${solution.target} at ${number_text(number)}", got: outcome.text.clone() }
+    let attempt = Attempt { input: number, result, label: outcome.label.clone(), gap: result - wanted }
+    if !attempt.gap.is_finite() { fail .NotNumeric { cell: solution.target.clone(), got: outcome.text.clone() } }
+    solution.attempts.push(attempt.clone())
+    if attempt.gap.abs() <= 1e-10 * (1.0 + wanted.abs()) {
+        solution.matched = true
+        solution.chosen = solution.attempts.len() - 1
+    }
+    attempt
+}
+
+pub fn Solution.to_text(solution: Solution) -> str {
+    let best = solution.attempts[solution.chosen]
+    let found = if solution.matched { "matched" } else { "nearest" }
+    "$found: ${solution.cell} = ${number_text(best.input)} gives ${solution.target} = ${number_text(best.result)}, off by ${number_text(best.gap)}\n"
+}

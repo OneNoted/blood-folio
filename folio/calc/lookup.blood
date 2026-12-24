@@ -1,0 +1,86 @@
+namespace folio
+
+@derive(Copy)
+enum Matching { Exact, Wildcard, Ascending, Descending }
+
+priv fn Range.along(range: Range, axis: Axis, index: u64) -> Range {
+    let block = range.block
+    let line = if axis is .Columns {
+        Block { left: block.left + index, right: block.left + index, ..block }
+    } else {
+        Block { top: block.top + index, bottom: block.top + index, ..block }
+    }
+    Range { tab: range.tab, block: line }
+}
+
+priv fn position_in(size: u64, number: f64) -> u64 fails { Fault } {
+    if number < 1.0 { fail .Value }
+    if number >= (size + 1).to_f64() { fail .Reference }
+    number.to_u64() - 1
+}
+
+fn Call.entry(c: Call) -> Value fails { Fault, Stop } {
+    let range = c.scope.range(c.arguments[0])?
+    let block = range.block
+    let first = c.number(1)?
+    if !c.has(2) {
+        if block.height() > 1 && block.width() > 1 { fail Fault.Value }
+        return c.scope.read(range, position_in(block.len(), first)?)?
+    }
+    let row = position_in(block.height(), first)?
+    c.scope.read(range, row * block.width() + position_in(block.width(), c.number(2)?)?)?
+}
+
+fn Call.position(c: Call) -> u64 fails { Fault, Stop } {
+    let wanted = c.value(0)?
+    let line = c.range(1)?
+    let mode = c.number_or(2, 1.0)?
+    let matching: Matching = if mode > 0.0 { .Ascending } else if mode < 0.0 { .Descending } else { .Wildcard }
+    c.find(wanted, line, matching)?
+}
+
+fn Call.table_entry(c: Call, fields: Axis) -> Value fails { Fault, Stop } {
+    let wanted = c.value(0)?
+    let table = c.range(1)?
+    let count = if fields is .Columns { table.block.width() } else { table.block.height() }
+    let field = position_in(count, c.number(2)?)?
+    let matching: Matching = if c.has(3) && !c.logical(3)? { .Wildcard } else { .Ascending }
+    let index = c.find(wanted, table.along(fields, 0), matching)?
+    c.scope.read(table.along(fields, field), index)?
+}
+
+fn Call.looked_up(c: Call) -> Value fails { Fault, Stop } {
+    let wanted = c.value(0)?
+    let line = c.range(1)?
+    let results = c.range(2)?
+    if results.block.len() != line.block.len() { fail Fault.Value }
+    let index = c.find(wanted, line, .Exact) catch {
+        Fault.Missing => return if c.has(3) { c.value(3)? } else { fail Fault.Missing },
+        _ => ?,
+    }
+    c.scope.read(results, index)?
+}
+
+priv fn Call.find(c: Call, wanted: Value, line: Range, matching: Matching) -> u64 fails { Fault, Stop } {
+    if line.block.width() > 1 && line.block.height() > 1 { fail Fault.Missing }
+    let pattern: Option<Pattern> = match wanted {
+        .Text(text) if matching is .Wildcard && has_wildcard(text) => .Some(Pattern.from_str(text.upper())),
+        _ => .None,
+    }
+    let nearest: Option<u64> = .None
+    for index in 0..line.block.len() {
+        let .Ok(entry) = c.scope.peek(line, index)? else { continue }
+        if entry is .Blank || !(wanted is .Blank) && entry.rank() != wanted.rank() { continue }
+        if pattern is .Some(wild) {
+            if wild.matches(entry.to_text().upper())? { return index }
+            continue
+        }
+        match (matching, entry.compare(wanted)) {
+            (.Exact | .Wildcard, .Equal) => return index,
+            (.Exact | .Wildcard, _) => (),
+            (.Ascending, .Greater) | (.Descending, .Less) => break,
+            _ => nearest = .Some(index),
+        }
+    }
+    nearest ?? fail Fault.Missing
+}

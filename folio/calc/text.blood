@@ -1,0 +1,103 @@
+namespace folio
+
+priv fn chars_end(text: str, from: u64, count: u64) -> u64 {
+    let end = from
+    for _ in 0..count {
+        if end == text.len() { break }
+        end += std.text.scalar_len(text.byte(end))
+    }
+    end
+}
+
+priv fn first_chars(text: str, count: u64) -> str { text[..chars_end(text, 0, count)].clone() }
+
+priv fn last_chars(text: str, count: u64) -> str {
+    let length = text.char_count()
+    text[chars_end(text, 0, length - std.num.min(count, length))..].clone()
+}
+
+priv struct Split { before: str, cut: str, after: str }
+
+priv fn split_at(text: str, position: u64, count: u64) -> Split {
+    let start = chars_end(text, 0, position - 1)
+    let end = chars_end(text, start, count)
+    Split { before: text[..start].clone(), cut: text[start..end].clone(), after: text[end..].clone() }
+}
+
+priv fn without_controls(text: str) -> str {
+    let kept = ""
+    for c in text.chars() {
+        if c >= ' ' { kept.push_scalar(c) }
+    }
+    kept
+}
+
+priv fn find_text(wanted: str, text: str, start: u64) -> u64 fails { Fault } {
+    let from = chars_end(text, 0, start - 1)
+    if start > text.char_count() + 1 { fail .Value }
+    let at = text.find_from(wanted, from) ?? fail .Value
+    if wanted.is_empty() { start } else { text[..at].char_count() + 1 }
+}
+
+priv fn find_pattern(wanted: str, text: str, start: u64) -> u64 fails { Fault } {
+    if !has_wildcard(wanted) { return find_text(wanted, text, start)? }
+    let pattern = Pattern.from_str(wanted)
+    let chars = code_points(text)
+    for from in start - 1..chars.len() {
+        if pattern.matches_from(chars, from, true)? { return from + 1 }
+    }
+    fail .Value
+}
+
+priv fn substituted(text: str, old: str, new: str, occurrence: u64) -> str fails { Fault } {
+    let parts = text.split(old)
+    if old.is_empty() || occurrence >= parts.len() { return text.clone() }
+    let count = if occurrence == 0 { parts.len() - 1 } else { 1 }
+    if text.len() - old.len() * count + new.len() * count > MAX_TEXT { fail .Value }
+    let result = parts[0].clone()
+    for i in 1..parts.len() {
+        result.push(if occurrence == 0 || occurrence == i { new } else { old })
+        result.push(parts[i])
+    }
+    result
+}
+
+priv fn repeated(text: str, count: u64) -> str fails { Fault } {
+    if text.len() * count > MAX_TEXT { fail .Value }
+    let result = ""
+    if !text.is_empty() {
+        for _ in 0..count { result.push(text) }
+    }
+    result
+}
+
+priv fn plain_number(value: Value) -> f64 fails { Fault } {
+    match value {
+        .Blank => 0.0,
+        .Number(number) => number,
+        .Text(text) => parse_number(text.trim()) ?? fail .Value,
+        .Logical(_) => fail .Value,
+    }
+}
+
+priv fn first_code(text: str) -> u32 fails { Fault } { if text.is_empty() { fail .Value } else { text.scalar_at(0) } }
+
+priv fn text_of_code(code: f64) -> str fails { Fault } {
+    if code < 1.0 || code >= 1_114_112.0 { fail .Value }
+    let char = std.text.Char.check(code.to_u32()) ?? fail .Value
+    std.text.from_scalar(char)
+}
+
+fn Call.joined(c: Call, from: u64, delimiter: str, skip_empty: bool) -> str fails { Fault, Stop } {
+    let text = ""
+    let started = false
+    c.each<Fault>(from, c.arguments.len()) { item, _ =>
+        let next = settled(item)?.to_text()
+        if skip_empty && next.is_empty() { return }
+        if started { text.push(delimiter) }
+        started = true
+        if text.len() + next.len() > MAX_TEXT { fail .Value }
+        text.push(next)
+    }?
+    text
+}

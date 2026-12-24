@@ -1,0 +1,22 @@
+namespace folio
+
+@derive(std.Json)
+pub struct Preview {
+    pub text: str
+    pub label: str
+    pub inputs: Vec<str>
+    pub changed: bool
+    pub downstream: u64
+}
+
+pub fn Book.preview(book: Book, cell: str, input: str) -> Preview fails { Error } {
+    let next = book.clone()
+    let impact = next.set(cell, input)?
+    Preview {
+        text: next.text(cell)?
+        label: next.label(cell)?
+        inputs: next.inputs_of(cell)?
+        changed: impact.changed > 0
+        downstream: impact.downstream
+    }
+}

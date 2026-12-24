@@ -1,0 +1,32 @@
+namespace folio
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum FileKind { Folio, Xlsx, Ods, Csv, Tsv }
+
+pub fn FileKind.of_path(path: str) -> Option<FileKind> {
+    let dot = path.rfind(".") ?? return .None
+    FileKind.from_name(path[dot + 1..].clone().ascii_lower_str())
+}
+
+pub fn Book.from_file(kind: FileKind, bytes: [u8]) -> Book fails { Error } {
+    match kind {
+        .Xlsx => Book.from_xlsx(bytes)?,
+        .Ods => Book.from_ods(bytes)?,
+        .Folio => Book.from_text(text_from(bytes)?)?,
+        .Csv => Book.from_table(Table.from_text(text_from(bytes)?, ',')?, .Auto)?,
+        .Tsv => Book.from_table(Table.from_text(text_from(bytes)?, '\t')?, .Auto)?,
+    }
+}
+
+pub fn Book.to_file(mut book: Book, kind: FileKind) -> Vec<u8> fails { Error } {
+    match kind {
+        .Xlsx => book.to_xlsx()?,
+        .Ods => book.to_ods()?,
+        .Folio => std.bytes.of_str(book.to_text()?),
+        .Csv => std.bytes.of_str(book.to_csv(.None)?),
+        .Tsv => fail .Unsupported("saving as TSV"),
+    }
+}
+
+priv fn text_from(bytes: [u8]) -> str fails { Error } { std.bytes.to_str(bytes) ?? fail damaged("file", "not UTF-8 text") }

@@ -1,0 +1,138 @@
+namespace folio
+
+pub const MAX_TEXT: u64 = 32_768
+
+pub enum Value {
+    Blank
+    Number(f64)
+    Text(str)
+    Logical(bool)
+}
+
+@derive(Copy, Eq, std.Name, std.FromName)
+pub enum Fault {
+    @std.Name(text: "#DIV/0!") Division
+    @std.Name(text: "#VALUE!") Value
+    @std.Name(text: "#REF!") Reference
+    @std.Name(text: "#NAME?") Name
+    @std.Name(text: "#NUM!") Number
+    @std.Name(text: "#N/A") Missing
+    @std.Name(text: "#NULL!") Null
+    @std.Name(text: "#CYCLE!") Cycle
+    @std.Name(text: "#LIMIT!") Limit
+}
+
+fn Fault.is_fatal(f: Fault) -> bool { f is .Cycle | .Limit }
+
+pub fn Value.from_input(input: str) -> Result<Value, Fault> {
+    if input.is_empty() { return .Ok(.Blank) }
+    if input.starts_with("'") { return try text_of(input[1..].clone()) }
+    if input.starts_with("#") && Fault.from_name(input) is .Some(fault) && fault != .Limit { return .Err(fault) }
+    if input.eq_ignore_ascii_case("TRUE") { return .Ok(.Logical(true)) }
+    if input.eq_ignore_ascii_case("FALSE") { return .Ok(.Logical(false)) }
+    if parse_number(input) is .Some(number) { return try number_of(number) }
+    try text_of(input)
+}
+
+pub fn Value.to_text(v: Value) -> str {
+    match v {
+        .Blank => "",
+        .Number(number) => number_text(number),
+        .Text(text) => text.clone(),
+        .Logical(true) => "TRUE",
+        .Logical(false) => "FALSE",
+    }
+}
+
+pub fn result_text(result: Result<Value, Fault>) -> str {
+    match result {
+        .Ok(value) => value.to_text(),
+        .Err(fault) => fault.name(),
+    }
+}
+
+pub fn number_text(number: f64) -> str {
+    if number == 0.0 { return "0" }
+    let text = ""
+    text.push_f64_shortest_compact(number)
+    let mark = text.find("e") ?? return text
+    let sign = if text[mark + 1..].starts_with("-") { "" } else { "+" }
+    "${text[..mark]}E$sign${text[mark + 1..]}"
+}
+
+fn parse_number(text: str) -> Option<f64> {
+    let percent = text.ends_with("%")
+    let digits: view str = if percent { text[..text.len() - 1] } else { text[..] }
+    let end = digits.len()
+    if end == 0 || !(std.text.is_ascii_digit(digits.byte(end - 1)) || digits.ends_with(".")) { return .None }
+    let number = std.num.parse_f64(digits) ?? return .None
+    .Some(if percent { number / 100.0 } else { number })
+}
+
+priv fn literal_input(text: str) -> str {
+    if !text.starts_with("=") && !text.starts_with("'") && Value.from_input(text) is .Ok(.Text(_)) { return text.clone() }
+    "'$text"
+}
+
+priv fn number_of(number: f64) -> Value fails { Fault } {
+    if number.is_finite() { .Number(number) } else { fail .Number }
+}
+
+priv fn text_of(text: str) -> Value fails { Fault } {
+    if text.len() <= MAX_TEXT { .Text(text.clone()) } else { fail .Value }
+}
+
+fn Value.to_number(v: Value) -> f64 fails { Fault } {
+    match v {
+        .Blank => 0.0,
+        .Number(number) => number,
+        .Logical(flag) => if flag { 1.0 } else { 0.0 },
+        .Text(text) => {
+            let number = std.num.parse_f64(text.trim_view()) ?? fail .Value
+            if number.is_finite() { number } else { fail .Number }
+        }
+    }
+}
+
+fn Value.to_logical(v: Value) -> bool fails { Fault } {
+    match v {
+        .Blank => false,
+        .Number(number) => number != 0.0,
+        .Logical(flag) => flag,
+        .Text(text) if text.eq_ignore_ascii_case("TRUE") => true,
+        .Text(text) if text.eq_ignore_ascii_case("FALSE") => false,
+        .Text(_) => fail .Value,
+    }
+}
+
+fn Value.is_empty(v: Value) -> bool {
+    match v {
+        .Blank => true,
+        .Text(text) => text.is_empty(),
+        _ => false,
+    }
+}
+
+fn Value.compare(a: Value, b: Value) -> Ordering {
+    match (a, b) {
+        (.Blank, .Blank) => .Equal,
+        (.Text(x), .Text(y)) => x.ascii_upper_str().cmp(y.ascii_upper_str()),
+        (.Text(x), .Blank) => if x.is_empty() { .Equal } else { .Greater },
+        (.Blank, .Text(y)) => if y.is_empty() { .Equal } else { .Less },
+        (.Blank, _) | (_, .Blank) => compare_numbers(a.to_number() ?? 0.0, b.to_number() ?? 0.0),
+        _ if a.rank() != b.rank() => a.rank().cmp(b.rank()),
+        _ => compare_numbers(a.to_number() ?? 0.0, b.to_number() ?? 0.0),
+    }
+}
+
+fn Value.rank(v: Value) -> u64 {
+    match v {
+        .Blank | .Number(_) => 0,
+        .Text(_) => 1,
+        .Logical(_) => 2,
+    }
+}
+
+priv fn compare_numbers(a: f64, b: f64) -> Ordering {
+    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}

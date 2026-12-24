@@ -1,0 +1,112 @@
+namespace folio
+
+fn Book.name(book: Book, text: str) -> Option<view Name> from { book } {
+    let index = book.name_index(text)?
+    book.names.get_view(index)
+}
+
+priv fn Book.name_index(book: Book, text: str) -> Option<u64> {
+    book.names.find_index { name => name.name.eq_ignore_ascii_case(text) }
+}
+
+priv fn check_name(name: str) fails { Error } {
+    let upper = name.ascii_upper_str()
+    let reads_as_cell = (try Address.from_str(name)).is_ok() || is_r1c1(upper)
+    if name.len() > 255 || !is_plain_name(name) || reads_as_cell || upper == "TRUE" || upper == "FALSE" {
+        fail .BadName(name.clone())
+    }
+}
+
+priv fn is_r1c1(upper: str) -> bool {
+    if upper == "R" || upper == "C" { return true }
+    if !upper.starts_with("R") { return false }
+    let parts = upper[1..].clone().split("C")
+    parts.len() == 2 && is_all_digits(parts[0]) && is_all_digits(parts[1])
+}
+
+priv fn is_all_digits(text: str) -> bool {
+    for i in 0..text.len() {
+        if !std.text.is_ascii_digit(text.byte(i)) { return false }
+    }
+    true
+}
+
+fn Name.target_text(name: Name) -> str {
+    match name.target {
+        .Some(area) => area.to_str(),
+        .None => Fault.Reference.name(),
+    }
+}
+
+fn Book.new_name(book: Book, name: str, target: str) -> Name fails { Error } {
+    check_name(name)?
+    if target == Fault.Reference.name() { return Name { name: name.clone(), target: .None } }
+    let area = Area.from_str(target)?
+    let tab = book.range_of(area, 0)?.tab
+    Name { name: name.clone(), target: .Some(area.fixed(book.sheets[tab].name)) }
+}
+
+fn Book.add_name(mut book: Book, move name: Name) fails { Error } {
+    if book.names.len() >= MAX_NAMES { fail .Limit { what: "names in a workbook", most: MAX_NAMES } }
+    if book.name(name.name).is_some() { fail .NameExists(name.name.clone()) }
+    book.names.push(move name)
+    book.graph = Graph.new()
+}
+
+fn Book.users_of(book: Book, name: str) -> Vec<u64> {
+    let upper = name.ascii_upper_str()
+    [
+        slot for slot in book.in_order() if book.cells[slot].uses { node =>
+            match node { .Name(other) => other == upper, _ => false }
+        }
+    ]
+}
+
+fn Book.define(mut book: Book, name: str, target: str) fails { Error } {
+    let fresh = book.new_name(name, target)?
+    match book.name_index(name) {
+        .None => book.add_name(move fresh)?,
+        .Some(index) => {
+            if book.names[index].target_text() == fresh.target_text() { return }
+            book.names[index].target = move fresh.target
+        }
+    }
+    book.refresh_users(name)
+}
+
+fn Book.undefine(mut book: Book, name: str) fails { Error } {
+    let index = book.name_index(name) ?? fail .UnknownName(name.clone())
+    let _ = book.names.try_remove(index)
+    book.refresh_users(name)
+}
+
+priv fn Book.refresh_users(mut book: Book, name: str) {
+    book.graph = Graph.new()
+    let users = [book.cells[slot].place for slot in book.users_of(name)]
+    let _ = book.refresh(users)
+}
+
+fn Book.rename_name(mut book: Book, name: str, fresh: str) fails { Error } {
+    check_name(fresh)?
+    let index = book.name_index(name) ?? fail .UnknownName(name.clone())
+    if !name.eq_ignore_ascii_case(fresh) {
+        if book.name(fresh).is_some() { fail .NameExists(fresh.clone()) }
+        if !book.users_of(fresh).is_empty() { fail .NameInFormulas(fresh.clone()) }
+    }
+    let old = name.ascii_upper_str()
+    let changed: Vec<(u64, Cell)> = []
+    for slot in book.users_of(name) {
+        let cell = book.cells[slot]
+        let .Some(formula) = cell.formula else { continue }
+        let input = formula.rewrite(cell.input) { node =>
+            match node { .Name(other) if other == old => .Some(fresh.clone()), _ => .None }
+        }
+        let place = book.place_name(cell.place)
+        changed.push((slot, Cell.parse(cell.place, input) catch { cause => fail cause.within(place) }))
+    }
+    for (slot, cell) in move changed {
+        book.cells[slot].input = move cell.input
+        book.cells[slot].formula = move cell.formula
+    }
+    book.names[index].name = fresh.clone()
+}

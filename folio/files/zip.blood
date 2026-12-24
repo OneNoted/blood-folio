@@ -1,0 +1,36 @@
+namespace folio
+
+priv const LIMITS: zip.Options = zip.Options {
+    max_entries: 1024
+    max_archive_bytes: 33_554_432
+    max_entry_bytes: 16_777_216
+    max_inflate_bytes: 16_777_216
+    max_inflated_bytes: 67_108_864
+}
+
+struct Package { archive: zip.Archive }
+
+fn Package.new() -> Package { Package { archive: zip.Archive.new() } }
+
+fn Package.open(bytes: [u8]) -> Package fails { Error } {
+    Package { archive: zip.Archive.from_bytes_with(bytes, LIMITS) ?? fail damaged("file", "not a readable ZIP package") }
+}
+
+fn Package.has(package: Package, path: str) -> bool { package.archive.find(path).is_some() }
+
+fn Package.part(package: Package, path: str) -> str fails { Error } {
+    let index = package.archive.find(path) ?? fail damaged(path, "missing from the package")
+    let bytes = package.archive.bytes_at(index, LIMITS) ?? fail damaged(path, "damaged")
+    bytes.into_str() ?? fail damaged(path, "not UTF-8 text")
+}
+
+fn Package.add(mut package: Package, path: str, move content: Markup) fails { Error } {
+    if content.bytes.len() > MAX_BYTES { fail .Limit { what: "bytes in $path", most: MAX_BYTES } }
+    package.archive.put(path, content.bytes, .Deflated) ?? fail damaged(path, "cannot be stored")
+}
+
+fn Package.add_stored(mut package: Package, path: str, text: str) fails { Error } {
+    package.archive.put(path, text, .Stored) ?? fail damaged(path, "cannot be stored")
+}
+
+fn Package.to_bytes(package: Package) -> Vec<u8> { package.archive.to_bytes() }

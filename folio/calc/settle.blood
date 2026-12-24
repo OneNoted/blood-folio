@@ -1,0 +1,100 @@
+namespace folio
+
+@derive(Copy)
+struct Frame {
+    slot: u64
+    certain: bool
+    running: bool = false
+}
+
+fn Book.result(mut book: Book, place: Place) -> Result<Value, Fault> {
+    let watch = Watch {}
+    book.watched_result(place, mut watch)
+}
+
+fn Book.watched_result(mut book: Book, place: Place, mut watch: Watch) -> Result<Value, Fault> {
+    let slot = book.slot(place) ?? return .Ok(.Blank)
+    if book.cells[slot].state is .Stale { book.settle(slot, mut watch) }
+    book.cells[slot].result.clone()
+}
+
+pub fn Book.recalculate(mut book: Book) -> u64 {
+    let before = book.calculated
+    let watch = Watch {}
+    book.settle_all(mut watch)
+    book.calculated - before
+}
+
+fn Book.settle_all(mut book: Book, mut watch: Watch) {
+    for slot in 0..book.cells.len() {
+        if book.cells[slot].state is .Stale { book.settle(slot, mut watch) }
+    }
+}
+
+priv fn Book.settle(mut book: Book, goal: u64, mut watch: Watch) {
+    let stack: Vec<Frame> = [Frame { slot: goal, certain: true }]
+    while !stack.is_empty() {
+        let top = stack.len() - 1
+        let slot = stack[top].slot
+        if book.cells[slot].state is .Settled { stack.truncate(top); continue }
+        stack[top].running = true
+        book.cells[slot].state = .Running
+        let probe = Probe.new(watch.marks(book, slot))
+        let attempt = try book.evaluate(slot, probe)
+        match attempt {
+            .Ok(result) => {
+                book.finish(slot, result.clone())
+                watch.finished(book, stack, probe)
+            }
+            .Err(.Wait { range, index }) => book.expect(range, index, mut stack),
+            .Err(.Loop(place)) => {
+                let open = book.slot(place) ?? slot
+                let start = stack.find_index({ frame => frame.running && frame.slot == open }) ?? top
+                if stack.view_of()[start + 1..].find_index({ frame => frame.running && !frame.certain }).is_some() {
+                    book.abandon(mut stack, start + 1)
+                } else {
+                    watch.cycled(book, stack, start)
+                    book.finish(slot, .Err(.Cycle))
+                }
+            }
+        }
+    }
+}
+
+priv fn Book.evaluate(book: Book, slot: u64, probe: Probe) -> Result<Value, Fault> fails { Stop } {
+    let cell = book.cells[slot]
+    let .Some(formula) = cell.formula else { return cell.result.clone() }
+    let scope = Scope { book, formula, place: cell.place, probe }
+    try { .Ok(scope.value(formula.root)?) } catch {
+        Stop.Wait { range, index } => fail .Wait { range, index },
+        Stop.Loop(place) => fail .Loop(place),
+        fault => .Err(fault),
+    }
+}
+
+priv fn Book.finish(mut book: Book, slot: u64, move result: Result<Value, Fault>) {
+    book.cells[slot].result = if result is .Ok(.Blank) { .Ok(.Number(0.0)) } else { result }
+    book.cells[slot].state = .Settled
+    book.calculated += 1
+}
+
+priv fn Book.expect(book: Book, range: Range, from: u64, mut stack: Vec<Frame>) {
+    let queued: Vec<Frame> = []
+    for index in from..range.block.len() {
+        let slot = book.slot(range.place(index)) ?? continue
+        match book.cells[slot].state {
+            .Settled => (),
+            .Stale => queued.push(Frame { slot, certain: queued.is_empty() }),
+            .Running => break,
+        }
+    }
+    queued.reverse()
+    stack.append_move(move queued)
+}
+
+priv fn Book.abandon(mut book: Book, mut stack: Vec<Frame>, from: u64) {
+    for frame in stack.view_of()[from..] {
+        if frame.running { book.cells[frame.slot].state = .Stale }
+    }
+    stack.truncate(from)
+}

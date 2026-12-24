@@ -1,0 +1,49 @@
+namespace folio
+
+priv const LIST_START: str = "of:cell-content-is-in-list("
+
+priv fn Measure.ods_test(measure: Measure) -> str {
+    let name = match measure {
+        .Length => return "of:cell-content-text-length-is-between(",
+        .Integer => "whole-number",
+        .Decimal => "decimal-number",
+        .Date => "date",
+    }
+    "of:cell-content-is-$name() and cell-content-is-between("
+}
+
+fn Check.to_ods(check: Check) -> str {
+    match check {
+        .List(choices) => "$LIST_START${std.text.join(["\"$choice\"" for choice in choices], ";")})",
+        .Between { measure, low, high } => "${measure.ods_test()}${number_text(low)},${number_text(high)})",
+    }
+}
+
+fn Check.from_ods(text: str) -> Check fails { Error } {
+    if text.starts_with(LIST_START) && text.ends_with(")") {
+        return choices_from_ods(text[LIST_START.len()..text.len() - 1].clone())?
+    }
+    for measure in [Measure.Integer, .Decimal, .Date, .Length] {
+        let start = measure.ods_test()
+        if !text.starts_with(start) || !text.ends_with(")") { continue }
+        let bounds = text[start.len()..text.len() - 1].clone().replace(";", ",").split(",")
+        if bounds.len() != 2 { break }
+        return read_bounds(measure, (bounds[0].trim(), bounds[1].trim()))?
+    }
+    fail .Unsupported("the rule '${excerpt(text, 0)}'")
+}
+
+priv fn choices_from_ods(text: str) -> Check fails { Error } {
+    let choices: Vec<str> = []
+    let at: u64 = 0
+    loop {
+        if at == text.len() || text.byte(at) != '"' { fail .Unsupported("a list of choices taken from cells") }
+        let end = quote_end(text, at) ?? fail syntax("a closing quote", text.len())
+        let choice = text[at + 1..end - 1].clone()
+        if choice.contains(",") { fail .Unsupported("the choice '$choice' with a comma") }
+        choices.push(choice)
+        if end == text.len() { return Check.from_choices(std.text.join(choices, ","))? }
+        if text.byte(end) != ';' { fail syntax("a semicolon between choices", end) }
+        at = end + 1
+    }
+}

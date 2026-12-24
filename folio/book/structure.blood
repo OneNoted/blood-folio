@@ -1,0 +1,153 @@
+namespace folio
+
+@derive(Copy)
+priv struct Shift {
+    axis: Axis
+    insert: bool
+    first: u64
+    count: u64
+}
+
+priv fn Shift.index(s: Shift, index: u64) -> Option<u64> {
+    if index < s.first { return .Some(index) }
+    if s.insert { return .Some(index + s.count) }
+    if index < s.first + s.count { .None } else { .Some(index - s.count) }
+}
+
+priv fn Shift.span(s: Shift, low: u64, high: u64) -> Option<(u64, u64)> {
+    let start = s.index(low)
+    let end = s.index(high)
+    if start.is_none() && end.is_none() { return .None }
+    let last = end ?? s.first - 1
+    if last > s.axis.limit() { .None } else { .Some((start ?? s.first, last)) }
+}
+
+priv fn Shift.block(s: Shift, block: Block) -> Option<Block> {
+    let (low, high) = s.span(block.start().along(s.axis), block.stop().along(s.axis))?
+    .Some(Block.between(block.start().with(s.axis, low), block.stop().with(s.axis, high)))
+}
+
+priv fn Shift.area(s: Shift, area: Area) -> Option<Area> {
+    let stop = area.stop ?? area.start
+    let (a, b) = (area.start.at.along(s.axis), stop.at.along(s.axis))
+    let (low, high) = s.span(std.num.min(a, b), std.num.max(a, b))?
+    let start = Address { at: area.start.at.with(s.axis, if a <= b { low } else { high }), ..area.start }
+    let end = Address { at: stop.at.with(s.axis, if a <= b { high } else { low }), ..stop }
+    .Some(Area { sheet: area.sheet.clone(), start, stop: if area.stop.is_some() { .Some(end) } else { .None } })
+}
+
+fn Book.reshape(mut book: Book, text: str, axis: Axis, insert: bool) fails { Error } {
+    let range = book.range(text)?
+    let first = range.block.start().along(axis)
+    let shift = Shift { axis, insert, first, count: range.block.stop().along(axis) - first + 1 }
+    let next = Book { sheets: book.sheets.clone(), names: book.names.clone() }
+    next.sheets[range.tab] = shift.sheet(book.sheets[range.tab])?
+    for name in mut next.names {
+        let .Some(area) = name.target else { continue }
+        if book.range_of(area, 0)?.tab == range.tab { name.target = shift.area(area) }
+    }
+    for cell in book.cells {
+        if !cell.is_kept() { continue }
+        let at = cell.place.at
+        if cell.place.tab == range.tab {
+            let index = shift.index(at.along(axis)) ?? continue
+            if index > axis.limit() { fail .WouldDiscard(book.place_name(cell.place)) }
+            at = at.with(axis, index)
+        }
+        let input = cell.rewritten { area =>
+            let moves = (try book.range_of(area, cell.place.tab)) is .Ok(target) && target.tab == range.tab
+            if moves { .Some(shift.area(area)) } else { .None }
+        }
+        next.insert(cell.restored(Place { tab: cell.place.tab, at }, input)?)?
+    }
+    book = move next
+}
+
+priv fn Shift.sheet(s: Shift, sheet: Sheet) -> Sheet fails { Error } {
+    let next = Sheet { name: sheet.name.clone() }
+    for width in sheet.widths {
+        let column = if s.axis is .Columns { s.index(width.column) ?? continue } else { width.column }
+        if column > COLUMNS { fail .WouldDiscard("the width of ${column_name(width.column)}") }
+        next.widths.push(Width { column, ..width })
+    }
+    for rule in sheet.rules {
+        let last = rule.block.stop().along(s.axis)
+        if s.insert && last >= s.first && last + s.count > s.axis.limit() { fail .WouldDiscard("the rule for ${rule.block.name()}") }
+        if s.block(rule.block) is .Some(block) { next.rules.push(Rule { block, check: rule.check.clone() }) }
+    }
+    next
+}
+
+fn Cell.rewritten(cell: Cell, change: (Area) -> Option<Option<Area>>) -> str {
+    let .Some(formula) = cell.formula else { return cell.input.clone() }
+    formula.rewrite(cell.input) { node =>
+        match node {
+            .Range(area) => match change(area) {
+                .Some(.Some(moved)) => .Some(moved.to_str()),
+                .Some(.None) => .Some(Fault.Reference.name()),
+                .None => .None,
+            },
+            _ => .None,
+        }
+    }
+}
+
+fn Cell.restored(cell: Cell, place: Place, input: str) -> Cell fails { Error } {
+    let next = Cell.parse(place, input) catch { cause => fail cause.within(cell.place.at.name()) }
+    next.style = cell.style
+    next
+}
+
+priv fn is_same_sheet(area: Area, name: str) -> bool { area.sheet is .Some(sheet) && sheet.eq_ignore_ascii_case(name) }
+
+fn Book.rename_sheet(mut book: Book, sheet: str, name: str) fails { Error } {
+    let tab = book.sheet(sheet)?
+    if !sheet.eq_ignore_ascii_case(name) { book.check_new_sheet(name)? } else { check_sheet_name(name)? }
+    let next = Book { sheets: book.sheets.clone(), names: book.names.clone() }
+    next.sheets[tab].name = name.clone()
+    for target in mut next.names {
+        let .Some(area) = target.target else { continue }
+        if is_same_sheet(area, sheet) { target.target = .Some(Area { sheet: .Some(name.clone()), ..area.clone() }) }
+    }
+    for cell in book.cells {
+        if !cell.is_kept() { continue }
+        let input = cell.rewritten { area =>
+            if is_same_sheet(area, sheet) { .Some(.Some(Area { sheet: .Some(name.clone()), ..area.clone() })) } else { .None }
+        }
+        next.insert(cell.restored(cell.place, input)?)?
+    }
+    book = move next
+}
+
+fn Book.duplicate_sheet(mut book: Book, sheet: str, name: str) fails { Error } {
+    let tab = book.sheet(sheet)?
+    book.check_new_sheet(name)?
+    let next = book.clone()
+    next.add_sheet(name)?
+    let copy = next.sheets.len() - 1
+    next.sheets[copy].widths = book.sheets[tab].widths.clone()
+    next.sheets[copy].rules = book.sheets[tab].rules.clone()
+    for cell in book.cells {
+        if cell.place.tab != tab || !cell.is_kept() { continue }
+        next.insert(cell.restored(Place { tab: copy, at: cell.place.at }, cell.input)?)?
+    }
+    next.graph = Graph.new()
+    book = move next
+}
+
+fn Book.remove_sheet(mut book: Book, sheet: str) fails { Error } {
+    let tab = book.sheet(sheet)?
+    if book.sheets.len() == 1 { fail .LastSheet }
+    let next = Book { sheets: book.sheets.clone(), names: book.names.clone() }
+    let _ = next.sheets.try_remove(tab)
+    for name in mut next.names {
+        if name.target is .Some(area) && is_same_sheet(area, sheet) { name.target = .None }
+    }
+    for cell in book.cells {
+        if cell.place.tab == tab || !cell.is_kept() { continue }
+        let input = cell.rewritten { area => if is_same_sheet(area, sheet) { .Some(.None) } else { .None } }
+        let left = if cell.place.tab > tab { cell.place.tab - 1 } else { cell.place.tab }
+        next.insert(cell.restored(Place { tab: left, at: cell.place.at }, input)?)?
+    }
+    book = move next
+}

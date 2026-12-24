@@ -1,0 +1,39 @@
+namespace folio
+
+@derive(std.Json)
+pub struct Trace {
+    pub address: str
+    pub formula: str
+    pub result: str
+    pub kind: Kind
+    pub steps: Vec<Step>
+    pub omitted: u64
+    pub cycle: Vec<str>
+}
+
+pub fn Book.trace(book: Book, reference: str) -> Trace fails { Error } {
+    let place = book.place(reference)?
+    let fresh = book.unsettled()
+    let watch = Watch { mode: .Steps }
+    let result = fresh.watched_result(place, mut watch)
+    Trace {
+        address: book.place_name(place)
+        formula: book.source(reference)?
+        result: result_text(result)
+        kind: Kind.of(result)
+        steps: move watch.trail.steps
+        omitted: watch.trail.omitted
+        cycle: move watch.trail.cycle
+    }
+}
+
+pub fn Trace.to_text(trace: Trace) -> str {
+    let text = "${trace.address} ${trace.formula}\n"
+    for step in trace.steps {
+        text.push("${"  ".repeat(step.depth)}${step.address}  ${step.operation}  ${step.result}\n")
+    }
+    if trace.omitted > 0 { text.push("... ${trace.omitted} more steps\n") }
+    if !trace.cycle.is_empty() { text.push("cycle: ${std.text.join(trace.cycle, " -> ")}\n") }
+    text.push("= ${trace.result}\n")
+    text
+}

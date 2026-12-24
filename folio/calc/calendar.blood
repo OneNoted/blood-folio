@@ -1,0 +1,84 @@
+namespace folio
+
+
+priv fn whole_number(value: Value) -> i64 fails { Fault } {
+    let number = value.to_number()?
+    if number.abs() > 2_147_483_647.0 { fail .Number }
+    number.to_i64()
+}
+
+priv fn date_of(value: Value) -> u64 fails { Fault } {
+    if value is .Text(text) { return Date.from_str(text.trim())?.to_serial()? }
+    let serial = whole_number(value)?
+    if serial < 1 || serial > LAST_SERIAL.to_i64() { fail .Number }
+    serial.to_u64()
+}
+
+priv fn clock_of(value: Value) -> u64 fails { Fault } {
+    if value is .Text(text) { parse_clock(text.trim())? } else { seconds_of_day(value.to_number()?)? }
+}
+
+priv fn day_fraction(hours: i64, minutes: i64, seconds: i64) -> f64 fails { Fault } {
+    for part in [hours, minutes, seconds] {
+        if part.abs() > 32_767 { fail .Number }
+    }
+    let total = (hours * 60 + minutes) * 60 + seconds
+    if total < 0 { fail .Number }
+    (total.to_u64() % DAY_SECONDS).to_f64() / DAY_SECONDS.to_f64()
+}
+
+priv fn days_after_monday(serial: u64) -> u64 { (serial + 5) % 7 }
+
+priv fn weekday(serial: u64, numbering: i64) -> u64 fails { Fault } {
+    let monday_based = days_after_monday(serial)
+    match numbering {
+        1 => (monday_based + 1) % 7 + 1,
+        2 => monday_based + 1,
+        3 => monday_based,
+        _ if numbering >= 11 && numbering <= 17 => (monday_based + 18 - numbering.to_u64()) % 7 + 1,
+        _ => fail .Number,
+    }
+}
+
+struct Workdays { holidays: Vec<u64> }
+
+fn Call.workdays(c: Call) -> Workdays fails { Fault, Stop } {
+    let holidays: Vec<u64> = []
+    if c.has(2) {
+        c.each<Fault>(2, 3) { item, _ =>
+            let value = settled(item)?
+            if value.is_empty() { return }
+            let day = date_of(value)?
+            if days_after_monday(day) < 5 { holidays.push(day) }
+        }?
+    }
+    holidays.sort()
+    holidays.dedup()
+    Workdays { holidays }
+}
+
+fn Workdays.until(w: Workdays, serial: u64) -> i64 {
+    let weekdays = serial / 7 * 5 + std.num.max(serial % 7, 1) - 1
+    weekdays.to_i64() - partition(0, w.holidays.len(), { i => w.holidays[i] <= serial }).to_i64()
+}
+
+fn Workdays.between(w: Workdays, start: u64, end: u64) -> i64 {
+    if start <= end { w.until(end) - w.until(start - 1) } else { w.until(end - 1) - w.until(start) }
+}
+
+fn Workdays.after(w: Workdays, start: u64, count: i64) -> u64 fails { Fault } {
+    if count == 0 { return start }
+    let target = if count > 0 { w.until(start) + count } else { w.until(start - 1) + count + 1 }
+    if target < 1 || target > w.until(LAST_SERIAL) { fail .Number }
+    partition(1, LAST_SERIAL, { day => w.until(day) < target })
+}
+
+priv fn partition(from: u64, to: u64, is_before: (u64) -> bool) -> u64 {
+    let low = from
+    let high = to
+    while low < high {
+        let middle = (low + high) / 2
+        if is_before(middle) { low = middle + 1 } else { high = middle }
+    }
+    low
+}

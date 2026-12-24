@@ -1,0 +1,180 @@
+namespace folio
+
+priv const MAX_NODES: u64 = 1024
+priv const MAX_DEPTH: u64 = 64
+
+@derive(Copy, Eq)
+pub struct NodeId { pub index: u64 }
+
+pub enum Node {
+    Number(f64)
+    Text(str)
+    Logical(bool)
+    Fault(Fault)
+    Range(Area)
+    Name(str)
+    Sign { negative: bool, operand: NodeId }
+    Percent(NodeId)
+    Binary { operator: Operator, left: NodeId, right: NodeId }
+    Call { function: Function, arguments: Vec<NodeId> }
+    UnknownCall(str)
+}
+
+pub struct Formula {
+    pub nodes: Vec<Node>
+    pub root: NodeId
+    marks: Vec<Mark>
+}
+
+@derive(Copy)
+struct Mark {
+    node: NodeId
+    start: u64
+    end: u64
+}
+
+priv struct Parser {
+    source: str
+    next: Lexeme
+    nodes: Vec<Node>
+    heights: Vec<u64>
+    marks: Vec<Mark>
+}
+
+pub fn Formula.from_str(source: str) -> Formula fails { Error } {
+    if source.len() > MAX_TEXT { fail .Limit { what: "bytes in a formula", most: MAX_TEXT } }
+    let start: u64 = if source.starts_with("=") { 1 } else { 0 }
+    let parser = Parser { source: source.clone(), next: Lexeme.after(source, start)?, nodes: [], heights: [], marks: [] }
+    let root = parser.expression(1, 0)?
+    if parser.next.token != .End { fail syntax("the end of the formula or an operator", parser.next.start) }
+    Formula { nodes: move parser.nodes, root, marks: move parser.marks }
+}
+
+fn Formula.node(formula: Formula, id: NodeId) -> view Node from { formula } { formula.nodes[id.index] }
+
+fn Formula.rewrite(formula: Formula, source: str, change: (Node) -> Option<str>) -> str {
+    let text = ""
+    let from: u64 = 0
+    for mark in formula.marks {
+        if change(formula.nodes[mark.node.index]) is .Some(replacement) {
+            text.push(source[from..mark.start])
+            text.push(replacement)
+            from = mark.end
+        }
+    }
+    text.push(source[from..])
+    text
+}
+
+fn Formula.moved(formula: Formula, source: str, rows: i64, columns: i64) -> str {
+    formula.rewrite(source) { node =>
+        match node {
+            .Range(area) => match area.moved(rows, columns) {
+                .Some(moved) => .Some(moved.to_str()),
+                .None => .Some(Fault.Reference.name()),
+            },
+            _ => .None,
+        }
+    }
+}
+
+priv fn Parser.take(mut p: Parser) -> Lexeme fails { Error } {
+    let taken = p.next
+    p.next = Lexeme.after(p.source, taken.end)?
+    taken
+}
+
+priv fn Parser.close(mut p: Parser) fails { Error } {
+    if p.next.token != .Close { fail syntax("a closing parenthesis", p.next.start) }
+    let _ = p.take()?
+}
+
+priv fn Parser.add(mut p: Parser, move node: Node, children: [NodeId]) -> NodeId fails { Error } {
+    if p.nodes.len() == MAX_NODES { fail .Limit { what: "parts in a formula", most: MAX_NODES } }
+    let height: u64 = 1
+    for child in children { height = std.num.max(height, p.heights[child.index] + 1) }
+    if height > MAX_DEPTH { fail .Limit { what: "levels in a formula", most: MAX_DEPTH } }
+    p.nodes.push(move node)
+    p.heights.push(height)
+    NodeId { index: p.nodes.len() - 1 }
+}
+
+priv fn Parser.add_marked(mut p: Parser, move node: Node, at: Lexeme) -> NodeId fails { Error } {
+    let id = p.add(move node, [])?
+    p.marks.push(Mark { node: id, start: at.start, end: at.end })
+    id
+}
+
+priv fn Parser.expression(mut p: Parser, weakest: u64, depth: u64) -> NodeId fails { Error } {
+    let left = p.operand(depth)?
+    while p.next.token is .Operator(operator) && operator.rank() >= weakest {
+        let _ = p.take()?
+        let right = p.expression(operator.rank() + 1, depth + 1)?
+        left = p.add(.Binary { operator, left, right }, [left, right])?
+    }
+    left
+}
+
+priv fn Parser.operand(mut p: Parser, depth: u64) -> NodeId fails { Error } {
+    if depth > MAX_DEPTH { fail .Limit { what: "levels in a formula", most: MAX_DEPTH } }
+    let operand = p.primary(depth)?
+    while p.next.token is .Percent {
+        let _ = p.take()?
+        operand = p.add(.Percent(operand), [operand])?
+    }
+    operand
+}
+
+priv fn Parser.primary(mut p: Parser, depth: u64) -> NodeId fails { Error } {
+    let lexeme = p.take()?
+    let text = lexeme.text(p.source)
+    match lexeme.token {
+        .Open => {
+            let inner = p.expression(1, depth + 1)?
+            p.close()?
+            inner
+        }
+        .Operator(operator) if operator is .Add | .Subtract => {
+            let operand = p.operand(depth + 1)?
+            p.add(.Sign { negative: operator is .Subtract, operand }, [operand])?
+        }
+        .Word => if p.next.token is .Open && is_plain_name(text) { p.call(text, depth)? } else { p.reference(text, lexeme)? },
+        .Text => p.add(.Text(text[1..text.len() - 1].clone().replace("\"\"", "\"")), [])?,
+        .Fault => p.add(.Fault(Fault.from_name(text) ?? Fault.Value), [])?,
+        .Number => {
+            let number = std.num.parse_f64(text) ?? fail syntax("a number", lexeme.start)
+            p.add(if number.is_finite() { .Number(number) } else { .Fault(.Number) }, [])?
+        }
+        _ => fail syntax("a value", lexeme.start),
+    }
+}
+
+priv fn Parser.reference(mut p: Parser, text: str, at: Lexeme) -> NodeId fails { Error } {
+    if (try Area.from_str(text)) is .Ok(area) { return p.add_marked(.Range(area.clone()), at)? }
+    if !is_plain_name(text) { fail syntax("a cell, a range or a name", at.start) }
+    match text.ascii_upper_str() {
+        "TRUE" => p.add(.Logical(true), [])?,
+        "FALSE" => p.add(.Logical(false), [])?,
+        name => p.add_marked(.Name(name.clone()), at)?,
+    }
+}
+
+priv fn Parser.call(mut p: Parser, name: str, depth: u64) -> NodeId fails { Error } {
+    let _ = p.take()?
+    let arguments: Vec<NodeId> = []
+    if p.next.token != .Close {
+        arguments.push(p.expression(1, depth + 1)?)
+        while p.next.token is .Comma {
+            let _ = p.take()?
+            arguments.push(p.expression(1, depth + 1)?)
+        }
+    }
+    p.close()?
+    let children = arguments.clone()
+    let upper = name.ascii_upper_str()
+    let node: Node = match Function.from_name(upper) {
+        .Some(function) => .Call { function, arguments },
+        .None => .UnknownCall(upper),
+    }
+    p.add(move node, children)?
+}

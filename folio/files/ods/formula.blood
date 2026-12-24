@@ -1,0 +1,119 @@
+namespace folio
+
+priv const MICROSOFT: str = "COM.MICROSOFT."
+
+fn Address.to_ods(address: Address) -> str { ".${address.to_str()}" }
+
+fn Area.to_ods(area: Area) -> str {
+    let text = ""
+    if area.sheet is .Some(name) {
+        let prefix = sheet_prefix(name)
+        text.push("$$${prefix[..prefix.len() - 1]}")
+    }
+    text.push(area.start.to_ods())
+    if area.stop is .Some(stop) { text.push(":${stop.to_ods()}") }
+    text
+}
+
+fn Area.from_ods(text: str) -> Area fails { Error } {
+    let ends = split_outside_quotes(text, ':')
+    if ends.len() > 2 { fail .NotAReference(text.clone()) }
+    let area = ods_end(ends[0])?
+    if ends.len() == 2 {
+        let last = ods_end(ends[1])?
+        let same = match (last.sheet, area.sheet) {
+            (.None, _) => true,
+            (.Some(a), .Some(b)) => a.eq_ignore_ascii_case(b),
+            _ => false,
+        }
+        if !same { fail .Unsupported("the range '$text' across several sheets") }
+        area.stop = .Some(last.start)
+    }
+    area
+}
+
+priv fn split_outside_quotes(text: str, separator: u8) -> Vec<str> {
+    let parts: Vec<str> = []
+    let from: u64 = 0
+    let quoted = false
+    for at in 0..text.len() {
+        if text.byte(at) == '\'' { quoted = !quoted }
+        if text.byte(at) == separator && !quoted { parts.push(text[from..at].clone()); from = at + 1 }
+    }
+    parts.push(text[from..].clone())
+    parts
+}
+
+priv fn ods_end(text: str) -> Area fails { Error } {
+    let dot = text.rfind(".") ?? fail .NotAReference(text.clone())
+    let start = Address.from_str(text[dot + 1..].clone())?
+    let sheet = if text.starts_with("$$") { text[1..dot].clone() } else { text[..dot].clone() }
+    if sheet.is_empty() { return Area { start } }
+    Area.from_str("$sheet!${start.to_str()}")?
+}
+
+fn to_ods_formula(book: Book, cell: Cell, formula: Formula) -> str fails { Error } {
+    book.check_portable(cell, formula)?
+    let source = cell.input
+    let text = "of:="
+    let next: u64 = 1
+    loop {
+        let lexeme = Lexeme.after(source, next)?
+        text.push(source[next..lexeme.start])
+        next = lexeme.end
+        let word = lexeme.text(source)
+        match lexeme.token {
+            .End => return text,
+            .Comma => text.push(";"),
+            .Word => text.push(ods_word(word, Lexeme.after(source, next)?.token is .Open)),
+            _ => text.push(word),
+        }
+    }
+}
+
+priv fn ods_word(word: str, is_call: bool) -> str {
+    let upper = word.ascii_upper_str()
+    if is_call {
+        let modern = Function.from_name(upper) is .Some(function) && function.signature().origin == .Excel2019
+        return if modern { "$MICROSOFT$upper" } else { upper }
+    }
+    if (try Area.from_str(word)) is .Ok(area) { return "[${area.to_ods()}]" }
+    if upper == "TRUE" || upper == "FALSE" { "$upper()" } else { word.clone() }
+}
+
+fn from_ods_formula(source: str) -> str fails { Error } {
+    if !source.starts_with("of:=") { fail .Unsupported("the formula '${excerpt(source, 0)}'") }
+    let text = "="
+    let next: u64 = 4
+    while next < source.len() {
+        match source.byte(next) {
+            '[' => {
+                let end = source.find_from("]", next) ?? fail syntax("a closing bracket", source.len())
+                text.push(Area.from_ods(source[next + 1..end].clone())?.to_str())
+                next = end + 1
+            }
+            ';' => { text.push(","); next += 1 }
+            byte if std.text.is_ascii_space(byte) => { text.push(source[next..next + 1]); next += 1 }
+            _ => {
+                let lexeme = Lexeme.after(source, next)?
+                let word = lexeme.text(source)
+                next = lexeme.end
+                if lexeme.token is .Comma { fail syntax("a semicolon between arguments", lexeme.start) }
+                if lexeme.token is .Word { word = from_ods_word(word, Lexeme.after(source, next) ?? lexeme)? }
+                text.push(word)
+            }
+        }
+    }
+    text
+}
+
+priv fn from_ods_word(word: str, next: Lexeme) -> str fails { Error } {
+    let upper = word.ascii_upper_str()
+    if next.token is .Open {
+        let name = if upper.starts_with(MICROSOFT) { upper[MICROSOFT.len()..].clone() } else { upper }
+        if Function.from_name(name).is_none() { fail .Unsupported("the function $name()") }
+        return name
+    }
+    if (try Area.from_str(word)).is_ok() { fail .Unsupported("the reference '$word' without brackets") }
+    word.clone()
+}

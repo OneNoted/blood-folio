@@ -1,0 +1,220 @@
+namespace folio
+
+@derive(std.Json)
+@std.Json(tag: "do", rename_all: "snake_case")
+pub enum Edit {
+    Set { cell: str, input: str }
+    Choose { cell: str, choice: str }
+    Clear { range: str }
+    Style { range: str, style: str }
+    Width { range: str, characters: u64 }
+    Fill { from: str, range: str }
+    Copy { from: str, cell: str }
+    Paste { cell: str, table: str, reading: Reading }
+    InsertRows { range: str }
+    DeleteRows { range: str }
+    InsertColumns { range: str }
+    DeleteColumns { range: str }
+    Sort { range: str, by: str }
+    Define { name: str, range: str }
+    Undefine { name: str }
+    RenameName { name: str, to: str }
+    Validate { range: str, rule: str }
+    Unvalidate { range: str }
+    AddSheet { name: str }
+    RenameSheet { sheet: str, to: str }
+    DuplicateSheet { sheet: str, name: str }
+    RemoveSheet { sheet: str }
+}
+
+pub fn Book.apply(mut book: Book, edit: Edit) fails { Error } {
+    match edit {
+        .Set { cell, input } => { let _ = book.set(cell, input)? }
+        .Choose { cell, choice } => book.choose(cell, choice)?,
+        .Clear { range } => { let _ = book.clear(range)? }
+        .Style { range, style } => book.restyle(range, style)?,
+        .Width { range, characters } => {
+            let columns = book.range(range)?
+            book.sheets[columns.tab].set_width(columns.block.left, columns.block.right, characters)?
+        }
+        .Fill { from, range } => { let _ = book.fill(from, range)? }
+        .Copy { from, cell } => { let _ = book.copy_to(from, cell)? }
+        .Paste { cell, table, reading } => { let _ = book.paste(cell, Table.from_text(table, '\t')?, reading)? }
+        .InsertRows { range } => book.reshape(range, .Rows, true)?,
+        .DeleteRows { range } => book.reshape(range, .Rows, false)?,
+        .InsertColumns { range } => book.reshape(range, .Columns, true)?,
+        .DeleteColumns { range } => book.reshape(range, .Columns, false)?,
+        .Sort { range, by } => book.sort(range, by)?,
+        .Define { name, range } => book.define(name, range)?,
+        .Undefine { name } => book.undefine(name)?,
+        .RenameName { name, to } => book.rename_name(name, to)?,
+        .Validate { range, rule } => book.set_rule(range, Check.from_str(rule)?)?,
+        .Unvalidate { range } => book.remove_rule(range)?,
+        .AddSheet { name } => book.add_sheet(name)?,
+        .RenameSheet { sheet, to } => book.rename_sheet(sheet, to)?,
+        .DuplicateSheet { sheet, name } => book.duplicate_sheet(sheet, name)?,
+        .RemoveSheet { sheet } => book.remove_sheet(sheet)?,
+    }
+}
+
+pub fn Book.set(mut book: Book, reference: str, input: str) -> Impact fails { Error } {
+    let place = book.place(reference)?
+    let cell = Cell.parse(place, book.read_moment(place, input)?)?
+    book.write([cell])?
+}
+
+fn Book.read_moment(book: Book, place: Place, input: str) -> str fails { Error } {
+    if input.starts_with("=") || input.starts_with("'") { return input.clone() }
+    let format = match book.cell(place) {
+        .Some(cell) => cell.style.format,
+        .None => Format.General,
+    }
+    if format is .Time && input.contains(":") {
+        let seconds = parse_clock(input) ?? fail expected("a time such as 16:30", input)
+        return number_text(seconds.to_f64() / DAY_SECONDS.to_f64())
+    }
+    let takes_dates = book.sheets[place.tab].rule_at(place.at) is .Some(Rule { check: .Between { measure: .Date, .. }, .. })
+    if !(takes_dates || format is .Date | .Datetime) || !looks_like_date(input) { return input.clone() }
+    number_text(parse_moment(input) ?? fail expected("a date such as 2028-02-29", input))
+}
+
+priv fn looks_like_date(text: str) -> bool { text.len() >= 10 && text.byte(4) == '-' && text.byte(7) == '-' }
+
+fn Book.write(mut book: Book, move cells: Vec<Cell>) -> Impact fails { Error } {
+    let bytes: u64 = 0
+    let ruled: Vec<Place> = []
+    for cell in cells {
+        bytes += cell.input.len()
+        if !cell.input.is_empty() && book.sheets[cell.place.tab].rule_at(cell.place.at).is_some() { ruled.push(cell.place) }
+    }
+    if bytes > MAX_BYTES { fail .Limit { what: "bytes in one change", most: MAX_BYTES } }
+    if ruled.is_empty() { return book.replace_cells(move cells)? }
+    let next = book.clone()
+    let impact = next.replace_cells(move cells)?
+    for place in ruled { next.check_rule(place)? }
+    book = move next
+    impact
+}
+
+fn Book.replace_cells(mut book: Book, move cells: Vec<Cell>) -> Impact fails { Error } {
+    let changed: Vec<Place> = []
+    for cell in move cells {
+        let place = cell.place
+        match book.slot(place) {
+            .None => {
+                if cell.input.is_empty() { continue }
+                book.insert(move cell)?
+            }
+            .Some(slot) => {
+                if book.cells[slot].input == cell.input { continue }
+                let old = std.mem.replace(mut book.cells[slot], move cell)
+                book.cells[slot].style = old.style
+                book.cells[slot].version = old.version + 1
+                if old.formula.is_some() { book.retire_links() }
+                book.link(slot)
+            }
+        }
+        changed.push(place)
+    }
+    book.refresh(changed)
+}
+
+fn Book.check_rule(mut book: Book, place: Place) fails { Error } {
+    let result = book.result(place)
+    let rule = book.sheets[place.tab].rule_at(place.at) ?? return
+    if !rule.check.accepts(result) { fail .RuleBroken { cell: book.place_name(place), rule: rule.check.to_str() } }
+}
+
+fn Book.choose(mut book: Book, reference: str, choice: str) fails { Error } {
+    let place = book.place(reference)?
+    let known = match book.sheets[place.tab].rule_at(place.at) {
+        .Some(Rule { check: .List(choices), .. }) => choices.contains(choice),
+        _ => fail .NoRule(reference.clone()),
+    }
+    if !known { fail expected("one of the choices for $reference", choice) }
+    let _ = book.write([Cell.parse(place, literal_input(choice))?])?
+}
+
+pub fn Book.clear(mut book: Book, range: str) -> Impact fails { Error } {
+    let cleared = book.range(range)?
+    book.write([
+        Cell { place: cell.place, input: "" } for cell in book.cells if cleared.contains(cell.place) && !cell.input.is_empty()
+    ])?
+}
+
+fn Book.restyle(mut book: Book, text: str, words: str) fails { Error } {
+    let range = book.range(text)?
+    let fresh = Style {}.with(words)?
+    if !fresh.is_default() {
+        check_size(range)?
+        for index in 0..range.block.len() {
+            let place = range.place(index)
+            if book.slot(place).is_none() { book.insert(Cell { place, input: "" })? }
+        }
+    }
+    for cell in mut book.cells {
+        if range.contains(cell.place) { cell.style = cell.style.with(words)? }
+    }
+}
+
+priv fn check_size(range: Range) fails { Error } {
+    if range.block.len() > MAX_CELLS { fail .Limit { what: "cells in one change", most: MAX_CELLS } }
+}
+
+pub fn Book.copy_to(mut book: Book, from: str, to: str) -> Impact fails { Error } {
+    let source = book.range(from)?
+    let start = book.place(to)?
+    let end = Point { column: start.at.column + source.block.width() - 1, row: start.at.row + source.block.height() - 1 }
+    if end.column > COLUMNS || end.row > ROWS { fail .OffGrid(to.clone()) }
+    book.tile(source, Range { tab: start.tab, block: Block.between(start.at, end) })?
+}
+
+pub fn Book.fill(mut book: Book, from: str, to: str) -> Impact fails { Error } {
+    let source = book.range(from)?
+    let target = book.range(to)?
+    if target.block.width() % source.block.width() != 0 || target.block.height() % source.block.height() != 0 {
+        fail expected("a range that $from fits into a whole number of times", to)
+    }
+    book.tile(source, target)?
+}
+
+priv fn Book.tile(mut book: Book, source: Range, target: Range) -> Impact fails { Error } {
+    check_size(target)?
+    let cells: Vec<Cell> = []
+    for index in 0..target.block.len() {
+        let place = target.place(index)
+        let origin = Point {
+            column: source.block.left + (place.at.column - target.block.left) % source.block.width()
+            row: source.block.top + (place.at.row - target.block.top) % source.block.height()
+        }
+        let input = match book.cell(Place { tab: source.tab, at: origin }) {
+            .Some(cell) => cell.moved_input(place.at),
+            .None => "",
+        }
+        cells.push(Cell.parse(place, input)?)
+    }
+    book.write(move cells)?
+}
+
+fn Cell.moved_input(cell: Cell, to: Point) -> str {
+    let rows = to.row.to_i64() - cell.place.at.row.to_i64()
+    let columns = to.column.to_i64() - cell.place.at.column.to_i64()
+    match cell.formula {
+        .Some(formula) => formula.moved(cell.input, rows, columns),
+        .None => cell.input.clone(),
+    }
+}
+
+fn Book.set_rule(mut book: Book, text: str, move check: Check) fails { Error } {
+    let range = book.range(text)?
+    let sheet = book.sheets[range.tab].clone()
+    sheet.rules.retain { rule => rule.block != range.block }
+    sheet.add_rule(Rule { block: range.block, check: move check })?
+    book.sheets[range.tab] = move sheet
+}
+
+fn Book.remove_rule(mut book: Book, text: str) fails { Error } {
+    let range = book.range(text)?
+    let index = book.sheets[range.tab].rules.find_index({ rule => rule.block == range.block }) ?? fail .NoRule(text.clone())
+    let _ = book.sheets[range.tab].rules.try_remove(index)
+}

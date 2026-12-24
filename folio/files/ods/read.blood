@@ -1,0 +1,258 @@
+namespace folio
+
+priv const SPREADSHEET: str = "/office:document-content/office:body/office:spreadsheet"
+
+pub fn Book.from_ods(bytes: [u8]) -> Book fails { Error } {
+    let package = Package.open(bytes)?
+    if package.part("mimetype")?.trim() != ODS_TYPE { fail .Unsupported("a package that is not an OpenDocument spreadsheet") }
+    let shared = if package.has("styles.xml") { package.part("styles.xml")? } else { "" }
+    read_ods(package.part("content.xml")?, shared)?
+}
+
+fn read_ods(content: str, shared: str) -> Book fails { Error } {
+    let styles = OdsStyles {}
+    if !shared.is_empty() {
+        let reader = XmlReader.new(shared)
+        while reader.next_start()? is .Some(element) { styles.read(mut reader, element)? }
+    }
+    let reader = XmlReader.new(content)
+    let book = Book { sheets: [], names: [] }
+    let budget: u64 = MAX_BYTES
+    while reader.next_start()? is .Some(element) {
+        match element {
+            "table:table" => {
+                let name = reader.word("table:name")?
+                book.add_sheet(name)?
+                let table = OdsTable { tab: book.sheets.len() - 1 }
+                table.read(mut book, mut reader, styles, mut budget) catch { cause => fail cause.within(name) }
+            }
+            "table:content-validation" => {
+                let name = reader.word("table:name")?
+                if styles.rules.contains(name) { fail damaged("content.xml", "two rules are called '$name'") }
+                styles.rules.insert(name, Check.from_ods(reader.word("table:condition")?)?)
+            }
+            "table:named-range" => {
+                let name = reader.word("table:name")?
+                let area = Area.from_ods(reader.word("table:cell-range-address")?)?
+                if !area.is_anchored() { fail .Unsupported("the name '$name' for a range that moves") }
+                book.add_name(book.new_name(name, area.to_str())?)?
+            }
+            "table:named-expression" => fail .Unsupported("a name for an expression"),
+            "table:null-date" => if reader.word("table:date-value")? != "1899-12-30" { fail .Unsupported("dates counted from another day") },
+            _ => styles.read(mut reader, element)?,
+        }
+    }
+    if book.sheets.is_empty() { fail damaged("content.xml", "no sheets") }
+    book
+}
+
+fn XmlReader.next_start(mut r: XmlReader) -> Option<str> fails { Error } {
+    loop {
+        match r.next()? {
+            .Start(name) => return .Some(name),
+            .Done => return .None,
+            _ => (),
+        }
+    }
+}
+
+priv struct OdsTable {
+    tab: u64
+    row: u64 = 1
+    row_style: str = ""
+    columns: u64 = 0
+    column_styles: Vec<(u64, str)> = []
+    rule_names: Vec<str> = []
+}
+
+priv struct RuleRun { name: str, left: u64, right: u64 }
+
+priv fn XmlReader.count(r: XmlReader, name: str, limit: u64) -> u64 fails { Error } {
+    let text = r.attribute(name)? ?? return 1
+    let count = whole_from(text)?
+    if count == 0 || count > limit { fail expected("$name from 1 to $limit", text) }
+    count
+}
+
+priv fn OdsTable.read(mut t: OdsTable, mut book: Book, mut reader: XmlReader, styles: OdsStyles, mut budget: u64) fails { Error } {
+    loop {
+        match reader.next()? {
+            .End("table:table") => return,
+            .Done => fail damaged("content.xml", "a table never ends"),
+            .Start("table:table-column") => t.read_column(mut book.sheets[t.tab], reader, styles)?,
+            .Start("table:table-row") => {
+                let repeat = reader.count("table:number-rows-repeated", ROWS)?
+                if t.row + repeat - 1 > ROWS { fail .OffGrid("row ${t.row + repeat - 1}") }
+                t.row_style = reader.word("table:default-cell-style-name")?
+                t.read_row(mut book, mut reader, styles, repeat, mut budget)?
+                t.row += repeat
+            }
+            .Start("table:table") | .Start("table:named-expressions") | .Start("table:table-source") => fail .Unsupported("a table with its own names or tables"),
+            _ => (),
+        }
+    }
+}
+
+priv fn OdsTable.read_column(mut t: OdsTable, mut sheet: Sheet, reader: XmlReader, styles: OdsStyles) fails { Error } {
+    let count = reader.count("table:number-columns-repeated", COLUMNS)?
+    let last = t.columns + count
+    if last > COLUMNS { fail .OffGrid("column $last") }
+    if styles.widths.get_cloned(reader.word("table:style-name")?) is .Some(width) && sheet.widths.len() + count <= 256 {
+        sheet.set_width(t.columns + 1, last, width)?
+    }
+    t.column_styles.push((last, reader.word("table:default-cell-style-name")?))
+    t.columns = last
+}
+
+priv fn OdsTable.default_style(t: OdsTable, column: u64) -> str {
+    if !t.row_style.is_empty() { return t.row_style.clone() }
+    for (last, name) in t.column_styles {
+        if column <= last { return name.clone() }
+    }
+    ""
+}
+
+priv fn OdsTable.read_row(
+    mut t: OdsTable, mut book: Book, mut reader: XmlReader, styles: OdsStyles, repeat: u64, mut budget: u64,
+) fails { Error } {
+    let runs: Vec<RuleRun> = []
+    let column: u64 = 1
+    loop {
+        match reader.next()? {
+            .End("table:table-row") | .Done => break,
+            .Start("table:table-cell") => (),
+            .Start(_) => fail .Unsupported("merged cells"),
+            _ => continue,
+        }
+        let count = reader.count("table:number-columns-repeated", COLUMNS)?
+        if column + count - 1 > COLUMNS { fail .OffGrid("column ${column + count - 1}") }
+        let rule = reader.word("table:content-validation-name")?
+        let style = reader.word("table:style-name")?
+        let at = Point { column, row: t.row }
+        let cell = read_ods_cell(mut reader, Place { tab: t.tab, at }) catch { cause => fail cause.within(at.name()) }
+        let single_ruled = !rule.is_empty() && count == 1 && repeat == 1
+        let named = !style.is_empty()
+        if named { cell.style = styles.dress(cell.style, style) }
+        else if cell.input.is_empty() && single_ruled { cell.style = styles.dress(cell.style, t.default_style(column)) }
+        if cell.is_kept() { t.insert(mut book, cell, count, repeat, if named { .None } else { .Some(styles) }, mut budget)? }
+        if !rule.is_empty() { runs.push(RuleRun { name: rule, left: column, right: column + count - 1 }) }
+        column += count
+    }
+    t.join_rules(mut book.sheets[t.tab], styles, runs, repeat)?
+}
+
+priv fn OdsTable.insert(
+    t: OdsTable, mut book: Book, cell: Cell, count: u64, repeat: u64, defaults: Option<view OdsStyles>, mut budget: u64,
+) fails { Error } {
+    let copies = count * repeat
+    if copies > 1 && cell.formula.is_some() { fail .Unsupported("a formula repeated over $copies cells") }
+    if copies > MAX_CELLS { fail .Limit { what: "cells in a workbook", most: MAX_CELLS } }
+    if copies * cell.input.len() > budget { fail .Limit { what: "bytes in a workbook", most: MAX_BYTES } }
+    budget -= copies * cell.input.len()
+    let first = cell.place.at
+    let block = Block { left: first.column, top: first.row, right: first.column + count - 1, bottom: first.row + repeat - 1 }
+    for index in 0..copies {
+        let copy = cell.clone()
+        copy.place.at = block.at(index)
+        if defaults is .Some(styles) { copy.style = styles.dress(cell.style, t.default_style(copy.place.at.column)) }
+        book.insert(move copy)?
+    }
+}
+
+priv fn OdsTable.join_rules(mut t: OdsTable, mut sheet: Sheet, styles: OdsStyles, runs: Vec<RuleRun>, repeat: u64) fails { Error } {
+    let joined: Vec<RuleRun> = []
+    for run in runs {
+        let last = joined.len()
+        if last > 0 && joined[last - 1].name == run.name && joined[last - 1].right + 1 == run.left { joined[last - 1].right = run.right }
+        else { joined.push(run.clone()) }
+    }
+    for run in joined {
+        let block = Block { left: run.left, top: t.row, right: run.right, bottom: t.row + repeat - 1 }
+        let above: Option<u64> = .None
+        for i in 0..sheet.rules.len() {
+            let other = sheet.rules[i].block
+            if t.rule_names[i] == run.name && other.bottom + 1 == block.top && other.left == block.left && other.right == block.right { above = .Some(i) }
+        }
+        if above is .Some(i) { sheet.rules[i].block.bottom = block.bottom; continue }
+        let check = styles.rules.get_cloned(run.name) ?? fail damaged("content.xml", "the rule '${run.name}' does not exist")
+        sheet.add_rule(Rule { block, check })?
+        t.rule_names.push(run.name.clone())
+    }
+}
+
+fn read_ods_cell(mut reader: XmlReader, place: Place) -> Cell fails { Error } {
+    for direction in ["rows", "columns"] {
+        let spans = reader.count("table:number-$direction-spanned", ROWS)? > 1
+        if spans || reader.attribute("table:number-matrix-$direction-spanned")?.is_some() { fail .Unsupported("merged cells and matrix formulas") }
+    }
+    let kind = reader.word("office:value-type")?
+    let formula = reader.attribute("table:formula")?
+    let value = reader.word("office:value")?
+    let date = reader.word("office:date-value")?
+    let input: Option<str> = match kind {
+        _ if formula.is_some() => .Some(from_ods_formula(formula ?? "")?),
+        "float" | "percentage" | "currency" => .Some(read_number(value)?),
+        "date" => .Some(number_text(parse_moment(date) ?? fail expected("a local date", date))),
+        "time" => .Some(number_text(parse_duration(reader.word("office:time-value")?)?)),
+        "boolean" => .Some(read_flag(reader.word("office:boolean-value")?)?),
+        "string" | "" | "void" => reader.attribute("office:string-value")?.map({ move text => literal_input(text) }),
+        _ => fail .Unsupported("a cell of the kind '$kind'"),
+    }
+    let currency = reader.word("office:currency")?
+    let format: Format = match kind {
+        "percentage" => .Percent,
+        "currency" if currency == "USD" => .Money,
+        "date" => if date.contains("T") { .Datetime } else { .Date },
+        "time" => .Time,
+        _ => .General,
+    }
+    let text = reader.paragraphs()?
+    let blank = text.is_empty() && kind != "string"
+    let cell = Cell.parse(place, input ?? if blank { "" } else { literal_input(text) })?
+    cell.style.format = format
+    cell
+}
+
+priv fn XmlReader.paragraphs(mut r: XmlReader) -> str fails { Error } {
+    let depth = r.names.len()
+    let text = ""
+    let count: u64 = 0
+    let inside = false
+    loop {
+        match r.next()? {
+            .End(_) if r.names.len() < depth => return text,
+            .Done => return text,
+            .End(_) => if r.names.len() == depth { inside = false },
+            .Start("text:p") if r.names.len() == depth + 1 => {
+                if count > 0 { text.push("\n") }
+                count += 1
+                inside = true
+            }
+            .Text(part) => if inside { text.push(part) },
+            .Start("text:tab") => if inside { text.push("\t") },
+            .Start("text:line-break") => if inside { text.push("\n") },
+            .Start("text:s") => if inside { text.push(" ".repeat(r.count("text:c", MAX_TEXT)?)) },
+            _ => (),
+        }
+        if text.len() > MAX_TEXT { fail .Limit { what: "bytes in a cell", most: MAX_TEXT } }
+    }
+}
+
+fn parse_duration(text: str) -> f64 fails { Error } {
+    if !text.starts_with("PT") { fail expected("a duration such as PT16H30M0S", text) }
+    let seconds: f64 = 0.0
+    let at: u64 = 2
+    let units = "HMS"
+    while at < text.len() {
+        let end = at
+        while end < text.len() && (std.text.is_ascii_digit(text.byte(end)) || text.byte(end) == '.') { end += 1 }
+        let amount = std.num.parse_f64(text[at..end]) ?? fail expected("a duration such as PT16H30M0S", text)
+        let unit = if end < text.len() { units.find(text[end..end + 1]) ?? 3 } else { 3 }
+        if unit == 3 || (amount != amount.trunc() && !units[unit..].starts_with("S")) { fail expected("a duration such as PT16H30M0S", text) }
+        seconds += amount * match units.byte(unit) { 'H' => 3600.0, 'M' => 60.0, _ => 1.0 }
+        units = units[unit + 1..].clone()
+        at = end + 1
+    }
+    if !seconds.is_finite() || text.len() == 2 { fail expected("a duration such as PT16H30M0S", text) }
+    seconds / DAY_SECONDS.to_f64()
+}

@@ -1,7 +1,8 @@
 Package {
-    name: "folio"
+    name: "folio.cli"
     version: "0.19.0"
-    src: "src"
-    deps: [Dep { name: "zip", source: .Blood }, Dep { name: "xml", source: .Blood }]
-    entry: "folio.main"
+    src: "cli"
+    entry: "folio.cli.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [Dep { name: "folio", caps: [] }]
 }

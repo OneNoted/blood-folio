@@ -1,0 +1,155 @@
+namespace folio
+
+priv const LEVELS: u64 = 21
+
+struct Graph {
+    tiles: Map<u64, Vec<Link>>
+    links: [u64; 21]
+    retired: u64 = 0
+    complete: bool = false
+}
+
+@derive(Copy)
+struct Link {
+    slot: u64
+    version: u64
+    range: Range
+}
+
+@derive(Copy)
+struct Visit {
+    place: Place
+    slot: Option<u64>
+    from: u64 = 0
+    distance: u64 = 0
+}
+
+pub struct Impact {
+    pub changed: u64
+    pub stale: u64
+    pub downstream: u64
+}
+
+fn Graph.new() -> Graph { Graph { tiles: Map.new(), links: [0; 21] } }
+
+priv fn tile(place: Place, level: u64) -> u64 {
+    (level << 42) | (place.tab << 34) | (((place.at.row - 1) >> level) << 14) | ((place.at.column - 1) >> level)
+}
+
+priv fn Graph.add(mut graph: Graph, link: Link) {
+    let block = link.range.block
+    let level: u64 = 0
+    while (1u64 << level) < std.num.max(block.width(), block.height()) { level += 1 }
+    let corners = [
+        block.start()
+        Point { column: block.right, row: block.top }
+        Point { column: block.left, row: block.bottom }
+        block.stop()
+    ]
+    let known: Vec<u64> = []
+    for corner in corners {
+        let id = tile(Place { tab: link.range.tab, at: corner }, level)
+        if known.contains(id) { continue }
+        known.push(id)
+        graph.tiles.push_entry(id, link)
+        graph.links[level] += 1
+    }
+}
+
+fn Book.inputs(book: Book, slot: u64) -> Vec<Range> {
+    let .Some(formula) = book.cells[slot].formula else { return [] }
+    let ranges: Vec<Range> = []
+    for mark in formula.marks {
+        let area = match formula.node(mark.node) {
+            .Range(area) => area.clone(),
+            .Name(name) => match book.name(name) {
+                .Some(Name { target: .Some(area), .. }) => area.clone(),
+                _ => continue,
+            },
+            _ => continue,
+        }
+        ranges.push(book.range_of(area, book.cells[slot].place.tab) ?? continue)
+    }
+    ranges
+}
+
+fn Book.link(mut book: Book, slot: u64) {
+    if book.graph.complete { book.add_links(slot) }
+}
+
+priv fn Book.add_links(mut book: Book, slot: u64) {
+    let ranges = book.inputs(slot)
+    let version = book.cells[slot].version
+    for range in ranges { book.graph.add(Link { slot, version, range }) }
+}
+
+fn Book.retire_links(mut book: Book) {
+    book.graph.retired += 1
+    if book.graph.retired > book.cells.len() + 1024 { book.graph = Graph.new() }
+}
+
+priv fn Book.link_all(mut book: Book) {
+    if book.graph.complete { return }
+    book.graph = Graph.new()
+    for slot in 0..book.cells.len() { book.add_links(slot) }
+    book.graph.complete = true
+}
+
+fn Book.readers(mut book: Book, place: Place) -> Vec<u64> {
+    book.link_all()
+    let readers: Vec<u64> = []
+    let graph: view Graph = book.graph
+    for level in 0..LEVELS {
+        if graph.links[level] == 0 { continue }
+        let .Some(links) = graph.tiles.get_view(tile(place, level)) else { continue }
+        for link in links.view_of() {
+            if link.range.contains(place) && book.cells[link.slot].version == link.version { readers.push(link.slot) }
+        }
+    }
+    readers.sort()
+    readers.dedup()
+    readers
+}
+
+fn Book.walk(mut book: Book, roots: [Place]) -> Vec<Visit> {
+    book.link_all()
+    let visits = [Visit { place, slot: book.slot(place) } for place in roots]
+    let seen: Set<u64> = Set.new()
+    for visit in visits {
+        if visit.slot is .Some(slot) { let _ = seen.insert(slot) }
+    }
+    let graph: view Graph = book.graph
+    let unread: Map<u64, Vec<Link>> = Map.new()
+    let next: u64 = 0
+    while next < visits.len() {
+        let here = visits[next]
+        for level in 0..LEVELS {
+            if graph.links[level] == 0 { continue }
+            let id = tile(here.place, level)
+            let links = unread.remove(id) ?? graph.tiles.get_cloned(id) ?? continue
+            let rest: Vec<Link> = []
+            for link in links {
+                let reader = book.cells.get_view(link.slot) ?? continue
+                if reader.version != link.version || seen.contains(link.slot) { continue }
+                if !link.range.contains(here.place) { rest.push(link); continue }
+                let _ = seen.insert(link.slot)
+                visits.push(Visit { place: reader.place, slot: .Some(link.slot), from: next, distance: here.distance + 1 })
+            }
+            unread.insert(id, move rest)
+        }
+        next += 1
+    }
+    visits
+}
+
+fn Book.refresh(mut book: Book, changed: [Place]) -> Impact {
+    let visits = book.walk(changed)
+    let stale: u64 = 0
+    for i in 0..visits.len() {
+        let slot = visits[i].slot ?? continue
+        if book.cells[slot].formula.is_none() { continue }
+        if i >= changed.len() && book.cells[slot].state is .Settled { stale += 1 }
+        book.cells[slot].state = .Stale
+    }
+    Impact { changed: changed.len(), stale, downstream: visits.len() - changed.len() }
+}

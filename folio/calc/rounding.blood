@@ -1,0 +1,42 @@
+namespace folio
+
+@derive(Copy)
+enum Rounding { Nearest, Up, Down, Away, Inward }
+
+priv fn rounded(number: f64, places: f64, how: Rounding) -> f64 fails { Fault } {
+    if places.abs() > 308.0 { fail .Number }
+    round_to(number, places, how)
+}
+
+fn round_to(number: f64, places: f64, how: Rounding) -> f64 {
+    let scale = std.f64.pow(10.0, places.trunc())
+    let scaled = number * scale
+    if !scaled.is_finite() || scale == 0.0 { number } else { whole(scaled, how) / scale }
+}
+
+priv fn whole(number: f64, how: Rounding) -> f64 {
+    let nearest = number.round()
+    let noise = number.abs() * 4.0 * std.f64.EPSILON
+    if (number - nearest).abs() <= noise { return nearest }
+    match how {
+        .Nearest => (number + std.f64.copysign(noise, number)).round(),
+        .Up => number.ceil(),
+        .Down => number.floor(),
+        .Away => std.f64.copysign(number.abs().ceil(), number),
+        .Inward => number.trunc(),
+    }
+}
+
+priv fn stepped(number: f64, step: f64, how: Rounding) -> f64 fails { Fault } {
+    if number == 0.0 { return 0.0 }
+    if number > 0.0 && step < 0.0 { fail .Number }
+    whole(quotient(number, step)?, how) * step
+}
+
+priv fn remainder(number: f64, divisor: f64) -> f64 fails { Fault } {
+    number - divisor * quotient(number, divisor)?.floor()
+}
+
+priv fn sign(number: f64) -> f64 { if number == 0.0 { 0.0 } else { std.f64.signum(number) } }
+
+priv fn logarithm(number: f64) -> f64 fails { Fault } { if number > 0.0 { number.ln() } else { fail .Number } }

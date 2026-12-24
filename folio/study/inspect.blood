@@ -1,0 +1,130 @@
+namespace folio
+
+@derive(std.Json)
+pub struct Summary {
+    pub range: str
+    pub cells: u64 = 0
+    pub formulas: u64 = 0
+    pub errors: u64 = 0
+    pub numbers: Option<Numbers> = .None
+    pub fit: Option<Fit> = .None
+    pub inputs: Vec<str> = []
+    pub dependents: Vec<str> = []
+}
+
+@derive(std.Json)
+pub struct Numbers {
+    pub count: u64
+    pub sum: f64
+    pub average: f64
+    pub smallest: f64
+    pub lower: f64
+    pub median: f64
+    pub upper: f64
+    pub largest: f64
+    pub deviation: Option<f64>
+    pub bins: Vec<Bin>
+}
+
+@derive(Copy, std.Json)
+pub struct Bin { pub high: f64, pub count: u64 }
+
+@derive(Copy, std.Json)
+pub struct Fit {
+    pub pairs: u64
+    pub slope: Option<f64>
+    pub intercept: Option<f64>
+    pub correlation: Option<f64>
+}
+
+pub fn Book.inspect(mut book: Book, reference: str) -> Summary fails { Error } {
+    let range = book.range(reference)?
+    let summary = Summary { range: book.range_name(range) }
+    let numbers: Vec<f64> = []
+    let pairs = Pairs {}
+    for slot in book.in_order() {
+        let place = book.cells[slot].place
+        if !range.contains(place) || book.cells[slot].input.is_empty() { continue }
+        summary.cells += 1
+        if book.cells[slot].formula.is_some() { summary.formulas += 1 }
+        match book.result(place) {
+            .Err(_) => summary.errors += 1,
+            .Ok(.Number(x)) => {
+                numbers.push(x)
+                if range.block.width() != 2 || place.at.column != range.block.left { continue }
+                let beside = Place { tab: place.tab, at: Point { column: range.block.right, row: place.at.row } }
+                if book.result(beside) is .Ok(.Number(y)) { pairs.add(x, y) }
+            }
+            _ => (),
+        }
+    }
+    summary.numbers = Numbers.of(move numbers)
+    if range.block.width() == 2 { summary.fit = .Some(Fit.of(pairs)) }
+    if range.block.len() == 1 {
+        summary.inputs = book.inputs_of(summary.range)?
+        summary.dependents = book.dependents_of(summary.range)?
+    }
+    summary
+}
+
+priv fn Numbers.of(move numbers: Vec<f64>) -> Option<Numbers> {
+    if numbers.is_empty() { return .None }
+    let total = sum(numbers)
+    let deviation = (try Spread.of(numbers).deviation(.Sample)).ok()
+    numbers.sort()
+    let count = numbers.len()
+    .Some(Numbers {
+        count
+        sum: total
+        average: total / count.to_f64()
+        smallest: numbers[0]
+        lower: percentile(numbers, 0.25) ?? 0.0
+        median: percentile(numbers, 0.5) ?? 0.0
+        upper: percentile(numbers, 0.75) ?? 0.0
+        largest: numbers[count - 1]
+        deviation
+        bins: bins_of(numbers)
+    })
+}
+
+priv fn bins_of(sorted: [f64]) -> Vec<Bin> {
+    let bins: Vec<Bin> = []
+    let (low, high) = (sorted[0], sorted[sorted.len() - 1])
+    let count = std.num.min(sorted.len().to_f64().sqrt().to_u64(), 12)
+    let start: u64 = 0
+    for i in 1..=count {
+        let share = i.to_f64() / count.to_f64()
+        let bound = if i == count { high } else { low * (1.0 - share) + high * share }
+        if bins.len() > 0 && bins[bins.len() - 1].high == bound { continue }
+        let end = start
+        while end < sorted.len() && sorted[end] <= bound { end += 1 }
+        bins.push(Bin { high: bound, count: end - start })
+        start = end
+    }
+    bins
+}
+
+priv fn Fit.of(pairs: Pairs) -> Fit {
+    Fit {
+        pairs: pairs.points.len()
+        slope: (try pairs.slope()).ok()
+        intercept: (try pairs.predict(0.0)).ok()
+        correlation: (try pairs.correlation()).ok()
+    }
+}
+
+pub fn Summary.to_text(summary: Summary) -> str {
+    let text = "${summary.range}: ${summary.cells} cells, ${summary.formulas} formulas, ${summary.errors} errors\n"
+    if summary.numbers is .Some(n) {
+        text.push("sum ${number_text(n.sum)}, average ${number_text(n.average)}, count ${n.count}\n")
+        text.push("smallest ${number_text(n.smallest)}, lower quarter ${number_text(n.lower)}, median ${number_text(n.median)}, ")
+        text.push("upper quarter ${number_text(n.upper)}, largest ${number_text(n.largest)}\n")
+        if n.deviation is .Some(deviation) { text.push("standard deviation ${number_text(deviation)}\n") }
+    }
+    if summary.fit is .Some(Fit { pairs, slope: .Some(slope), intercept: .Some(intercept), .. }) {
+        text.push("line through $pairs pairs: y = ${number_text(slope)} x + ${number_text(intercept)}\n")
+    }
+    if !summary.inputs.is_empty() { text.push("reads ${std.text.join(summary.inputs, ", ")}\n") }
+    if !summary.dependents.is_empty() { text.push("read by ${std.text.join(summary.dependents, ", ")}\n") }
+    text
+}

@@ -1,0 +1,154 @@
+namespace folio
+
+priv const CHARACTERS_PER_INCH: f64 = 12.0
+
+fn Markup.ods_styles(mut m: Markup, book: Book) {
+    m.open("office:automatic-styles", [])
+    let styles: Vec<Style> = []
+    for cell in book.cells {
+        if !cell.style.is_default() && !styles.contains(cell.style) { styles.push(cell.style) }
+    }
+    styles.sort_by_key { style => style.index() }
+    for index in 1..FORMAT_CODES.len() {
+        let format = Format.of(index)
+        if styles.any({ style => style.format == format }) { m.ods_format(format) }
+    }
+    for style in styles { m.ods_cell_style(style) }
+    let widths: Vec<u64> = []
+    for sheet in book.sheets {
+        for width in sheet.widths {
+            if widths.contains(width.characters) { continue }
+            widths.push(width.characters)
+            m.open("style:style", [("style:name", "col${width.characters}"), ("style:family", "table-column")])
+            let inches = number_text(width.characters.to_f64() / CHARACTERS_PER_INCH)
+            m.leaf("style:table-column-properties", [("style:column-width", "${inches}in")])
+            m.close("style:style")
+        }
+    }
+    m.close("office:automatic-styles")
+}
+
+priv fn Markup.ods_cell_style(mut m: Markup, style: Style) {
+    let format = if style.format is .General { "" } else { "num-${style.format.name()}" }
+    m.open("style:style", [("style:name", "cell${style.index()}"), ("style:family", "table-cell"), ("style:data-style-name", format)])
+    let paint = style.tone.paint()
+    if !paint.fill.is_empty() { m.leaf("style:table-cell-properties", [("fo:background-color", "#${paint.fill}")]) }
+    if paint.bold { m.leaf("style:text-properties", [("fo:color", "#${paint.ink}"), ("fo:font-weight", "bold")]) }
+    m.close("style:style")
+}
+
+priv fn Markup.ods_format(mut m: Markup, format: Format) {
+    let kind = match format {
+        .Money => "currency",
+        .Percent => "percentage",
+        .Date | .Datetime => "date",
+        .Time => "time",
+        .General | .Integer | .Decimal => "number",
+    }
+    m.open("number:$kind-style", [("style:name", "num-${format.name()}")])
+    match format {
+        .Date => m.ods_units(["year", "month", "day"], "-"),
+        .Time => m.ods_units(["hours", "minutes", "seconds"], ":"),
+        .Datetime => {
+            m.ods_units(["year", "month", "day"], "-")
+            m.element("number:text", [], " ")
+            m.ods_units(["hours", "minutes", "seconds"], ":")
+        }
+        _ => {
+            if format is .Money { m.element("number:currency-symbol", [("number:language", "en"), ("number:country", "US")], "$$") }
+            m.leaf("number:number", [
+                ("number:decimal-places", if format is .Integer { "0" } else { "2" }), ("number:min-integer-digits", "1"), ("number:grouping", "true"),
+            ])
+            if format is .Percent { m.element("number:text", [], "%") }
+        }
+    }
+    m.close("number:$kind-style")
+}
+
+priv fn Markup.ods_units(mut m: Markup, units: [str], separator: str) {
+    for i in 0..units.len() {
+        if i > 0 { m.element("number:text", [], separator) }
+        m.leaf("number:${units[i]}", [("number:style", "long")])
+    }
+}
+
+struct OdsStyles {
+    tones: Map<str, Tone> = Map.new<str, Tone>()
+    format_names: Map<str, str> = Map.new<str, str>()
+    formats: Map<str, Format> = Map.new<str, Format>()
+    widths: Map<str, u64> = Map.new<str, u64>()
+    rules: Map<str, Check> = Map.new<str, Check>()
+    count: u64 = 0
+}
+
+fn OdsStyles.dress(styles: OdsStyles, style: Style, name: str) -> Style {
+    let format = styles.format_names.get_cloned(name) ?? ""
+    Style {
+        tone: styles.tones.get_cloned(name) ?? style.tone
+        format: styles.formats.get_cloned(format) ?? style.format
+    }
+}
+
+fn OdsStyles.read(mut styles: OdsStyles, mut reader: XmlReader, element: str) fails { Error } {
+    if element == "style:style" || (element.starts_with("number:") && element.ends_with("-style")) {
+        let name = reader.word("style:name")?
+        styles.count += 1
+        if styles.count > 4096 { fail .Limit { what: "styles in a file", most: 4096 } }
+        if element == "style:style" { styles.read_style(mut reader, name)? }
+        else if read_ods_format(mut reader, element)? is .Some(format) { styles.formats.insert(name, format) }
+    }
+}
+
+priv fn OdsStyles.read_style(mut styles: OdsStyles, mut reader: XmlReader, name: str) fails { Error } {
+    if reader.attribute("style:data-style-name")? is .Some(format) { styles.format_names.insert(name.clone(), format) }
+    loop {
+        match reader.next()? {
+            .End("style:style") | .Done => return,
+            .Start("style:table-column-properties") => {
+                if characters_of(reader.word("style:column-width")?) is .Some(width) { styles.widths.insert(name.clone(), width) }
+            }
+            .Start("style:table-cell-properties") => {
+                if Tone.of_fill(reader.word("fo:background-color")?) is .Some(tone) { styles.tones.insert(name.clone(), tone) }
+            }
+            _ => (),
+        }
+    }
+}
+
+priv fn read_ods_format(mut reader: XmlReader, element: str) -> Option<Format> fails { Error } {
+    let format: Option<Format> = match element {
+        "number:date-style" => .Some(.Date),
+        "number:time-style" => .Some(.Time),
+        "number:percentage-style" => .Some(.Percent),
+        _ => .None,
+    }
+    loop {
+        match reader.next()? {
+            .End(name) if name == element => return format,
+            .Done => return format,
+            .Text("$$") if element == "number:currency-style" => format = .Some(.Money),
+            .Start("number:hours") if format is .Some(.Date) => format = .Some(.Datetime),
+            .Start("number:number") if element == "number:number-style" => format = match reader.word("number:decimal-places")? {
+                "0" => .Some(.Integer),
+                "2" => .Some(.Decimal),
+                _ => .None,
+            },
+            _ => (),
+        }
+    }
+}
+
+fn characters_of(length: str) -> Option<u64> {
+    if length.len() < 3 || !length.is_ascii() { return .None }
+    let units_per_inch: f64 = match length[length.len() - 2..] {
+        "in" => 1.0,
+        "pt" => 72.0,
+        "cm" => 2.54,
+        "mm" => 25.4,
+        "px" => 96.0,
+        _ => return .None,
+    }
+    let amount = std.num.parse_f64(length[..length.len() - 2]) ?? return .None
+    let characters = (amount / units_per_inch * CHARACTERS_PER_INCH).round()
+    if characters >= 4.0 && characters <= 80.0 { .Some(characters.to_u64()) } else { .None }
+}

@@ -1,0 +1,242 @@
+namespace folio
+
+fn Call.run(c: Call, function: Function) -> Value fails { Fault, Stop } {
+    let given = c.arguments.len()
+    match function {
+        .If => if c.logical(0)? { c.value(1)? } else if given == 3 { c.value(2)? } else { .Logical(false) },
+        .Ifs => c.first_true()?,
+        .Switch => c.switched()?,
+        .Choose => {
+            let choice = c.number(0)?.trunc()
+            if choice < 1.0 || choice >= given.to_f64() { fail Fault.Value }
+            c.value(choice.to_u64())?
+        }
+        .IfError => match c.outcome(0)? {
+            .Ok(value) => value.clone(),
+            .Err(_) => c.value(1)?,
+        },
+        .IfNa => match c.outcome(0)? {
+            .Err(.Missing) => c.value(1)?,
+            other => settled(other)?,
+        },
+
+        .True => .Logical(true),
+        .False => .Logical(false),
+        .Not => .Logical(!c.logical(0)?),
+        .And => .Logical(c.votes()?.against == 0),
+        .Or => .Logical(c.votes()?.for_it > 0),
+        .Xor => .Logical(c.votes()?.for_it % 2 == 1),
+        .Na => fail Fault.Missing,
+        .IsBlank => .Logical(c.outcome(0)? is .Ok(.Blank)),
+        .IsNumber => .Logical(c.outcome(0)? is .Ok(.Number(_))),
+        .IsText => .Logical(c.outcome(0)? is .Ok(.Text(_))),
+        .IsLogical => .Logical(c.outcome(0)? is .Ok(.Logical(_))),
+        .IsError => .Logical(c.outcome(0)?.is_err()),
+        .IsErr => .Logical(c.outcome(0)? is .Err(fault) && fault != .Missing),
+        .IsNa => .Logical(c.outcome(0)? is .Err(.Missing)),
+
+        .Row => .Number((if given == 0 { c.scope.place.at.row } else { c.block(0)?.top }).to_f64()),
+        .Column => .Number((if given == 0 { c.scope.place.at.column } else { c.block(0)?.left }).to_f64()),
+        .Rows => .Number(c.block(0)?.height().to_f64()),
+        .Columns => .Number(c.block(0)?.width().to_f64()),
+        .Index => c.entry()?,
+        .Match => .Number((c.position()? + 1).to_f64()),
+        .VLookup => c.table_entry(.Columns)?,
+        .HLookup => c.table_entry(.Rows)?,
+        .XLookup => c.looked_up()?,
+
+        .CountIf | .CountIfs => .Number(c.passing(0, given)?.len().to_f64()),
+        .SumIf => number_of(sum(c.chosen_if()?))?,
+        .SumIfs => number_of(sum(c.chosen()?))?,
+        .AverageIf => number_of(mean(c.chosen_if()?)?)?,
+        .AverageIfs => number_of(mean(c.chosen()?)?)?,
+        .MinIfs => .Number(smallest(c.chosen()?)),
+        .MaxIfs => .Number(largest(c.chosen()?)),
+
+        .Len => .Number(c.text(0)?.char_count().to_f64()),
+        .Left => text_of(first_chars(c.text(0)?, c.size(1, 0, 1)?))?,
+        .Right => text_of(last_chars(c.text(0)?, c.size(1, 0, 1)?))?,
+        .Mid => text_of(split_at(c.text(0)?, c.size(1, 1, 1)?, c.size(2, 0, 0)?).cut)?,
+        .Replace => {
+            let split = split_at(c.text(0)?, c.size(1, 1, 1)?, c.size(2, 0, 0)?)
+            text_of("${split.before}${c.text(3)?}${split.after}")?
+        }
+        .Lower => text_of(c.text(0)?.lower())?,
+        .Upper => text_of(c.text(0)?.upper())?,
+        .Trim => text_of(std.text.join([word.clone() for word in c.text(0)?.split(" ") if !word.is_empty()], " "))?,
+        .Clean => text_of(without_controls(c.text(0)?))?,
+        .Exact => .Logical(c.text(0)? == c.text(1)?),
+        .Find => .Number(find_text(c.text(0)?, c.text(1)?, c.size(2, 1, 1)?)?.to_f64()),
+        .Search => .Number(find_pattern(c.text(0)?.upper(), c.text(1)?.upper(), c.size(2, 1, 1)?)?.to_f64()),
+        .Substitute => text_of(substituted(c.text(0)?, c.text(1)?, c.text(2)?, c.size(3, 1, 0)?)?)?,
+        .Rept => text_of(repeated(c.text(0)?, c.size(1, 0, 0)?)?)?,
+        .Concatenate => text_of(c.joined(0, "", false)?)?,
+        .Concat => text_of(c.joined(0, "", false)?)?,
+        .TextJoin => text_of(c.joined(2, c.text(0)?, c.logical(1)?)?)?,
+        .Value => number_of(plain_number(c.value(0)?)?)?,
+        .Unicode => .Number(first_code(c.text(0)?)?.to_f64()),
+        .Unichar => .Text(text_of_code(c.number(0)?)?),
+
+        .Abs => number_of(c.number(0)?.abs())?,
+        .Sign => number_of(sign(c.number(0)?))?,
+        .Int => number_of(c.number(0)?.floor())?,
+        .Trunc => number_of(rounded(c.number(0)?, c.number_or(1, 0.0)?, .Inward)?)?,
+        .Round => number_of(rounded(c.number(0)?, c.number(1)?, .Nearest)?)?,
+        .RoundUp => number_of(rounded(c.number(0)?, c.number(1)?, .Away)?)?,
+        .RoundDown => number_of(rounded(c.number(0)?, c.number(1)?, .Inward)?)?,
+        .Ceiling => number_of(stepped(c.number(0)?, c.number_or(1, 1.0)?, .Up)?)?,
+        .Floor => number_of(stepped(c.number(0)?, c.number_or(1, 1.0)?, .Down)?)?,
+        .Mod => number_of(remainder(c.number(0)?, c.number(1)?)?)?,
+        .Power => number_of(power(c.number(0)?, c.number(1)?)?)?,
+        .Sqrt => number_of(c.number(0)?.sqrt())?,
+        .Exp => number_of(c.number(0)?.exp())?,
+        .Ln => number_of(logarithm(c.number(0)?)?)?,
+        .Log10 => number_of(logarithm(c.number(0)?)? / std.f64.ln(10.0))?,
+        .Log => number_of(quotient(logarithm(c.number(0)?)?, logarithm(c.number_or(1, 10.0)?)?)?)?,
+        .Pi => number_of(std.f64.PI)?,
+
+        .Count => number_of(c.tally({ item, origin => counts_as_number(item, origin) })?)?,
+        .CountA => number_of(c.tally({ item, _ => !(item is .Ok(.Blank)) })?)?,
+        .CountBlank => number_of(c.tally({ item, _ => item is .Ok(value) && value.is_empty() })?)?,
+        .Sum => number_of(sum(c.numbers(0, given)?))?,
+        .Product => number_of(product(c.numbers(0, given)?))?,
+        .Min => number_of(smallest(c.numbers(0, given)?))?,
+        .Max => number_of(largest(c.numbers(0, given)?))?,
+        .Average => number_of(mean(c.numbers(0, given)?)?)?,
+        .Var => number_of(Spread.of(c.numbers(0, given)?).variance(.Sample)?)?,
+        .VarP => number_of(Spread.of(c.numbers(0, given)?).variance(.Population)?)?,
+        .Stdev => number_of(Spread.of(c.numbers(0, given)?).deviation(.Sample)?)?,
+        .StdevP => number_of(Spread.of(c.numbers(0, given)?).deviation(.Population)?)?,
+        .DevSq => number_of(squared_distances(c.numbers(0, given)?)?)?,
+        .AveDev => number_of(mean_distance(c.numbers(0, given)?)?)?,
+        .GeoMean => number_of(geometric_mean(c.sorted(given)?)?)?,
+        .HarMean => number_of(harmonic_mean(c.sorted(given)?)?)?,
+        .Mode => number_of(most_frequent(c.sorted(given)?)?)?,
+        .Median => number_of(percentile(c.sorted(given)?, 0.5)?)?,
+        .Percentile => number_of(percentile(c.sorted(1)?, c.number(1)?)?)?,
+        .Quartile => number_of(percentile(c.sorted(1)?, c.number(1)?.floor() / 4.0)?)?,
+        .TrimMean => number_of(trimmed_mean(c.sorted(1)?, c.number(1)?)?)?,
+        .Small => number_of(nth(c.sorted(1)?, c.number(1)?)?)?,
+        .Large => {
+            let numbers = c.sorted(1)?
+            numbers.reverse()
+            number_of(nth(numbers, c.number(1)?)?)?
+        }
+        .Rank => number_of(rank(c.numbers(1, 2)?, c.number(0)?, c.number_or(2, 0.0)? != 0.0)?)?,
+        .SumProduct => number_of(c.sum_of_products()?)?,
+        .Correl | .Pearson => number_of(c.pairs(0)?.correlation()?)?,
+        .Rsq => {
+            let correlation = c.pairs(0)?.correlation()?
+            .Number(correlation * correlation)
+        },
+        .Covar => number_of(c.pairs(0)?.covariance()?)?,
+        .Slope => number_of(c.pairs(0)?.slope()?)?,
+        .Intercept => number_of(c.pairs(0)?.predict(0.0)?)?,
+        .Forecast => number_of(c.pairs(1)?.predict(c.number(0)?)?)?,
+        .Steyx => number_of(c.pairs(0)?.standard_error()?)?,
+
+        .Date => number_of(Date.from_parts(c.whole(0)?, c.whole(1)?, c.whole(2)?)?.to_f64())?,
+        .DateValue => match c.value(0)? {
+            .Text(text) => .Number(Date.from_str(text.trim())?.to_serial()?.to_f64()),
+            _ => fail Fault.Value,
+        },
+        .Year => number_of(Date.from_serial(c.date(0)?)?.year.to_f64())?,
+        .Month => number_of(Date.from_serial(c.date(0)?)?.month.to_f64())?,
+        .Day => number_of(Date.from_serial(c.date(0)?)?.day.to_f64())?,
+        .Days => number_of(c.date(0)?.to_f64() - c.date(1)?.to_f64())?,
+        .EDate => number_of(Date.from_serial(c.date(0)?)?.months_later(c.whole(1)?, .Same)?.to_f64())?,
+        .EoMonth => number_of(Date.from_serial(c.date(0)?)?.months_later(c.whole(1)?, .Last)?.to_f64())?,
+        .Weekday => number_of(weekday(c.date(0)?, if given == 2 { c.whole(1)? } else { 1 })?.to_f64())?,
+        .NetworkDays => number_of(c.workdays()?.between(c.date(0)?, c.date(1)?).to_f64())?,
+        .Workday => number_of(c.workdays()?.after(c.date(0)?, c.whole(1)?)?.to_f64())?,
+        .Time => number_of(day_fraction(c.whole(0)?, c.whole(1)?, c.whole(2)?)?)?,
+        .TimeValue => match c.value(0)? {
+            .Text(text) => .Number(parse_clock(text.trim())?.to_f64() / DAY_SECONDS.to_f64()),
+            _ => fail Fault.Value,
+        },
+        .Hour => number_of((clock_of(c.value(0)?)? / 3600 % 24).to_f64())?,
+        .Minute => number_of((clock_of(c.value(0)?)? / 60 % 60).to_f64())?,
+        .Second => number_of((clock_of(c.value(0)?)? % 60).to_f64())?,
+
+        .Pv => {
+            let plan = Plan { rate: c.number(0)?, periods: c.number(1)?, payment: c.number(2)?, future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            number_of(plan.present_value()?)?
+        }
+        .Fv => {
+            let plan = Plan { rate: c.number(0)?, periods: c.number(1)?, payment: c.number(2)?, present: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            number_of(plan.future_value()?)?
+        }
+        .Pmt => {
+            let plan = Plan { rate: c.number(0)?, periods: c.number(1)?, present: c.number(2)?, future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            number_of(plan.installment()?)?
+        }
+        .Nper => {
+            let plan = Plan { rate: c.number(0)?, periods: 0.0, payment: c.number(1)?, present: c.number(2)?, future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            number_of(plan.length()?)?
+        }
+        .Ipmt => number_of(c.loan()?.interest(c.number(1)?)?)?,
+        .Ppmt => number_of(c.loan()?.principal(c.number(1)?)?)?,
+        .Rate => {
+            let plan = Plan { rate: 0.0, periods: c.number(0)?, payment: c.number(1)?, present: c.number(2)?, future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            number_of(plan.solve_rate(c.number_or(5, 0.1)?)?)?
+        }
+        .Npv => number_of(net_present_value(c.number(0)?, c.numbers(1, given)?)?)?,
+        .Irr => number_of(internal_rate(c.numbers(0, 1)?, c.number_or(1, 0.1)?)?)?,
+        .Mirr => number_of(modified_rate(c.numbers(0, 1)?, c.number(1)?, c.number(2)?)?)?,
+    }
+}
+
+priv fn Call.loan(c: Call) -> Plan fails { Fault, Stop } {
+    Plan { rate: c.number(0)?, periods: c.number(2)?, present: c.number(3)?, future: c.number_or(4, 0.0)?, at_start: c.number_or(5, 0.0)? != 0.0 }
+}
+
+priv fn Call.sorted(c: Call, given: u64) -> Vec<f64> fails { Fault, Stop } {
+    let numbers = c.numbers(0, given)?
+    numbers.sort()
+    numbers
+}
+
+priv fn Call.tally(c: Call, counts: (Result<Value, Fault>, Source) -> bool) -> f64 fails { Fault, Stop } {
+    let count: u64 = 0
+    c.each<Fault>(0, c.arguments.len()) { item, origin => if counts(item, origin) { count += 1 } }?
+    count.to_f64()
+}
+
+priv fn counts_as_number(item: Result<Value, Fault>, origin: Source) -> bool {
+    match item {
+        .Ok(.Number(_)) => true,
+        .Ok(value) => origin is .Argument && !(value is .Blank) && (try value.to_number()).is_ok(),
+        _ => false,
+    }
+}
+
+struct Votes { for_it: u64 = 0, against: u64 = 0 }
+
+priv fn Call.votes(c: Call) -> Votes fails { Fault, Stop } {
+    let votes = Votes {}
+    c.each<Fault>(0, c.arguments.len()) { item, origin =>
+        let value = settled(item)?
+        if origin is .Cell && (value is .Blank | .Text(_)) { return }
+        if value.to_logical()? { votes.for_it += 1 } else { votes.against += 1 }
+    }?
+    if votes.for_it + votes.against == 0 { fail Fault.Value }
+    votes
+}
+
+priv fn Call.first_true(c: Call) -> Value fails { Fault, Stop } {
+    if c.arguments.len() % 2 != 0 { fail Fault.Value }
+    for pair in 0..c.arguments.len() / 2 {
+        if c.logical(2 * pair)? { return c.value(2 * pair + 1)? }
+    }
+    fail Fault.Missing
+}
+
+priv fn Call.switched(c: Call) -> Value fails { Fault, Stop } {
+    let wanted = c.value(0)?
+    let at: u64 = 1
+    while at + 1 < c.arguments.len() {
+        if c.value(at)?.compare(wanted) is .Equal { return c.value(at + 1)? }
+        at += 2
+    }
+    if c.has(at) { c.value(at)? } else { fail Fault.Missing }
+}

@@ -1,0 +1,116 @@
+namespace folio
+
+priv const MAX_SUGGESTIONS: u64 = 12
+
+@derive(std.Json)
+pub struct Assistance {
+    pub start: u64
+    pub end: u64
+    pub function: Option<Signature> = .None
+    pub argument: u64 = 0
+    pub anchor: Option<str> = .None
+    pub suggestions: Vec<Suggestion> = []
+}
+
+@derive(std.Json)
+pub struct Suggestion {
+    pub kind: Suggested
+    pub name: str
+    pub insert: str
+    pub description: str
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Suggested { Function, Name, Sheet }
+
+priv struct OpenCall { function: Option<Function>, argument: u64 }
+
+pub fn Book.assist(book: Book, draft: str, caret: u64) -> Assistance fails { Error } {
+    let at = byte_at_unit(draft, caret) ?? fail expected("a caret between two characters", "$caret")
+    let assistance = Assistance { start: caret, end: caret }
+    if !draft.starts_with("=") { return assistance }
+    let calls: Vec<OpenCall> = []
+    let callee: Option<Function> = .None
+    let from: u64 = 1
+    while from <= at && from < draft.len() {
+        let lexeme = Lexeme.after(draft, from) ?? break
+        if lexeme.start > at { break }
+        if lexeme.token is .Word && lexeme.end >= at {
+            book.complete(mut assistance, draft, lexeme, at)
+            break
+        }
+        if lexeme.end > at || lexeme.token is .End { break }
+        match lexeme.token {
+            .Open => calls.push(OpenCall { function: callee, argument: 1 }),
+            .Close => { let _ = calls.try_pop() }
+            .Comma if !calls.is_empty() => calls[calls.len() - 1].argument += 1,
+            _ => (),
+        }
+        callee = if lexeme.token is .Word { Function.from_name(lexeme.text(draft).ascii_upper_str()) } else { .None }
+        from = lexeme.end
+    }
+    while calls.try_pop() is .Some(call) {
+        let function = call.function ?? continue
+        assistance.function = .Some(function.signature())
+        assistance.argument = call.argument
+        break
+    }
+    assistance
+}
+
+priv fn Book.complete(book: Book, mut out: Assistance, draft: str, word: Lexeme, caret: u64) {
+    let next = Lexeme.after(draft, word.end) ?? word
+    let is_call = next.token is .Open
+    if !is_call && out.offer_anchor(draft, word, caret) { return }
+    let text = word.text(draft)
+    if !is_plain_name(text) || caret == word.start { return }
+    let typed = draft[word.start..caret].clone().ascii_upper_str()
+    out.start = utf16_len(draft[..word.start])
+    out.end = utf16_len(draft[..if is_call { next.end } else { word.end }])
+    let functions = functions_about("").filter({ signature => signature.name.starts_with(typed) })
+    functions.sort_by_key { signature => signature.name.len() }
+    for signature in functions {
+        let insert = if is_call || signature.most > 0 { "${signature.name}(" } else { "${signature.name}()" }
+        out.offer(.Function, signature.name, insert, signature.purpose)
+    }
+    if is_call { return }
+    for name in book.names {
+        if name.name.ascii_upper_str().starts_with(typed) { out.offer(.Name, name.name, name.name, name.target_text()) }
+    }
+    for sheet in book.sheets {
+        if sheet.name.ascii_upper_str().starts_with(typed) { out.offer(.Sheet, sheet.name, sheet_prefix(sheet.name), "Sheet") }
+    }
+}
+
+priv fn Assistance.offer(mut out: Assistance, kind: Suggested, name: str, insert: str, description: str) {
+    if out.suggestions.len() == MAX_SUGGESTIONS { return }
+    out.suggestions.push(Suggestion { kind, name: name.clone(), insert: insert.clone(), description: description.clone() })
+}
+
+priv fn Assistance.offer_anchor(mut out: Assistance, draft: str, word: Lexeme, caret: u64) -> bool {
+    let text = word.text(draft)
+    let start = word.start + (sheet_end(text) ?? 0)
+    let end = word.end
+    let colon = draft.find_from(":", start) ?? draft.len()
+    if colon < word.end {
+        if caret > colon { start = colon + 1 } else { end = colon }
+    }
+    if caret < start { return false }
+    let address = Address.from_str(draft[start..end].clone()) ?? return false
+    out.start = utf16_len(draft[..start])
+    out.end = out.start + end - start
+    out.anchor = .Some(address.with_next_anchor().to_str())
+    true
+}
+
+priv fn byte_at_unit(text: str, unit: u64) -> Option<u64> {
+    let units: u64 = 0
+    let at: u64 = 0
+    while at < text.len() && units < unit {
+        let length = std.text.scalar_len(text.byte(at))
+        units += if length == 4 { 2 } else { 1 }
+        at += length
+    }
+    if units == unit { .Some(at) } else { .None }
+}

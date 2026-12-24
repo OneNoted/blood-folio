@@ -1,0 +1,90 @@
+namespace folio
+
+priv const MAX_VISIBLE: u64 = 20_000
+
+@derive(std.Json)
+pub struct View {
+    pub sheets: Vec<SheetView>
+    pub rules: Vec<RuleView>
+    pub names: Vec<NameView>
+    pub tab: u64
+    pub window: Block
+    pub cells: Vec<CellView> = []
+    pub calculated: u64 = 0
+}
+
+@derive(std.Json)
+pub struct SheetView {
+    pub name: str
+    pub used: Option<Block>
+    pub widths: Vec<Width>
+}
+
+@derive(std.Json)
+pub struct RuleView {
+    pub range: str
+    pub rule: str
+    pub choices: Vec<str>
+}
+
+@derive(std.Json)
+pub struct NameView {
+    pub name: str
+    pub target: str
+}
+
+@derive(std.Json)
+pub struct CellView {
+    pub address: str
+    pub input: str
+    pub kind: Kind
+    pub text: str
+    pub label: str
+    pub style: Style
+}
+
+pub fn Book.view(mut book: Book, window: str) -> View fails { Error } {
+    let range = book.range(window)?
+    let before = book.calculated
+    let view = View {
+        sheets: [
+            SheetView { name: book.sheets[tab].name.clone(), used: book.used(tab), widths: book.sheets[tab].widths.clone() }
+            for tab in 0..book.sheets.len()
+        ]
+        rules: book.sheets[range.tab].rule_views()
+        names: book.name_views()
+        tab: range.tab
+        window: range.block
+    }
+    for slot in 0..book.cells.len() {
+        let place = book.cells[slot].place
+        if !range.contains(place) || !book.cells[slot].is_kept() { continue }
+        if view.cells.len() == MAX_VISIBLE { fail .Limit { what: "cells in a view", most: MAX_VISIBLE } }
+        let result = book.result(place)
+        let cell = book.cells.get_view(slot) ?? continue
+        view.cells.push(CellView {
+            address: place.at.name()
+            input: cell.input.clone()
+            kind: Kind.of(result)
+            text: result_text(result)
+            label: cell.style.format.label(result)
+            style: cell.style
+        })
+    }
+    view.calculated = book.calculated - before
+    view
+}
+
+fn Sheet.rule_views(sheet: Sheet) -> Vec<RuleView> {
+    [
+        RuleView {
+            range: rule.block.name()
+            rule: rule.check.to_str()
+            choices: if rule.check is .List(choices) { choices.clone() } else { [] }
+        } for rule in sheet.rules
+    ]
+}
+
+pub fn Book.name_views(book: Book) -> Vec<NameView> {
+    [NameView { name: name.name.clone(), target: name.target_text() } for name in book.names]
+}

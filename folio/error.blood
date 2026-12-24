@@ -1,0 +1,73 @@
+namespace folio
+
+pub enum Error {
+    Syntax { expected: str, at: u64 }
+    NotAReference(str)
+    OffGrid(str)
+    NotOneCell(str)
+    UnknownSheet(str)
+    SheetExists(str)
+    BadSheetName(str)
+    LastSheet
+    UnknownName(str)
+    NameExists(str)
+    BadName(str)
+    NameWithoutTarget(str)
+    NameInFormulas(str)
+    Expected { what: str, got: str }
+    Limit { what: str, most: u64 }
+    RuleBroken { cell: str, rule: str }
+    RuleOverlaps(str)
+    NoRule(str)
+    WouldDiscard(str)
+    Circular(str)
+    NotNumeric { cell: str, got: str }
+    GoalOutside
+    GoalMissed
+    NothingToUndo
+    NothingToRedo
+    Unexpected { cell: str, expected: str, got: str }
+    Damaged { part: str, problem: str }
+    Unsupported(str)
+    In { place: str, cause: Box<Error> }
+}
+
+pub fn Error.message(e: Error) -> str {
+    match e {
+        .Syntax { expected, at } => "expected $expected at byte $at",
+        .NotAReference(text) => "'$text' is not a cell like B2 or a range like Rates!A1:C4",
+        .OffGrid(text) => "'$text' lies outside A1:${corner_name()}",
+        .NotOneCell(text) => "expected one cell, but '$text' is a range",
+        .UnknownSheet(name) => "there is no sheet '$name'",
+        .SheetExists(name) => "there is already a sheet '$name'",
+        .BadSheetName(name) => "'$name' cannot name a sheet: use 1 to 128 bytes without [ ] : * ? / \\",
+        .LastSheet => "a workbook needs at least one sheet",
+        .UnknownName(name) => "there is no workbook name '$name'",
+        .NameExists(name) => "there is already a workbook name '$name'",
+        .BadName(name) => "'$name' cannot name a range: use letters, digits and _, and nothing that reads as a cell",
+        .NameWithoutTarget(name) => "the cells behind the name '$name' were deleted",
+        .NameInFormulas(name) => "formulas already use '$name'",
+        .Expected { what, got } => if got.is_empty() { "expected $what" } else { "expected $what, got '$got'" },
+        .Limit { what, most } => "$what: the limit is $most",
+        .RuleBroken { cell, rule } => "$cell takes $rule",
+        .RuleOverlaps(range) => "another rule already covers $range",
+        .NoRule(range) => "there is no rule for $range",
+        .WouldDiscard(cell) => "this would push $cell off the grid",
+        .Circular(cell) => "$cell depends on itself",
+        .NotNumeric { cell, got } => "$cell must be a number, got '$got'",
+        .GoalOutside => "the goal is not between the results at the two ends",
+        .GoalMissed => "no input reaches the goal: the result jumps over it",
+        .NothingToUndo => "there is nothing to undo",
+        .NothingToRedo => "there is nothing to redo",
+        .Unexpected { cell, expected, got } => "$cell: expected '$expected', got '$got'",
+        .Damaged { part, problem } => "$part: $problem",
+        .Unsupported(what) => "$what cannot be represented",
+        .In { place, cause } => "$place: ${cause.view().message()}",
+    }
+}
+
+fn Error.within(move cause: Error, place: str) -> Error {
+    .In { place: place.clone(), cause: Box.new(move cause) }
+}
+
+priv fn expected(what: str, got: str) -> Error { .Expected { what: what.clone(), got: got.clone() } }

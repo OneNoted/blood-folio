@@ -1,0 +1,66 @@
+namespace folio
+
+@derive(Copy, Eq, std.Json)
+pub struct Block {
+    pub left: u64
+    pub top: u64
+    pub right: u64
+    pub bottom: u64
+}
+
+@derive(Copy, Eq)
+pub struct Place {
+    pub tab: u64
+    pub at: Point
+}
+
+@derive(Copy, Eq)
+pub struct Range {
+    pub tab: u64
+    pub block: Block
+}
+
+fn Block.between(a: Point, b: Point) -> Block {
+    Block {
+        left: std.num.min(a.column, b.column)
+        top: std.num.min(a.row, b.row)
+        right: std.num.max(a.column, b.column)
+        bottom: std.num.max(a.row, b.row)
+    }
+}
+
+fn Block.cell(at: Point) -> Block { Block.between(at, at) }
+
+pub fn Block.width(b: Block) -> u64 { b.right - b.left + 1 }
+
+pub fn Block.height(b: Block) -> u64 { b.bottom - b.top + 1 }
+
+pub fn Block.len(b: Block) -> u64 { b.width() * b.height() }
+
+fn Block.start(b: Block) -> Point { Point { column: b.left, row: b.top } }
+
+fn Block.stop(b: Block) -> Point { Point { column: b.right, row: b.bottom } }
+
+fn Block.at(b: Block, index: u64) -> Point {
+    Point { column: b.left + index % b.width(), row: b.top + index / b.width() }
+}
+
+fn Block.contains(b: Block, at: Point) -> bool {
+    at.column >= b.left && at.column <= b.right && at.row >= b.top && at.row <= b.bottom
+}
+
+fn Block.overlaps(a: Block, b: Block) -> bool {
+    a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom
+}
+
+fn Block.is_same_size(a: Block, b: Block) -> bool { a.width() == b.width() && a.height() == b.height() }
+
+pub fn Block.name(b: Block) -> str {
+    if b.len() == 1 { b.start().name() } else { "${b.start().name()}:${b.stop().name()}" }
+}
+
+fn Place.key(p: Place) -> u64 { (p.tab * ROWS + p.at.row - 1) * COLUMNS + p.at.column - 1 }
+
+fn Range.contains(r: Range, place: Place) -> bool { r.tab == place.tab && r.block.contains(place.at) }
+
+fn Range.place(r: Range, index: u64) -> Place { Place { tab: r.tab, at: r.block.at(index) } }

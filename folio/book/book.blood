@@ -1,0 +1,215 @@
+namespace folio
+
+pub const MAX_SHEETS: u64 = 256
+pub const MAX_CELLS: u64 = 100_000
+pub const MAX_NAMES: u64 = 1024
+pub const MAX_BYTES: u64 = 16_777_216
+priv const MAX_RULES: u64 = 128
+
+pub struct Book {
+    pub sheets: Vec<Sheet>
+    pub names: Vec<Name>
+    cells: Vec<Cell> = []
+    slots: Map<u64, u64> = Map.new<u64, u64>()
+    graph: Graph = Graph.new()
+    calculated: u64 = 0
+}
+
+pub struct Sheet {
+    pub name: str
+    pub widths: Vec<Width> = []
+    pub rules: Vec<Rule> = []
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Width {
+    pub column: u64
+    pub characters: u64
+}
+
+pub struct Name {
+    pub name: str
+    pub target: Option<Area>
+}
+
+pub struct Cell {
+    place: Place
+    input: str
+    style: Style = Style {}
+    formula: Option<Formula> = .None
+    result: Result<Value, Fault> = .Ok(.Blank)
+    state: State = .Settled
+    version: u64 = 0
+}
+
+@derive(Copy, Eq)
+enum State { Settled, Stale, Running }
+
+pub fn Book.new() -> Book { Book { sheets: [Sheet { name: "Sheet1" }], names: [] } }
+
+fn Cell.parse(place: Place, input: str) -> Cell fails { Error } {
+    if input.len() > MAX_TEXT { fail .Limit { what: "bytes in a cell", most: MAX_TEXT } }
+    if input.starts_with("=") {
+        return Cell { place, input: input.clone(), formula: .Some(Formula.from_str(input)?), state: .Stale }
+    }
+    Cell { place, input: input.clone(), result: Value.from_input(input) }
+}
+
+fn Cell.is_kept(cell: Cell) -> bool { !cell.input.is_empty() || !cell.style.is_default() }
+
+fn Book.find_sheet(book: Book, name: str) -> Option<u64> {
+    book.sheets.find_index { sheet => sheet.name.eq_ignore_ascii_case(name) }
+}
+
+fn Book.sheet(book: Book, name: str) -> u64 fails { Error } { book.find_sheet(name) ?? fail .UnknownSheet(name.clone()) }
+
+fn Book.check_new_sheet(book: Book, name: str) fails { Error } {
+    check_sheet_name(name)?
+    if book.find_sheet(name).is_some() { fail .SheetExists(name.clone()) }
+    if book.sheets.len() >= MAX_SHEETS { fail .Limit { what: "sheets in a workbook", most: MAX_SHEETS } }
+}
+
+pub fn Book.add_sheet(mut book: Book, name: str) fails { Error } {
+    book.check_new_sheet(name)?
+    book.sheets.push(Sheet { name: name.clone() })
+    book.graph = Graph.new()
+    let waiting = [
+        cell.place for cell in book.cells if cell.uses { node =>
+            match node { .Range(Area { sheet: .Some(other), .. }) => other.eq_ignore_ascii_case(name), _ => false }
+        }
+    ]
+    if !waiting.is_empty() { let _ = book.refresh(waiting) }
+}
+
+fn Cell.uses(cell: Cell, wanted: (Node) -> bool) -> bool {
+    let .Some(formula) = cell.formula else { return false }
+    formula.nodes.any(wanted)
+}
+
+fn Book.slot(book: Book, place: Place) -> Option<u64> { book.slots.get_cloned(place.key()) }
+
+fn Book.cell(book: Book, place: Place) -> Option<view Cell> from { book } {
+    let slot = book.slot(place)?
+    book.cells.get_view(slot)
+}
+
+fn Book.insert(mut book: Book, move cell: Cell) fails { Error } {
+    let key = cell.place.key()
+    if book.slots.contains(key) { fail .In { place: cell.place.at.name(), cause: Box.new(expected("each cell once", "")) } }
+    if book.cells.len() >= MAX_CELLS { fail .Limit { what: "cells in a workbook", most: MAX_CELLS } }
+    book.slots.insert(key, book.cells.len())
+    book.cells.push(move cell)
+    book.link(book.cells.len() - 1)
+}
+
+fn Book.area(book: Book, text: str) -> Area fails { Error } {
+    if book.name(text) is .Some(name) {
+        return name.target.clone() ?? fail .NameWithoutTarget(text.clone())
+    }
+    Area.from_str(text)?
+}
+
+fn Book.range_of(book: Book, area: Area, tab: u64) -> Range fails { Error } {
+    let tab = match area.sheet {
+        .Some(name) => book.sheet(name)?,
+        .None => tab,
+    }
+    Range { tab, block: area.block() }
+}
+
+fn Book.range(book: Book, text: str) -> Range fails { Error } { book.range_of(book.area(text)?, 0)? }
+
+fn Book.place(book: Book, text: str) -> Place fails { Error } {
+    let area = book.area(text)?
+    if area.stop.is_some() { fail .NotOneCell(text.clone()) }
+    book.range_of(area, 0)?.place(0)
+}
+
+fn Book.used(book: Book, tab: u64) -> Option<Block> {
+    let used: Option<Block> = .None
+    for cell in book.cells {
+        if cell.place.tab != tab || !cell.is_kept() { continue }
+        let corner = (used ?? Block { left: 1, top: 1, right: 1, bottom: 1 }).stop()
+        used = .Some(Block {
+            left: 1
+            top: 1
+            right: std.num.max(corner.column, cell.place.at.column)
+            bottom: std.num.max(corner.row, cell.place.at.row)
+        })
+    }
+    used
+}
+
+fn Book.selection(book: Book, range: Option<str>) -> Option<Range> fails { Error } {
+    match range {
+        .Some(text) => .Some(book.range(text)?),
+        .None => match book.used(0) {
+            .Some(block) => .Some(Range { tab: 0, block }),
+            .None => .None,
+        },
+    }
+}
+
+fn Book.place_name(book: Book, place: Place) -> str { "${sheet_prefix(book.sheets[place.tab].name)}${place.at.name()}" }
+
+fn Book.range_name(book: Book, range: Range) -> str {
+    "${sheet_prefix(book.sheets[range.tab].name)}${range.block.name()}"
+}
+
+fn Book.in_order(book: Book) -> Vec<u64> {
+    let slots = [slot for slot in 0..book.cells.len() if book.cells[slot].is_kept()]
+    slots.sort_by_key { slot => book.cells[slot].place.key() }
+    slots
+}
+
+pub fn Book.source(book: Book, reference: str) -> str fails { Error } {
+    match book.cell(book.place(reference)?) {
+        .Some(cell) => cell.input.clone(),
+        .None => "",
+    }
+}
+
+pub fn Book.value(mut book: Book, reference: str) -> Result<Value, Fault> fails { Error } {
+    let place = book.place(reference)?
+    book.result(place)
+}
+
+pub fn Book.text(mut book: Book, reference: str) -> str fails { Error } { result_text(book.value(reference)?) }
+
+pub fn Book.label(mut book: Book, reference: str) -> str fails { Error } {
+    let place = book.place(reference)?
+    let result = book.result(place)
+    match book.cell(place) {
+        .Some(cell) => cell.style.format.label(result),
+        .None => "",
+    }
+}
+
+pub fn calculate(formula: str) -> Result<Value, Fault> fails { Error } {
+    let book = Book.new()
+    let origin = Place { tab: 0, at: Point { column: 1, row: 1 } }
+    book.insert(Cell.parse(origin, if formula.starts_with("=") { formula.clone() } else { "=$formula" })?)?
+    book.result(origin)
+}
+
+fn Sheet.rule_at(sheet: Sheet, at: Point) -> Option<view Rule> from { sheet } {
+    let index = sheet.rules.find_index({ rule => rule.block.contains(at) })?
+    sheet.rules.get_view(index)
+}
+
+fn Sheet.add_rule(mut sheet: Sheet, move rule: Rule) fails { Error } {
+    if sheet.rules.len() >= MAX_RULES { fail .Limit { what: "rules on a sheet", most: MAX_RULES } }
+    for other in sheet.rules {
+        if other.block.overlaps(rule.block) { fail .RuleOverlaps(other.block.name()) }
+    }
+    sheet.rules.push(move rule)
+}
+
+fn Sheet.set_width(mut sheet: Sheet, first: u64, last: u64, characters: u64) fails { Error } {
+    if characters != 0 && (characters < 4 || characters > 80) { fail expected("a width from 4 to 80 characters, or 0", "$characters") }
+    sheet.widths.retain { width => width.column < first || width.column > last }
+    if characters == 0 { return }
+    if sheet.widths.len() + last - first >= 256 { fail .Limit { what: "columns with a width of their own", most: 256 } }
+    for column in first..=last { sheet.widths.push(Width { column, characters }) }
+    sheet.widths.sort_by_key { width => width.column }
+}

@@ -1,0 +1,152 @@
+namespace folio
+
+priv const MONEY_CODE: str = "\"$$\"#,##0.00"
+
+fn Style.index(style: Style) -> u64 { style.tone.index() * FORMAT_CODES.len() + style.format.index() }
+
+struct FormatCode { id: u64, code: str }
+
+priv const FORMAT_CODES: [FormatCode; 8] = [
+    FormatCode { id: 0, code: "General" }
+    FormatCode { id: 3, code: "#,##0" }
+    FormatCode { id: 4, code: "#,##0.00" }
+    FormatCode { id: 10, code: "0.00%" }
+    FormatCode { id: 164, code: MONEY_CODE }
+    FormatCode { id: 165, code: "yyyy-mm-dd" }
+    FormatCode { id: 166, code: "hh:mm:ss" }
+    FormatCode { id: 167, code: "yyyy-mm-dd hh:mm:ss" }
+]
+
+struct Paint { fill: str, ink: str, bold: bool }
+
+fn Tone.paint(tone: Tone) -> Paint {
+    match tone {
+        .Plain => Paint { fill: "", ink: "1B2F29", bold: false },
+        .Header => Paint { fill: "17483D", ink: "FFFFFF", bold: true },
+        .Total => Paint { fill: "E2F2E9", ink: "17483D", bold: true },
+        .Note => Paint { fill: "FFF3D2", ink: "704F0D", bold: false },
+        .Input => Paint { fill: "EAF3FF", ink: "1A5491", bold: false },
+    }
+}
+
+fn Tone.of_fill(color: str) -> Option<Tone> {
+    let wanted = color.ascii_upper_str()
+    for index in 1..5u64 {
+        let tone = Tone.of(index)
+        if wanted.ends_with(tone.paint().fill) { return .Some(tone) }
+    }
+    .None
+}
+
+fn stylesheet() -> Markup {
+    let m = Markup.document()
+    m.open("styleSheet", [("xmlns", SHEET_SPACE)])
+    m.open("numFmts", [("count", "4")])
+    for format in FORMAT_CODES {
+        if format.id >= 164 { m.leaf("numFmt", [("numFmtId", "${format.id}"), ("formatCode", format.code.clone())]) }
+    }
+    m.close("numFmts")
+    m.open("fonts", [("count", "5")])
+    for index in 0..5u64 {
+        let paint = Tone.of(index).paint()
+        m.open("font", [])
+        if paint.bold { m.leaf("b", []) }
+        m.leaf("sz", [("val", "11")])
+        m.leaf("color", [("rgb", "FF${paint.ink}")])
+        m.leaf("name", [("val", "Calibri")])
+        m.close("font")
+    }
+    m.close("fonts")
+    m.open("fills", [("count", "6")])
+    for pattern in ["none", "gray125"] {
+        m.open("fill", [])
+        m.leaf("patternFill", [("patternType", pattern.clone())])
+        m.close("fill")
+    }
+    for index in 1..5u64 {
+        m.open("fill", [])
+        m.open("patternFill", [("patternType", "solid")])
+        m.leaf("fgColor", [("rgb", "FF${Tone.of(index).paint().fill}")])
+        m.leaf("bgColor", [("indexed", "64")])
+        m.close("patternFill")
+        m.close("fill")
+    }
+    m.close("fills")
+    m.open("borders", [("count", "1")])
+    m.open("border", [])
+    for side in ["left", "right", "top", "bottom", "diagonal"] { m.leaf(side, []) }
+    m.close("border")
+    m.close("borders")
+    m.open("cellStyleXfs", [("count", "1")])
+    m.leaf("xf", [("numFmtId", "0"), ("fontId", "0"), ("fillId", "0"), ("borderId", "0")])
+    m.close("cellStyleXfs")
+    m.open("cellXfs", [("count", "40")])
+    for tone in 0..5u64 {
+        for format in FORMAT_CODES {
+            m.leaf("xf", [
+                ("xfId", "0"), ("numFmtId", "${format.id}"), ("fontId", "$tone"), ("fillId", "${if tone == 0 { 0 } else { tone + 1 }}"),
+                ("borderId", "0"), ("applyFont", "1"), ("applyFill", "1"), ("applyNumberFormat", "1"),
+            ])
+        }
+    }
+    m.close("cellXfs")
+    m.open("cellStyles", [("count", "1")])
+    m.leaf("cellStyle", [("name", "Normal"), ("xfId", "0"), ("builtinId", "0")])
+    m.close("cellStyles")
+    m.close("styleSheet")
+    m
+}
+
+fn read_stylesheet(text: str) -> Vec<Style> fails { Error } {
+    let reader = XmlReader.new(text)
+    let codes: Map<str, str> = Map.new()
+    let fills: Vec<Tone> = []
+    let styles: Vec<Style> = []
+    let solid = false
+    loop {
+        let event = reader.next()?
+        if event is .Done { break }
+        if !(event is .Start(_)) { continue }
+        match reader.path {
+            "/styleSheet/numFmts/numFmt" => codes.insert(reader.word("numFmtId")?, reader.word("formatCode")?),
+            "/styleSheet/fills/fill" => fills.push(.Plain),
+            "/styleSheet/fills/fill/patternFill" => solid = reader.word("patternType")? == "solid",
+            "/styleSheet/fills/fill/patternFill/fgColor" if solid && !fills.is_empty() =>
+                fills[fills.len() - 1] = Tone.of_fill(reader.word("rgb")?) ?? .Plain,
+            "/styleSheet/cellXfs/xf" => {
+                let fill = std.num.parse_u64(reader.word("fillId")?) ?? 0
+                styles.push(Style {
+                    tone: fills.get_cloned(fill) ?? .Plain
+                    format: format_of(reader.word("numFmtId")?, codes)
+                })
+            }
+            _ => (),
+        }
+        if styles.len() + fills.len() > 65_536 { fail damaged("xl/styles.xml", "too many styles") }
+    }
+    styles
+}
+
+fn format_of(id: str, codes: Map<str, str>) -> Format {
+    if codes.get_cloned(id) is .Some(code) {
+        return match code.replace("\\-", "-").replace("\\ ", " ").replace("\\$$", "$$").replace("\"$$\"", "$$").ascii_upper_str() {
+            "$$#,##0.00" => .Money,
+            "0.00%" => .Percent,
+            "#,##0.00" => .Decimal,
+            "#,##0" => .Integer,
+            "YYYY-MM-DD" | "MM/DD/YYYY" | "DD/MM/YYYY" => .Date,
+            "HH:MM:SS" | "HH:MM" | "H:MM:SS" => .Time,
+            "YYYY-MM-DD HH:MM:SS" | "YYYY-MM-DD HH:MM" => .Datetime,
+            _ => .General,
+        }
+    }
+    match id {
+        "3" => .Integer,
+        "4" => .Decimal,
+        "10" => .Percent,
+        "14" | "15" | "16" | "17" => .Date,
+        "18" | "19" | "20" | "21" => .Time,
+        "22" => .Datetime,
+        _ => .General,
+    }
+}

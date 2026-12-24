@@ -1,0 +1,148 @@
+namespace folio
+
+priv const MAX_SCRIPT: u64 = 4_194_304
+
+pub fn Book.run(mut book: Book, script: str) -> str fails { Error } {
+    if script.len() > MAX_SCRIPT { fail .Limit { what: "bytes in a script", most: MAX_SCRIPT } }
+    let output = ""
+    let lines = script.split("\n")
+    for i in 0..lines.len() {
+        output.push(book.run_line(lines[i]) catch { cause => fail cause.within("line ${i + 1}") })
+        if output.len() > MAX_BYTES { fail .Limit { what: "bytes of output", most: MAX_BYTES } }
+    }
+    output
+}
+
+priv fn Book.run_line(mut book: Book, line: str) -> str fails { Error } {
+    let (command, rest) = split_word(line)
+    if command.is_empty() { return "" }
+    if Edit.from_line(command, rest)? is .Some(edit) {
+        book.apply(edit)?
+        return ""
+    }
+    let (first, tail) = split_word(rest)
+    let selected: Option<str> = if rest.is_empty() { .None } else { .Some(rest.clone()) }
+    match command {
+        "get" => "${book.text(rest)?}\n",
+        "label" => "${book.label(rest)?}\n",
+        "source" => "${book.source(rest)?}\n",
+        "csv" => book.to_csv(selected)?,
+        "names" => lines_of([name.to_line() for name in book.names]),
+        "uses" => lines_of([book.place_name(book.cells[slot].place) for slot in book.users_of(rest)]),
+        "rules" => book.rules_text(),
+        "inputs" => lines_of(book.inputs_of(rest)?),
+        "dependents" => lines_of(book.dependents_of(rest)?),
+        "profile" => book.profile(if rest.is_empty() { .Workbook } else { .Cell { cell: rest } })?.to_text(),
+        "profile-edit" => book.profile(.Change { cell: first, input: tail })?.to_text(),
+        "sweep" => {
+            let words = words_of(tail)
+            if words.len() != 4 && words.len() != 8 { fail expected("CELL FIRST LAST COUNT once or twice", tail) }
+            let down: Option<Series> = if words.len() == 8 { .Some(Series.from_words(words.view_of()[4..])?) } else { .None }
+            book.sweep(first, Series.from_words(words.view_of()[..4])?, down)?.to_csv()
+        }
+        "seek" => book.seek(Goal.from_words(first, words_of(tail))?)?.to_text(),
+        "solve" => {
+            let solution = book.seek(Goal.from_words(first, words_of(tail))?)?
+            if !solution.matched { fail .GoalMissed }
+            let _ = book.set(solution.cell, number_text(solution.attempts[solution.chosen].input))?
+            solution.to_text()
+        }
+        "recalc" => {
+            let count = book.recalculate()
+            if !rest.is_empty() && whole_from(rest)? != count {
+                fail .Unexpected { cell: "recalc", expected: rest, got: "$count" }
+            }
+            "calculated $count\n"
+        }
+        "expect" => {
+            check_text(first, tail, book.text(first)?)?
+            ""
+        }
+        "expect-label" => {
+            check_text(first, tail, book.label(first)?)?
+            ""
+        }
+        _ => fail expected("a command such as set, fill or expect", command),
+    }
+}
+
+priv fn check_text(cell: str, expected: str, got: str) fails { Error } {
+    if got != expected { fail .Unexpected { cell: cell.clone(), expected: expected.clone(), got: got.clone() } }
+}
+
+priv fn lines_of(items: Vec<str>) -> str { if items.is_empty() { "" } else { "${std.text.join(items, "\n")}\n" } }
+
+priv fn words_of(text: str) -> Vec<str> {
+    let words: Vec<str> = []
+    let next = split_word(text)
+    while !next.0.is_empty() {
+        words.push(next.0.clone())
+        next = split_word(next.1)
+    }
+    words
+}
+
+pub fn Name.to_line(name: Name) -> str { "${name.name} ${name.target_text()}" }
+
+pub fn Book.rules_text(book: Book) -> str {
+    let text = ""
+    for sheet in book.sheets {
+        for rule in sheet.rules { text.push("${sheet_prefix(sheet.name)}${rule.block.name()} ${rule.check.to_str()}\n") }
+    }
+    text
+}
+
+fn number_from(text: str) -> f64 fails { Error } {
+    if Value.from_input(text) is .Ok(.Number(number)) { number } else { fail expected("a number", text) }
+}
+
+pub fn Series.from_words(words: [str]) -> Series fails { Error } {
+    Series { cell: words[0].clone(), first: number_from(words[1])?, last: number_from(words[2])?, count: whole_from(words[3])? }
+}
+
+priv fn Goal.from_words(target: str, words: [str]) -> Goal fails { Error } {
+    let whole = words.len() == 5 && words[4] == "integer"
+    if words.len() != 4 && !whole { fail expected("CELL GOAL LOW HIGH, and integer for whole numbers", "${words.len()} words") }
+    Goal {
+        target: target.clone()
+        cell: words[0].clone()
+        wanted: number_from(words[1])?
+        low: number_from(words[2])?
+        high: number_from(words[3])?
+        whole
+    }
+}
+
+priv fn sheet_from(text: str) -> str fails { Error } {
+    if text.starts_with("'") && quote_end(text, 0) != .Some(text.len()) { fail .BadSheetName(text.clone()) }
+    unquote_sheet(text)
+}
+
+priv fn Edit.from_line(command: str, rest: str) -> Option<Edit> fails { Error } {
+    let (first, tail) = split_word(rest)
+    let edit: Edit = match command {
+        "set" => if tail.is_empty() { fail expected("an input after the cell", rest) } else { .Set { cell: first, input: tail } },
+        "choose" => .Choose { cell: first, choice: tail },
+        "clear" => .Clear { range: rest.clone() },
+        "style" => .Style { range: first, style: tail },
+        "width" => .Width { range: first, characters: whole_from(tail)? },
+        "fill" => .Fill { from: first, range: tail },
+        "paste" => .Copy { from: first, cell: tail },
+        "insert-rows" => .InsertRows { range: rest.clone() },
+        "delete-rows" => .DeleteRows { range: rest.clone() },
+        "insert-cols" => .InsertColumns { range: rest.clone() },
+        "delete-cols" => .DeleteColumns { range: rest.clone() },
+        "sort" => .Sort { range: first, by: tail },
+        "define" => .Define { name: first, range: tail },
+        "undefine" => .Undefine { name: rest.clone() },
+        "rename-name" => .RenameName { name: first, to: tail },
+        "validate" => .Validate { range: first, rule: tail },
+        "unvalidate" => .Unvalidate { range: rest.clone() },
+        "sheet" => .AddSheet { name: rest.clone() },
+        "rename" => .RenameSheet { sheet: sheet_from(first)?, to: tail },
+        "duplicate" => .DuplicateSheet { sheet: sheet_from(first)?, name: tail },
+        "remove" => .RemoveSheet { sheet: sheet_from(rest)? },
+        _ => return .None,
+    }
+    .Some(edit)
+}

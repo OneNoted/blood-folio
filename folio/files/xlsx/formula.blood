@@ -1,0 +1,55 @@
+namespace folio
+
+priv const FUTURE: str = "_xlfn."
+
+fn to_excel_formula(book: Book, cell: Cell, formula: Formula) -> str fails { Error } {
+    book.check_portable(cell, formula)?
+    let source = cell.input
+    let text = ""
+    let from: u64 = 1
+    let next: u64 = 1
+    loop {
+        let word = Lexeme.after(source, next)?
+        if word.token is .End { break }
+        next = word.end
+        if !(word.token is .Word) || !(Lexeme.after(source, next)?.token is .Open) { continue }
+        if Function.from_name(word.text(source).ascii_upper_str()) is .Some(function) && function.signature().origin != .Excel2007 {
+            text.push(source[from..word.start])
+            text.push(FUTURE)
+            from = word.start
+        }
+    }
+    text.push(source[from..])
+    text
+}
+
+fn from_excel_formula(source: str) -> str fails { Error } {
+    if !source.ascii_lower_str().contains(FUTURE) { return source.clone() }
+    let text = ""
+    let from: u64 = 0
+    let next: u64 = 0
+    loop {
+        let word = Lexeme.after(source, next)?
+        if word.token is .End { break }
+        next = word.end
+        if word.token is .Word && word.text(source).ascii_lower_str().starts_with(FUTURE) {
+            text.push(source[from..word.start])
+            from = word.start + FUTURE.len()
+        }
+    }
+    text.push(source[from..])
+    text
+}
+
+fn Book.check_portable(book: Book, cell: Cell, formula: Formula) fails { Error } {
+    for node in formula.nodes {
+        match node {
+            .Range(area) => { let _ = book.range_of(area, cell.place.tab)? }
+            .Name(name) if book.name(name).is_none() => fail .UnknownName(name.clone()),
+            .UnknownCall(name) => fail .Unsupported("the function $name()"),
+            .Fault(fault) if fault.is_fatal() => fail .Unsupported(fault.name()),
+            _ => (),
+        }
+    }
+    if has_control(cell.input.replace("\n", "").replace("\r", "").replace("\t", "")) { fail .Unsupported("a control character in a formula") }
+}

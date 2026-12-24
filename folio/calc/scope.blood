@@ -1,0 +1,134 @@
+namespace folio
+
+enum Stop {
+    Wait { range: Range, index: u64 }
+    Loop(Place)
+}
+
+@derive(Copy)
+struct Work {
+    nodes: u64 = 0
+    reads: u64 = 0
+    blanks: u64 = 0
+}
+
+struct Probe {
+    work: std.cell.Cell<Work>
+    used: Vec<std.cell.Cell<bool>>
+}
+
+struct Scope {
+    book: view Book
+    formula: view Formula
+    place: Place
+    probe: view Probe
+}
+
+fn Probe.new(nodes: u64) -> Probe {
+    Probe { work: std.cell.Cell.new(Work {}), used: [std.cell.Cell.new(false) for _ in 0..nodes] }
+}
+
+fn Probe.use_node(probe: Probe, id: NodeId) {
+    if probe.used.get_view(id.index) is .Some(mark) { mark.set(true) }
+}
+
+fn Scope.value(s: Scope, id: NodeId) -> Value fails { Fault, Stop } {
+    let work = s.probe.work.get()
+    s.probe.work.set(Work { nodes: work.nodes + 1, ..work })
+    s.probe.use_node(id)
+    match s.formula.node(id) {
+        .Number(number) => .Number(number),
+        .Text(text) => .Text(text.clone()),
+        .Logical(flag) => .Logical(flag),
+        .Fault(fault) => fail fault,
+        .Range(_) | .Name(_) => {
+            let range = s.range(id)?
+            if range.block.len() != 1 { fail Fault.Value }
+            s.read(range, 0)?
+        }
+        .Sign { negative, operand } => {
+            let number = s.value(operand)?.to_number()?
+            .Number(if negative { -number } else { number })
+        }
+        .Percent(operand) => .Number(s.value(operand)?.to_number()? / 100.0),
+        .Binary { operator, left, right } => {
+            let first = s.value(left)?
+            operator.apply(first, s.value(right)?)?
+        }
+        .Call { function, arguments } => {
+            if !function.accepts(arguments.len()) { fail Fault.Value }
+            let call = Call { scope: s, arguments }
+            call.run(function)?
+        }
+        .UnknownCall(_) => fail Fault.Name,
+    }
+}
+
+priv fn Operator.apply(operator: Operator, a: Value, b: Value) -> Value fails { Fault } {
+    match operator {
+        .Join => text_of("${a.to_text()}${b.to_text()}")?,
+        .Equal => .Logical(a.compare(b) is .Equal),
+        .NotEqual => .Logical(!(a.compare(b) is .Equal)),
+        .Less => .Logical(a.compare(b) is .Less),
+        .AtMost => .Logical(!(a.compare(b) is .Greater)),
+        .More => .Logical(a.compare(b) is .Greater),
+        .AtLeast => .Logical(!(a.compare(b) is .Less)),
+        .Add => number_of(a.to_number()? + b.to_number()?)?,
+        .Subtract => number_of(a.to_number()? - b.to_number()?)?,
+        .Multiply => number_of(a.to_number()? * b.to_number()?)?,
+        .Divide => number_of(quotient(a.to_number()?, b.to_number()?)?)?,
+        .Power => number_of(power(a.to_number()?, b.to_number()?)?)?,
+    }
+}
+
+priv fn quotient(a: f64, b: f64) -> f64 fails { Fault } { if b == 0.0 { fail .Division } else { a / b } }
+
+priv fn power(base: f64, exponent: f64) -> f64 fails { Fault } {
+    if base == 0.0 && exponent < 0.0 { fail .Division }
+    std.f64.pow(base, exponent)
+}
+
+fn Scope.reference(s: Scope, id: NodeId) -> Option<Range> fails { Fault } {
+    let area = match s.formula.node(id) {
+        .Range(area) => area.clone(),
+        .Name(name) => {
+            let name = s.book.name(name) ?? fail .Name
+            name.target.clone() ?? fail .Reference
+        }
+        _ => return .None,
+    }
+    s.probe.use_node(id)
+    .Some(s.book.range_of(area, s.place.tab) ?? fail .Reference)
+}
+
+fn Scope.range(s: Scope, id: NodeId) -> Range fails { Fault } {
+    if s.formula.node(id) is .Fault(fault) { fail fault }
+    s.reference(id)? ?? fail .Value
+}
+
+fn Scope.peek(s: Scope, range: Range, index: u64) -> Result<Value, Fault> fails { Fault, Stop } {
+    let place = range.place(index)
+    let found = s.book.cell(place)
+    let result: Result<Value, Fault> = match found {
+        .None => .Ok(.Blank),
+        .Some(cell) => match cell.state {
+            .Stale => fail Stop.Wait { range, index },
+            .Running => fail Stop.Loop(place),
+            .Settled => cell.result.clone(),
+        },
+    }
+    let work = s.probe.work.get()
+    let blank: u64 = if result is .Ok(.Blank) { 1 } else { 0 }
+    s.probe.work.set(Work { reads: work.reads + 1, blanks: work.blanks + blank, ..work })
+    if result is .Err(fault) && fault.is_fatal() { fail fault }
+    result
+}
+
+fn Scope.read(s: Scope, range: Range, index: u64) -> Value fails { Fault, Stop } { settled(s.peek(range, index)?)? }
+
+priv fn settled(result: Result<Value, Fault>) -> Value fails { Fault } {
+    match result {
+        .Ok(value) => value.clone(),
+        .Err(fault) => fail fault,
+    }
+}

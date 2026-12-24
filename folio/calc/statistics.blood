@@ -1,0 +1,221 @@
+namespace folio
+
+@derive(Copy)
+enum Basis { Sample, Population }
+
+@derive(Copy)
+struct Spread {
+    count: u64 = 0
+    origin: f64 = 0.0
+    offset: f64 = 0.0
+    scale: f64 = 0.0
+    squares: f64 = 0.0
+}
+
+priv fn sum(numbers: [f64]) -> f64 {
+    let total: f64 = 0.0
+    for number in numbers { total += number }
+    total
+}
+
+priv fn product(numbers: [f64]) -> f64 {
+    let result: f64 = if numbers.is_empty() { 0.0 } else { 1.0 }
+    for number in numbers { result *= number }
+    result
+}
+
+priv fn smallest(numbers: [f64]) -> f64 {
+    let best: f64 = if numbers.is_empty() { 0.0 } else { numbers[0] }
+    for number in numbers { best = std.f64.min(best, number) }
+    best
+}
+
+priv fn largest(numbers: [f64]) -> f64 {
+    let best: f64 = if numbers.is_empty() { 0.0 } else { numbers[0] }
+    for number in numbers { best = std.f64.max(best, number) }
+    best
+}
+
+priv fn mean(numbers: [f64]) -> f64 fails { Fault } { quotient(sum(numbers), numbers.len().to_f64())? }
+
+fn Spread.of(numbers: [f64]) -> Spread {
+    let spread = Spread {}
+    for number in numbers { spread.add(number) }
+    spread
+}
+
+fn Spread.add(mut spread: Spread, number: f64) {
+    spread.count += 1
+    if spread.count == 1 { spread.origin = number; return }
+    let count = spread.count.to_f64()
+    let step = spread.distance(number)
+    spread.offset += step / count
+    let size = step.abs()
+    if size == 0.0 { return }
+    if size > spread.scale {
+        spread.squares *= (spread.scale / size) * (spread.scale / size)
+        spread.scale = size
+    }
+    spread.squares += (size / spread.scale) * (size / spread.scale) * (count - 1.0) / count
+}
+
+fn Spread.distance(spread: Spread, number: f64) -> f64 { number - spread.origin - spread.offset }
+
+fn Spread.square_sum(spread: Spread) -> f64 { spread.squares * spread.scale * spread.scale }
+
+priv fn Spread.unit_variance(spread: Spread, basis: Basis) -> f64 fails { Fault } {
+    let freedom = if basis is .Sample { spread.count.to_f64() - 1.0 } else { spread.count.to_f64() }
+    if freedom <= 0.0 { fail .Division }
+    spread.squares / freedom
+}
+
+fn Spread.variance(spread: Spread, basis: Basis) -> f64 fails { Fault } {
+    spread.unit_variance(basis)? * spread.scale * spread.scale
+}
+
+fn Spread.deviation(spread: Spread, basis: Basis) -> f64 fails { Fault } {
+    spread.unit_variance(basis)?.sqrt() * spread.scale
+}
+
+priv fn squared_distances(numbers: [f64]) -> f64 fails { Fault } {
+    if numbers.is_empty() { fail .Division }
+    Spread.of(numbers).square_sum()
+}
+
+priv fn mean_distance(numbers: [f64]) -> f64 fails { Fault } {
+    if numbers.is_empty() { fail .Division }
+    let spread = Spread.of(numbers)
+    let distance: f64 = 0.0
+    for number in numbers { distance += spread.distance(number).abs() / numbers.len().to_f64() }
+    distance
+}
+
+priv fn geometric_mean(sorted: [f64]) -> f64 fails { Fault } {
+    if sorted.is_empty() { fail .Division }
+    if sorted[0] <= 0.0 { fail .Number }
+    let logs = [number.ln() for number in sorted]
+    (sum(logs) / sorted.len().to_f64()).exp()
+}
+
+priv fn harmonic_mean(sorted: [f64]) -> f64 fails { Fault } {
+    if sorted.is_empty() { fail .Division }
+    if sorted[0] <= 0.0 { fail .Number }
+    let shares = [sorted[0] / number for number in sorted]
+    sorted[0] * (sorted.len().to_f64() / sum(shares))
+}
+
+priv fn most_frequent(sorted: [f64]) -> f64 fails { Fault } {
+    let best: f64 = 0.0
+    let most: u64 = 1
+    let run: u64 = 0
+    for i in 0..sorted.len() {
+        run = if i > 0 && sorted[i] == sorted[i - 1] { run + 1 } else { 1 }
+        if run > most { most = run; best = sorted[i] }
+    }
+    if most == 1 { fail .Missing }
+    best
+}
+
+priv fn percentile(sorted: [f64], fraction: f64) -> f64 fails { Fault } {
+    if sorted.is_empty() || fraction < 0.0 || fraction > 1.0 { fail .Number }
+    let position = (sorted.len() - 1).to_f64() * fraction
+    let low = position.to_u64()
+    let share = position.fract()
+    if share == 0.0 { return sorted[low] }
+    sorted[low] * (1.0 - share) + sorted[low + 1] * share
+}
+
+priv fn trimmed_mean(sorted: [f64], fraction: f64) -> f64 fails { Fault } {
+    if fraction < 0.0 || fraction >= 1.0 { fail .Number }
+    let tail = (fraction * sorted.len().to_f64() / 2.0).to_u64()
+    mean(sorted[tail..sorted.len() - tail])?
+}
+
+priv fn nth(ordered: [f64], position: f64) -> f64 fails { Fault } {
+    if position < 1.0 || position >= (ordered.len() + 1).to_f64() { fail .Number }
+    ordered[position.to_u64() - 1]
+}
+
+priv fn rank(numbers: [f64], wanted: f64, ascending: bool) -> f64 fails { Fault } {
+    let before: u64 = 0
+    let found = false
+    for number in numbers {
+        if number == wanted { found = true }
+        else if (number < wanted) == ascending { before += 1 }
+    }
+    if !found { fail .Missing }
+    (before + 1).to_f64()
+}
+
+struct Pairs {
+    points: Vec<(f64, f64)> = []
+    x: Spread = Spread {}
+    y: Spread = Spread {}
+    cross: f64 = 0.0
+}
+
+fn Pairs.add(mut pairs: Pairs, x: f64, y: f64) {
+    let (dx, dy) = (pairs.x.distance(x), pairs.y.distance(y))
+    let (old_x, old_y) = (pairs.x.scale, pairs.y.scale)
+    pairs.points.push((x, y))
+    pairs.x.add(x)
+    pairs.y.add(y)
+    let count = pairs.points.len().to_f64()
+    if count == 1.0 || pairs.x.scale == 0.0 || pairs.y.scale == 0.0 { return }
+    pairs.cross *= (old_x / pairs.x.scale) * (old_y / pairs.y.scale)
+    pairs.cross += (dx / pairs.x.scale) * (dy / pairs.y.scale) * (count - 1.0) / count
+}
+
+fn Pairs.covariance(pairs: Pairs) -> f64 fails { Fault } {
+    quotient(pairs.cross, pairs.points.len().to_f64())? * pairs.x.scale * pairs.y.scale
+}
+
+fn Pairs.correlation(pairs: Pairs) -> f64 fails { Fault } {
+    let spread = (pairs.x.squares * pairs.y.squares).sqrt()
+    std.f64.clamp(quotient(pairs.cross, spread)?, -1.0, 1.0)
+}
+
+fn Pairs.slope(pairs: Pairs) -> f64 fails { Fault } {
+    quotient(pairs.cross, pairs.x.squares)? * (pairs.y.scale / pairs.x.scale)
+}
+
+fn Pairs.predict(pairs: Pairs, x: f64) -> f64 fails { Fault } {
+    pairs.y.origin + (pairs.y.offset + pairs.slope()? * pairs.x.distance(x))
+}
+
+fn Pairs.standard_error(pairs: Pairs) -> f64 fails { Fault } {
+    let slope = pairs.slope()?
+    if pairs.points.len() < 3 { fail .Division }
+    let squares: f64 = 0.0
+    for (x, y) in pairs.points {
+        let residual = pairs.y.distance(y) - slope * pairs.x.distance(x)
+        squares += residual * residual
+    }
+    (squares / (pairs.points.len() - 2).to_f64()).sqrt()
+}
+
+fn Call.pairs(c: Call, first: u64) -> Pairs fails { Fault, Stop } {
+    let ys = c.range(first)?
+    let xs = c.range(first + 1)?
+    if !xs.block.is_same_size(ys.block) { fail Fault.Missing }
+    let pairs = Pairs {}
+    for index in 0..xs.block.len() {
+        let y = c.scope.read(ys, index)?
+        if c.scope.read(xs, index)? is .Number(x) && y is .Number(y) { pairs.add(x, y) }
+    }
+    pairs
+}
+
+fn Call.sum_of_products(c: Call) -> f64 fails { Fault, Stop } {
+    let ranges = [c.range(index)? for index in 0..c.arguments.len()]
+    for range in ranges {
+        if !range.block.is_same_size(ranges[0].block) { fail Fault.Value }
+    }
+    let total: f64 = 0.0
+    for index in 0..ranges[0].block.len() {
+        let term: f64 = 1.0
+        for range in ranges { term *= if c.scope.read(range, index)? is .Number(number) { number } else { 0.0 } }
+        total += term
+    }
+    total
+}

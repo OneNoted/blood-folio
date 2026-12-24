@@ -1,0 +1,84 @@
+namespace folio
+
+priv const MAX_READS: u64 = 100_000
+
+struct Call {
+    scope: view Scope
+    arguments: [NodeId]
+}
+
+@derive(Copy, Eq)
+enum Source { Argument, Cell }
+
+fn Call.has(c: Call, index: u64) -> bool { index < c.arguments.len() }
+
+fn Call.value(c: Call, index: u64) -> Value fails { Fault, Stop } { c.scope.value(c.arguments[index])? }
+
+fn Call.outcome(c: Call, index: u64) -> Result<Value, Fault> fails { Fault, Stop } {
+    try { .Ok(c.value(index)?) } catch {
+        Stop.Wait { range, index } => fail Stop.Wait { range, index },
+        Stop.Loop(place) => fail Stop.Loop(place),
+        fault => if fault.is_fatal() { fail fault } else { .Err(fault) },
+    }
+}
+
+fn Call.number(c: Call, index: u64) -> f64 fails { Fault, Stop } { c.value(index)?.to_number()? }
+
+fn Call.number_or(c: Call, index: u64, default: f64) -> f64 fails { Fault, Stop } {
+    if c.has(index) { c.number(index)? } else { default }
+}
+
+fn Call.logical(c: Call, index: u64) -> bool fails { Fault, Stop } { c.value(index)?.to_logical()? }
+
+fn Call.text(c: Call, index: u64) -> str fails { Fault, Stop } { c.value(index)?.to_text() }
+
+fn Call.whole(c: Call, index: u64) -> i64 fails { Fault, Stop } {
+    let number = c.number(index)?
+    if number.abs() > 2_147_483_647.0 { fail Fault.Number }
+    number.to_i64()
+}
+
+fn Call.size(c: Call, index: u64, least: u64, default: u64) -> u64 fails { Fault, Stop } {
+    if !c.has(index) { return default }
+    let number = c.number(index)?
+    if number < least.to_f64() { fail Fault.Value }
+    std.num.min(number.to_u64(), MAX_TEXT + 1)
+}
+
+fn Call.date(c: Call, index: u64) -> u64 fails { Fault, Stop } { date_of(c.value(index)?)? }
+
+fn Call.range(c: Call, index: u64) -> Range fails { Fault } {
+    let range = c.scope.range(c.arguments[index])?
+    if range.block.len() > MAX_READS { fail .Limit }
+    range
+}
+
+fn Call.block(c: Call, index: u64) -> Block fails { Fault } { c.scope.range(c.arguments[index])?.block }
+
+fn Call.each<E>(
+    c: Call, from: u64, to: u64, visit: (Result<Value, Fault>, Source) -> () fails E,
+) fails { Fault, Stop, E } {
+    let reads: u64 = 0
+    for id in c.arguments[from..to] {
+        match c.scope.reference(id)? {
+            .Some(range) => {
+                reads += range.block.len()
+                if reads > MAX_READS { fail Fault.Limit }
+                for index in 0..range.block.len() { visit(c.scope.peek(range, index)?, .Cell)? }
+            }
+            .None => visit(.Ok(c.scope.value(id)?), .Argument)?,
+        }
+    }
+}
+
+fn Call.numbers(c: Call, from: u64, to: u64) -> Vec<f64> fails { Fault, Stop } {
+    let numbers: Vec<f64> = []
+    c.each<Fault>(from, to) { item, origin =>
+        match settled(item)? {
+            .Number(number) => numbers.push(number),
+            .Blank => (),
+            value => if origin is .Argument { numbers.push(value.to_number()?) },
+        }
+    }?
+    numbers
+}

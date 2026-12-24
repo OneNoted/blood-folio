@@ -1,0 +1,87 @@
+namespace folio
+
+pub struct Table { pub rows: Vec<Vec<str>> }
+
+@derive(Copy, Eq, std.Json, cli.Value)
+@std.Json(rename_all: "snake_case")
+pub enum Reading { Auto, Text, Formulas }
+
+pub fn Table.from_text(text: str, separator: u8) -> Table fails { Error } {
+    let options = csv.Options { delimiter: separator, strict_quotes: true, max_fields_per_row: COLUMNS }
+    let cursor = csv.Cursor.new(csv.bom_len(text), 1)
+    let record = csv.OwnedRecord.new()
+    let rows: Vec<Vec<str>> = []
+    let fields: u64 = 0
+    while (cursor.next_record(text, options, mut record) catch { cause => fail damaged_table(cause) }) is .Some(_) {
+        let row: Vec<str> = []
+        for i in 0..std.num.max(record.len(), 1) {
+            row.push(if i < record.len() { std.bytes.to_str(record.field(i)) ?? fail damaged("table", "not UTF-8 text") } else { "" })
+        }
+        fields += row.len()
+        if fields > MAX_CELLS { fail .Limit { what: "fields in a table", most: MAX_CELLS } }
+        rows.push(move row)
+    }
+    Table { rows }
+}
+
+priv fn damaged(part: str, problem: str) -> Error { .Damaged { part: part.clone(), problem: problem.clone() } }
+
+priv fn damaged_table(cause: csv.Error) -> Error {
+    match cause {
+        .UnclosedQuote { line, .. } => damaged("line $line", "a quoted field never ends"),
+        .BareQuote { line, .. } => damaged("line $line", "a quote inside a field without quotes"),
+        .TrailingAfterQuote { line, .. } => damaged("line $line", "text after a closing quote"),
+        .FieldTooLarge { line, .. } => damaged("line $line", "a field is too long"),
+        .TooManyFields { line, .. } => damaged("line $line", "more fields than the grid has columns"),
+    }
+}
+
+pub fn Book.from_table(table: Table, reading: Reading) -> Book fails { Error } {
+    let book = Book.new()
+    let _ = book.paste("A1", table, reading)?
+    book
+}
+
+pub fn Book.paste(mut book: Book, reference: str, table: Table, reading: Reading) -> Impact fails { Error } {
+    let start = book.place(reference)?
+    let cells: Vec<Cell> = []
+    for y in 0..table.rows.len() {
+        for x in 0..table.rows[y].len() {
+            let at = Point { column: start.at.column + x, row: start.at.row + y }
+            if at.column > COLUMNS || at.row > ROWS { fail .OffGrid(reference.clone()) }
+            let place = Place { tab: start.tab, at }
+            let input = reading.input(table.rows[y][x])
+            cells.push(try { Cell.parse(place, book.read_moment(place, input)?)? } catch { cause => fail cause.within(at.name()) })
+        }
+    }
+    book.write(move cells)?
+}
+
+priv fn Reading.input(reading: Reading, field: str) -> str {
+    match reading {
+        _ if field.is_empty() => "",
+        .Formulas => field.clone(),
+        .Text => literal_input(field),
+        .Auto => if is_plain_input(field) { field.clone() } else { literal_input(field) },
+    }
+}
+
+priv fn is_plain_input(field: str) -> bool {
+    if field.trim_view() != field || field.starts_with("'") || field.starts_with("=") { return false }
+    match Value.from_input(field) {
+        .Ok(.Logical(_)) => true,
+        .Ok(.Number(_)) => !is_identifier(field),
+        _ => false,
+    }
+}
+
+priv fn is_identifier(number: str) -> bool {
+    let from: u64 = if number.starts_with("-") || number.starts_with("+") { 1 } else { 0 }
+    let whole = digits_end(number, from) - from
+    let digits: u64 = 0
+    for i in from..number.len() {
+        if (number.byte(i) | 32) == 'e' { break }
+        if std.text.is_ascii_digit(number.byte(i)) { digits += 1 }
+    }
+    (whole > 1 && number.byte(from) == '0') || digits > 15
+}

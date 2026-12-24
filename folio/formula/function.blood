@@ -1,0 +1,213 @@
+namespace folio
+
+priv const MANY: u64 = 255
+
+@derive(Copy, Eq, std.arena.Ordinal)
+pub enum Function {
+    Abs, And, AveDev, Average, AverageIf, AverageIfs, Ceiling, Choose, Clean, Column, Columns, Concat, Concatenate,
+    Correl, Count, CountA, CountBlank, CountIf, CountIfs, Covar, Date, DateValue, Day, Days, DevSq, EDate, EoMonth,
+    Exact, Exp, False, Find, Floor, Forecast, Fv, GeoMean, HarMean, HLookup, Hour, If, IfError, IfNa, Ifs, Index,
+    Int, Intercept, Ipmt, Irr, IsBlank, IsErr, IsError, IsLogical, IsNa, IsNumber, IsText, Large, Left, Len, Ln,
+    Log, Log10, Lower, Match, Max, MaxIfs, Median, Mid, Min, MinIfs, Minute, Mirr, Mod, Mode, Month, Na,
+    NetworkDays, Not, Nper, Npv, Or, Pearson, Percentile, Pi, Pmt, Power, Ppmt, Product, Pv, Quartile, Rank, Rate,
+    Replace, Rept, Right, Round, RoundDown, RoundUp, Row, Rows, Rsq, Search, Second, Sign, Slope, Small, Sqrt,
+    Stdev, StdevP, Steyx, Substitute, Sum, SumIf, SumIfs, SumProduct, Switch, TextJoin, Time, TimeValue, Trim,
+    TrimMean, True, Trunc, Unichar, Unicode, Upper, Value, Var, VarP, VLookup, Weekday, Workday, XLookup, Xor, Year
+}
+
+@derive(Copy, Eq, std.Json)
+enum Origin { Excel2007, Excel2013, Excel2019 }
+
+@derive(std.Json)
+pub struct Signature {
+    pub name: str
+    pub arguments: str
+    pub purpose: str
+    pub example: str
+    least: u64
+    most: u64
+    origin: Origin
+}
+
+pub fn Function.signature(function: Function) -> Signature { DIRECTORY[function.index()].clone() }
+
+pub fn Function.name(function: Function) -> str { DIRECTORY[function.index()].name.clone() }
+
+pub fn Function.from_name(name: str) -> Option<Function> {
+    let low: u64 = 0
+    let high = DIRECTORY.len()
+    while low < high {
+        let middle = (low + high) / 2
+        match DIRECTORY[middle].name.cmp(name) {
+            .Equal => return .Some(Function.of(middle)),
+            .Less => low = middle + 1,
+            .Greater => high = middle,
+        }
+    }
+    .None
+}
+
+fn Function.accepts(function: Function, arguments: u64) -> bool {
+    arguments >= DIRECTORY[function.index()].least && arguments <= DIRECTORY[function.index()].most
+}
+
+pub fn functions_about(topic: str) -> Vec<Signature> {
+    let words = topic.trim().ascii_upper_str()
+    let found: Vec<Signature> = []
+    for signature in DIRECTORY {
+        if signature.name.contains(words) || signature.purpose.ascii_upper_str().contains(words) { found.push(signature.clone()) }
+    }
+    found
+}
+
+priv fn row(name: str, arguments: str, least: u64, most: u64, purpose: str, example: str) -> Signature {
+    dated(.Excel2007, name, arguments, least, most, purpose, example)
+}
+
+priv fn dated(origin: Origin, name: str, arguments: str, least: u64, most: u64, purpose: str, example: str) -> Signature {
+    Signature {
+        name: name.clone()
+        arguments: arguments.clone()
+        purpose: purpose.clone()
+        example: "=$name($example)"
+        least
+        most
+        origin
+    }
+}
+
+priv const DIRECTORY: [Signature; 133] = [
+    row("ABS", "number", 1, 1, "Drop the sign of a number.", "-3"),
+    row("AND", "condition, …", 1, MANY, "Require every logical input to be true.", "A1>0,B1>0"),
+    row("AVEDEV", "number, …", 1, MANY, "Average absolute deviations from the mean.", "A1:A4"),
+    row("AVERAGE", "number, …", 1, MANY, "Compute the arithmetic mean.", "A1:A4"),
+    row("AVERAGEIF", "range, criterion, [average range]", 2, 3, "Average rows passing one condition.", "A1:A4,\">2\",B1:B4"),
+    row("AVERAGEIFS", "average range, range, criterion, …", 3, MANY, "Average rows passing all conditions.", "B1:B4,A1:A4,\">2\""),
+    row("CEILING", "number, [step]", 1, 2, "Round up to a multiple of a step.", "7.2,5"),
+    row("CHOOSE", "index, value, …", 2, MANY, "Evaluate the selected alternative only.", "2,\"red\",\"blue\""),
+    row("CLEAN", "text", 1, 1, "Remove ASCII control characters.", "\"A\"&UNICHAR(9)&\"B\""),
+    row("COLUMN", "[reference]", 0, 1, "Return the first column number or the current column.", "D5"),
+    row("COLUMNS", "range", 1, 1, "Count columns in a rectangle.", "A2:C8"),
+    dated(.Excel2019, "CONCAT", "value, …", 1, MANY, "Join values or ranges without a delimiter.", "A1:B2"),
+    row("CONCATENATE", "value, …", 1, MANY, "Combine scalar values into text.", "\"Gate \",2"),
+    row("CORREL", "range, other", 2, 2, "Calculate the linear correlation coefficient.", "A1:A4,B1:B4"),
+    row("COUNT", "value, …", 1, MANY, "Count numeric observations.", "A1:A4"),
+    row("COUNTA", "value, …", 1, MANY, "Count populated cells, including errors.", "A1:A4"),
+    row("COUNTBLANK", "range", 1, 1, "Count blank cells and empty strings.", "A1:A4"),
+    row("COUNTIF", "range, criterion", 2, 2, "Count entries matching a condition or pattern.", "A1:A4,\">2\""),
+    row("COUNTIFS", "range, criterion, …", 2, MANY, "Count rows passing all conditions.", "A1:A4,\">2\",B1:B4,\"<10\""),
+    row("COVAR", "range, other", 2, 2, "Calculate population covariance.", "A1:A4,B1:B4"),
+    row("DATE", "year, month, day", 3, 3, "Construct a date serial.", "2028,2,29"),
+    row("DATEVALUE", "text", 1, 1, "Parse an ISO date.", "\"2028-02-29\""),
+    row("DAY", "date", 1, 1, "Extract the day of the month.", "DATE(2028,2,29)"),
+    dated(.Excel2013, "DAYS", "end, start", 2, 2, "Count the days between two dates.", "DATE(2028,3,1),DATE(2028,2,1)"),
+    row("DEVSQ", "number, …", 1, MANY, "Sum squared deviations from the mean.", "A1:A4"),
+    row("EDATE", "date, months", 2, 2, "Move a date by whole months.", "DATE(2028,1,31),1"),
+    row("EOMONTH", "date, months", 2, 2, "Find the last day of the target month.", "DATE(2028,1,1),1"),
+    row("EXACT", "text, other", 2, 2, "Compare two strings with matching case.", "\"Key\",\"key\""),
+    row("EXP", "number", 1, 1, "Raise e to a power.", "1"),
+    row("FALSE", "", 0, 0, "Return logical false.", ""),
+    row("FIND", "needle, text, [start]", 2, 3, "Find a literal with matching case.", "\"-\",\"AB-7\""),
+    row("FLOOR", "number, [step]", 1, 2, "Round down to a multiple of a step.", "7.2,5"),
+    row("FORECAST", "x, known y, known x", 3, 3, "Predict a value by linear regression.", "5,B1:B4,A1:A4"),
+    row("FV", "rate, periods, payment, [present], [due]", 3, 5, "Calculate a future balance after regular payments.", "4%/12,24,-150"),
+    row("GEOMEAN", "number, …", 1, MANY, "Compute the geometric mean of positive numbers.", "A1:A4"),
+    row("HARMEAN", "number, …", 1, MANY, "Compute the harmonic mean of positive numbers.", "A1:A4"),
+    row("HLOOKUP", "key, range, row, [approximate]", 3, 4, "Search across the first row. Use FALSE for exact matches.", "1,A1:B4,2,FALSE"),
+    row("HOUR", "time", 1, 1, "Extract the hour on a 24-hour clock.", "TIME(12,30,0)"),
+    row("IF", "condition, yes, [no]", 2, 3, "Evaluate one branch according to the condition.", "A1>5,\"high\",\"low\""),
+    row("IFERROR", "value, fallback", 2, 2, "Replace an ordinary error with a fallback.", "1/0,0"),
+    dated(.Excel2013, "IFNA", "value, fallback", 2, 2, "Replace only #N/A with a fallback.", "MATCH(9,A1:A4,0),0"),
+    dated(.Excel2019, "IFS", "condition, value, …", 2, MANY, "Return the value of the first condition that holds.", "A1>2,\"many\",TRUE,\"few\""),
+    row("INDEX", "range, row, [column]", 2, 3, "Read a value at a one-based position.", "A1:B4,2,2"),
+    row("INT", "number", 1, 1, "Round down to a whole number.", "-2.5"),
+    row("INTERCEPT", "known y, known x", 2, 2, "Fit a line and evaluate it at zero.", "B1:B4,A1:A4"),
+    row("IPMT", "rate, period, periods, present, [future], [due]", 4, 6, "Find the interest part of a regular payment.", "5%/12,1,24,4000"),
+    row("IRR", "flows, [guess]", 1, 2, "Find a periodic rate balancing inflows and outflows.", "D1:D3,10%"),
+    row("ISBLANK", "value", 1, 1, "Test for an empty cell.", "C2"),
+    row("ISERR", "value", 1, 1, "Test for an error other than #N/A.", "1/0"),
+    row("ISERROR", "value", 1, 1, "Test for an ordinary error.", "1/0"),
+    row("ISLOGICAL", "value", 1, 1, "Test for a boolean.", "TRUE"),
+    row("ISNA", "value", 1, 1, "Test for #N/A.", "NA()"),
+    row("ISNUMBER", "value", 1, 1, "Test whether a value is numeric.", "A1"),
+    row("ISTEXT", "value", 1, 1, "Test whether a value is text.", "\"blue\""),
+    row("LARGE", "range, k", 2, 2, "Find the kth largest value.", "A1:A4,2"),
+    row("LEFT", "text, [count]", 1, 2, "Take characters from the start.", "\"AB-7\",2"),
+    row("LEN", "text", 1, 1, "Count Unicode scalar values.", "\"Folio\""),
+    row("LN", "number", 1, 1, "Take the natural logarithm.", "10"),
+    row("LOG", "number, [base]", 1, 2, "Take a logarithm, to base 10 unless told otherwise.", "8,2"),
+    row("LOG10", "number", 1, 1, "Take the logarithm to base 10.", "1000"),
+    row("LOWER", "text", 1, 1, "Convert characters to lowercase.", "\"North\""),
+    row("MATCH", "key, vector, [mode]", 2, 3, "Find a position. Use 0 for an exact match.", "2,A1:A4,0"),
+    row("MAX", "number, …", 1, MANY, "Return the largest number.", "A1:A4"),
+    dated(.Excel2019, "MAXIFS", "value range, range, criterion, …", 3, MANY, "Find the largest value in rows passing all conditions.", "B1:B4,A1:A4,\">2\""),
+    row("MEDIAN", "number, …", 1, MANY, "Find the middle value of sorted data.", "A1:A4"),
+    row("MID", "text, start, count", 3, 3, "Extract text from a one-based position.", "\"AB-7\",2,2"),
+    row("MIN", "number, …", 1, MANY, "Return the smallest number.", "A1:A4"),
+    dated(.Excel2019, "MINIFS", "value range, range, criterion, …", 3, MANY, "Find the smallest value in rows passing all conditions.", "B1:B4,A1:A4,\">2\""),
+    row("MINUTE", "time", 1, 1, "Extract the minute of the hour.", "TIME(12,30,0)"),
+    row("MIRR", "flows, cost, reinvestment", 3, 3, "Find modified return for both inflows and outflows.", "D1:D3,5%,4%"),
+    row("MOD", "number, divisor", 2, 2, "Find the remainder, with the sign of the divisor.", "7,3"),
+    row("MODE", "number, …", 1, MANY, "Find the lowest most frequent repeated value.", "1,2,2,3"),
+    row("MONTH", "date", 1, 1, "Extract the month number.", "DATE(2028,2,29)"),
+    row("NA", "", 0, 0, "Return the missing-value error #N/A.", ""),
+    row("NETWORKDAYS", "start, end, [holidays]", 2, 3, "Count weekdays including both endpoints.", "DATE(2028,2,1),DATE(2028,2,29)"),
+    row("NOT", "condition", 1, 1, "Reverse a logical value.", "FALSE"),
+    row("NPER", "rate, payment, present, [future], [due]", 3, 5, "Find how many periods a payment plan needs.", "5%/12,-200,4000"),
+    row("NPV", "rate, flow, …", 2, MANY, "Discount periodic cash flows starting one period ahead.", "5%,100,200,300"),
+    row("OR", "condition, …", 1, MANY, "Require at least one true input.", "A1>0,B1>0"),
+    row("PEARSON", "range, other", 2, 2, "Calculate Pearson correlation.", "A1:A4,B1:B4"),
+    row("PERCENTILE", "range, fraction", 2, 2, "Interpolate an inclusive percentile.", "A1:A4,90%"),
+    row("PI", "", 0, 0, "Return the ratio of a circle's circumference to its diameter.", ""),
+    row("PMT", "rate, periods, present, [future], [due]", 3, 5, "Find the signed payment for each period.", "5%/12,24,4000"),
+    row("POWER", "number, exponent", 2, 2, "Raise a number to a power.", "2,10"),
+    row("PPMT", "rate, period, periods, present, [future], [due]", 4, 6, "Find the principal part of a regular payment.", "5%/12,1,24,4000"),
+    row("PRODUCT", "number, …", 1, MANY, "Multiply numeric observations.", "2,3,4"),
+    row("PV", "rate, periods, payment, [future], [due]", 3, 5, "Discount regular payments and a final balance.", "5%/12,24,-200"),
+    row("QUARTILE", "range, index", 2, 2, "Choose a quartile with an index from 0 to 4.", "A1:A4,3"),
+    row("RANK", "value, range, [order]", 2, 3, "Find rank. Use 1 for ascending order.", "2,A1:A4"),
+    row("RATE", "periods, payment, present, [future], [due], [guess]", 3, 6, "Infer the periodic rate for a payment plan.", "12,-90,1000"),
+    row("REPLACE", "text, start, count, new text", 4, 4, "Replace a span of characters.", "\"AB-7\",4,1,\"8\""),
+    row("REPT", "text, count", 2, 2, "Repeat text a whole number of times.", "\"+\",3"),
+    row("RIGHT", "text, [count]", 1, 2, "Take characters from the end.", "\"AB-7\""),
+    row("ROUND", "number, digits", 2, 2, "Round halves away from zero.", "123.456,2"),
+    row("ROUNDDOWN", "number, digits", 2, 2, "Round towards zero.", "2.49,1"),
+    row("ROUNDUP", "number, digits", 2, 2, "Round away from zero.", "2.41,1"),
+    row("ROW", "[reference]", 0, 1, "Return the first row number or the current row.", "D5"),
+    row("ROWS", "range", 1, 1, "Count rows in a rectangle.", "A2:C8"),
+    row("RSQ", "known y, known x", 2, 2, "Compute squared correlation.", "B1:B4,A1:A4"),
+    row("SEARCH", "pattern, text, [start]", 2, 3, "Find a case-insensitive wildcard match.", "\"b?\",\"AB-7\""),
+    row("SECOND", "time", 1, 1, "Extract the second of the minute.", "TIME(12,30,45)"),
+    row("SIGN", "number", 1, 1, "Return -1, 0 or 1.", "-8"),
+    row("SLOPE", "known y, known x", 2, 2, "Estimate the slope of a fitted line.", "B1:B4,A1:A4"),
+    row("SMALL", "range, k", 2, 2, "Find the kth smallest value.", "A1:A4,2"),
+    row("SQRT", "number", 1, 1, "Take the square root.", "2"),
+    row("STDEV", "number, …", 1, MANY, "Estimate sample standard deviation.", "A1:A4"),
+    row("STDEVP", "number, …", 1, MANY, "Compute population standard deviation.", "A1:A4"),
+    row("STEYX", "known y, known x", 2, 2, "Estimate the standard error of a linear fit.", "B1:B4,A1:A4"),
+    row("SUBSTITUTE", "text, old, new, [instance]", 3, 4, "Replace literal matches or a selected occurrence.", "\"AA-BB\",\"-\",\"/\""),
+    row("SUM", "number, …", 1, MANY, "Add numbers and ranges.", "A1:A4,10"),
+    row("SUMIF", "range, criterion, [sum range]", 2, 3, "Sum rows passing one condition.", "A1:A4,\">2\",B1:B4"),
+    row("SUMIFS", "sum range, range, criterion, …", 3, MANY, "Sum rows passing all conditions.", "B1:B4,A1:A4,\">2\""),
+    row("SUMPRODUCT", "range, …", 1, MANY, "Multiply matching entries and sum the products.", "A1:A4,B1:B4"),
+    dated(.Excel2019, "SWITCH", "value, match, result, …, [default]", 3, MANY, "Return the result beside the first equal value.", "A1,1,\"one\",\"other\""),
+    dated(.Excel2019, "TEXTJOIN", "delimiter, skip empty, value, …", 3, MANY, "Join values and ranges in row-major order.", "\", \",TRUE,A1:B2"),
+    row("TIME", "hour, minute, second", 3, 3, "Convert clock fields to a fraction of a day.", "12,30,0"),
+    row("TIMEVALUE", "text", 1, 1, "Parse a 24-hour time string.", "\"12:30\""),
+    row("TRIM", "text", 1, 1, "Collapse runs of ordinary spaces.", "\"  Gate   B \""),
+    row("TRIMMEAN", "range, fraction", 2, 2, "Average after dropping equal tails.", "A1:A4,50%"),
+    row("TRUE", "", 0, 0, "Return logical true.", ""),
+    row("TRUNC", "number, [digits]", 1, 2, "Cut off decimals.", "2.99"),
+    dated(.Excel2013, "UNICHAR", "code", 1, 1, "Convert a code point to text.", "197"),
+    dated(.Excel2013, "UNICODE", "text", 1, 1, "Read the first Unicode code point.", "\"Å\""),
+    row("UPPER", "text", 1, 1, "Convert characters to uppercase.", "\"North\""),
+    row("VALUE", "text", 1, 1, "Parse decimal or percentage text.", "\"12.5%\""),
+    row("VAR", "number, …", 1, MANY, "Estimate sample variance.", "A1:A4"),
+    row("VARP", "number, …", 1, MANY, "Compute population variance.", "A1:A4"),
+    row("VLOOKUP", "key, range, column, [approximate]", 3, 4, "Search down the first column. Use FALSE for exact matches.", "2,A1:B4,2,FALSE"),
+    row("WEEKDAY", "date, [mode]", 1, 2, "Number weekdays. Mode 2 starts with Monday as 1.", "DATE(2028,2,29),2"),
+    row("WORKDAY", "start, days, [holidays]", 2, 3, "Move by business days.", "DATE(2028,2,1),4"),
+    dated(.Excel2019, "XLOOKUP", "key, search range, result range, [if missing]", 3, 4, "Find a key in one range and return the entry beside it in another.", "2,A1:A4,B1:B4"),
+    dated(.Excel2013, "XOR", "condition, …", 1, MANY, "Test whether an odd number of inputs is true.", "TRUE,FALSE"),
+    row("YEAR", "date", 1, 1, "Extract the calendar year.", "DATE(2028,2,29)")
+]

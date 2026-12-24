@@ -1,0 +1,73 @@
+namespace folio
+
+@derive(Copy)
+priv struct SortKey { column: u64, descending: bool }
+
+priv struct SortRow { row: u64, results: Vec<Result<Value, Fault>> }
+
+priv fn sort_keys(text: str, block: Block) -> Vec<SortKey> fails { Error } {
+    let keys: Vec<SortKey> = []
+    for word in text.split_whitespace() {
+        let descending = word.starts_with("-")
+        let name = if descending || word.starts_with("+") { word[1..].clone() } else { word.clone() }
+        let column = (Address.from_str("${name}1") ?? Address { at: Point { column: 0, row: 1 } }).at.column
+        if column < block.left || column > block.right {
+            fail expected("a column from ${column_name(block.left)} to ${column_name(block.right)}", name)
+        }
+        if keys.any({ key => key.column == column }) { fail expected("each column once", name) }
+        keys.push(SortKey { column, descending })
+    }
+    if keys.is_empty() { fail expected("columns to sort by, such as A -D", text) }
+    keys
+}
+
+priv fn SortKey.order(key: SortKey, a: Result<Value, Fault>, b: Result<Value, Fault>) -> Ordering {
+    match (a, b) {
+        (.Ok(.Blank), .Ok(.Blank)) => .Equal,
+        (.Ok(.Blank), _) => .Greater,
+        (_, .Ok(.Blank)) => .Less,
+        (.Err(x), .Err(y)) => x.name().cmp(y.name()),
+        (.Err(_), _) => .Greater,
+        (_, .Err(_)) => .Less,
+        (.Ok(x), .Ok(y)) => if key.descending { y.compare(x) } else { x.compare(y) },
+    }
+}
+
+priv fn order_rows(a: SortRow, b: SortRow, keys: [SortKey]) -> Ordering {
+    for i in 0..keys.len() {
+        let order = keys[i].order(a.results[i], b.results[i])
+        if !(order is .Equal) { return order }
+    }
+    a.row.cmp(b.row)
+}
+
+fn Book.sort(mut book: Book, text: str, by: str) fails { Error } {
+    let range = book.range(text)?
+    check_size(range)?
+    let keys = sort_keys(by, range.block)?
+    let rows: Vec<SortRow> = []
+    for row in range.block.top..=range.block.bottom {
+        let results: Vec<Result<Value, Fault>> = []
+        for key in keys {
+            let place = Place { tab: range.tab, at: Point { column: key.column, row } }
+            let result = book.result(place)
+            if result is .Err(fault) && fault.is_fatal() { fail .Circular(book.place_name(place)) }
+            results.push(move result)
+        }
+        rows.push(SortRow { row, results })
+    }
+    rows.sort_by { a, b => order_rows(a, b, keys) }
+    let target = Vec.filled(rows.len(), 0u64)
+    for i in 0..rows.len() { target[rows[i].row - range.block.top] = range.block.top + i }
+    let next = Book { sheets: book.sheets.clone(), names: book.names.clone() }
+    let moved: Vec<Place> = []
+    for cell in book.cells {
+        if !cell.is_kept() { continue }
+        let place = cell.place
+        if range.contains(place) { place.at.row = target[place.at.row - range.block.top] }
+        if place != cell.place { moved.push(place) }
+        next.insert(cell.restored(place, cell.moved_input(place.at))?)?
+    }
+    for place in moved { next.check_rule(place)? }
+    book = move next
+}

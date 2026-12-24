@@ -1,0 +1,91 @@
+namespace folio
+
+@derive(std.Json)
+pub struct Reach {
+    pub source: str
+    pub total: u64
+    pub direct: u64
+    pub feedback: bool
+    pub entries: Vec<Reader> = []
+}
+
+@derive(std.Json)
+pub struct Reader {
+    pub address: str
+    pub via: str
+    pub distance: u64
+}
+
+pub fn Book.reach(mut book: Book, reference: str, skip: u64) -> Reach fails { Error } {
+    let place = book.place(reference)?
+    let visits = book.walk([place])
+    let reach = Reach {
+        source: book.place_name(place)
+        total: visits.len() - 1
+        direct: visits.count({ visit => visit.distance == 1 })
+        feedback: book.feedback(visits, place).is_some()
+    }
+    for i in skip + 1..std.num.max(std.num.min(visits.len(), skip + 1 + PAGE), skip + 1) {
+        reach.entries.push(Reader {
+            address: book.place_name(visits[i].place)
+            via: book.place_name(visits[visits[i].from].place)
+            distance: visits[i].distance
+        })
+    }
+    reach
+}
+
+priv fn Book.feedback(book: Book, visits: [Visit], root: Place) -> Option<u64> {
+    let inputs = book.inputs(book.slot(root)?)
+    for i in 0..visits.len() {
+        for range in inputs {
+            if range.contains(visits[i].place) { return .Some(i) }
+        }
+    }
+    .None
+}
+
+pub fn Book.path(mut book: Book, from: str, to: str) -> Vec<str> fails { Error } {
+    let start = book.place(from)?
+    let end = book.place(to)?
+    let visits = book.walk([start])
+    let path: Vec<str> = []
+    let at = if start == end {
+        path.push(book.place_name(end))
+        book.feedback(visits, start) ?? return []
+    } else {
+        visits.find_index({ visit => visit.place == end }) ?? return []
+    }
+    while at > 0 {
+        path.push(book.place_name(visits[at].place))
+        at = visits[at].from
+    }
+    path.push(book.place_name(start))
+    path.reverse()
+    path
+}
+
+pub fn Book.inputs_of(book: Book, reference: str) -> Vec<str> fails { Error } {
+    let slot = book.slot(book.place(reference)?) ?? return []
+    let names: Vec<str> = []
+    for range in book.inputs(slot) {
+        let name = book.range_name(range)
+        if !names.contains(name) { names.push(name) }
+    }
+    names
+}
+
+pub fn Book.dependents_of(mut book: Book, reference: str) -> Vec<str> fails { Error } {
+    let place = book.place(reference)?
+    let readers = book.readers(place)
+    [book.place_name(book.cells[slot].place) for slot in readers]
+}
+
+pub fn Reach.to_text(reach: Reach) -> str {
+    let text = "${reach.source} feeds ${reach.total} formulas, ${reach.direct} of them directly\n"
+    if reach.feedback { text.push("${reach.source} also depends on itself\n") }
+    for entry in reach.entries {
+        text.push(if entry.distance == 1 { "${entry.address}\n" } else { "${entry.address}  after ${entry.distance} steps, through ${entry.via}\n" })
+    }
+    text
+}
