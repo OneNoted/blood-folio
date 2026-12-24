@@ -7,6 +7,9 @@ test "Formats round for display and leave the value alone" {
     assert Format.Percent.label(.Ok(.Number(0.125))) == "12.50%"
     assert Format.Integer.label(.Ok(.Number(-2000.5))) == "-2,001"
     assert Format.Money.label(.Err(.Division)) == "#DIV/0!"
+    assert Format.General.label(.Ok(.Number(0.1 + 0.2))) == "0.3"
+    assert Format.General.label(.Ok(.Number(-2.0 / 3.0))) == "-0.666666666666667"
+    assert Format.General.label(.Ok(.Number(1234567890123456.0))) == "1234567890123456"
     assert Format.Money.label(.Ok(.Number(1e30))) == "1E+30"
 }
 

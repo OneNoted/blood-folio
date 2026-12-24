@@ -38,7 +38,7 @@ fn Style.to_str(style: Style) -> str {
 pub fn Format.label(format: Format, result: Result<Value, Fault>) -> str {
     let .Ok(.Number(number)) = result else { return result_text(result) }
     match format {
-        .General => number_text(number),
+        .General => number_text(brief(number)),
         .Integer => fixed_text(number, 0) ?? number_text(number),
         .Decimal => fixed_text(number, 2) ?? number_text(number),
         .Percent => if fixed_text(number * 100.0, 2) is .Some(text) { "$text%" } else { number_text(number) },
@@ -48,6 +48,11 @@ pub fn Format.label(format: Format, result: Result<Value, Fault>) -> str {
         },
         .Date | .Time | .Datetime => moment_label(number, format) ?? "#####",
     }
+}
+
+priv fn brief(number: f64) -> f64 {
+    if number.trunc() == number { return number }
+    std.num.parse_f64(std.text.fmt_f64_sci(number, 14)) ?? number
 }
 
 priv fn fixed_text(number: f64, places: u64) -> Option<str> {
