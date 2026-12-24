@@ -1,6 +1,7 @@
 namespace folio
 
 pub const MAX_TEXT: u64 = 32_768
+priv const SMALLEST_PLAIN: u64 = 9
 
 pub enum Value {
     Blank
@@ -56,17 +57,22 @@ pub fn number_text(number: f64) -> str {
     let text = ""
     text.push_f64_shortest_compact(number)
     let mark = text.find("e") ?? return text
-    let sign = if text[mark + 1..].starts_with("-") { "" } else { "+" }
-    "${text[..mark]}E$sign${text[mark + 1..]}"
+    if !text[mark + 1..].starts_with("-") { return "${text[..mark]}E+${text[mark + 1..]}" }
+    let places = std.num.parse_u64(text[mark + 2..]) ?? return text
+    if places > SMALLEST_PLAIN { return "${text[..mark]}E-$places" }
+    let digits = text[..mark].clone().replace("-", "").replace(".", "")
+    let sign = if number < 0.0 { "-" } else { "" }
+    "${sign}0.${"0".repeat(places - 1)}$digits"
 }
 
 fn parse_number(text: str) -> Option<f64> {
-    let percent = text.ends_with("%")
-    let digits: view str = if percent { text[..text.len() - 1] } else { text[..] }
-    let end = digits.len()
-    if end == 0 || !(std.text.is_ascii_digit(digits.byte(end - 1)) || digits.ends_with(".")) { return .None }
-    let number = std.num.parse_f64(digits) ?? return .None
-    .Some(if percent { number / 100.0 } else { number })
+    if text.ends_with("%") { return .Some(parse_decimal(text[..text.len() - 1])? / 100.0) }
+    parse_decimal(text)
+}
+
+fn parse_decimal(text: str) -> Option<f64> {
+    let is_word = text.is_empty() || !(std.text.is_ascii_digit(text.byte(text.len() - 1)) || text.ends_with("."))
+    if is_word { .None } else { (try std.num.parse_f64(text)).ok() }
 }
 
 pub fn counted(number: u64, thing: str) -> str {
@@ -93,7 +99,7 @@ fn Value.to_number(v: Value) -> f64 fails { Fault } {
         .Number(number) => number,
         .Logical(flag) => if flag { 1.0 } else { 0.0 },
         .Text(text) => {
-            let number = std.num.parse_f64(text.trim_view()) ?? fail .Value
+            let number = parse_decimal(text.trim_view()) ?? fail .Value
             if number.is_finite() { number } else { fail .Number }
         }
     }
@@ -121,7 +127,7 @@ fn Value.is_empty(v: Value) -> bool {
 fn Value.compare(a: Value, b: Value) -> Ordering {
     match (a, b) {
         (.Blank, .Blank) => .Equal,
-        (.Text(x), .Text(y)) => x.ascii_upper_str().cmp(y.ascii_upper_str()),
+        (.Text(x), .Text(y)) => x.upper().cmp(y.upper()),
         (.Text(x), .Blank) => if x.is_empty() { .Equal } else { .Greater },
         (.Blank, .Text(y)) => if y.is_empty() { .Equal } else { .Less },
         (.Blank, _) | (_, .Blank) => compare_numbers(a.to_number() ?? 0.0, b.to_number() ?? 0.0),

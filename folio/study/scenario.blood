@@ -96,7 +96,7 @@ priv fn Book.trial(mut book: Book, target: Place, inputs: [(Place, f64)]) -> Out
 priv fn Series.samples(series: Series) -> Vec<f64> fails { Error } {
     if series.count < 2 || series.count > MAX_SAMPLES { fail expected("2 to $MAX_SAMPLES samples", "${series.count}") }
     let step = (series.last - series.first) / (series.count - 1).to_f64()
-    let samples = [series.first + step * i.to_f64() for i in 0..series.count]
+    let samples = [brief(series.first + step * i.to_f64()) for i in 0..series.count]
     samples[series.count - 1] = series.last
     for i in 1..samples.len() {
         if !samples[i].is_finite() || samples[i] == samples[i - 1] { fail expected("two different ends for ${series.cell}", "") }

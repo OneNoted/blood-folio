@@ -45,6 +45,7 @@ test "Composition functions limit output bytes before growth" {
     assert shown("CONCATENATE(3,\"-\", TRUE, REPT(\"α\",3.8))")? == "3-TRUEααα"
     assert shown("LEN(REPT(\"🐙\",8192))")? == "8192"
     assert shown("CONCATENATE(\"a\",NA())")? == "#N/A"
+    assert shown("CONCATENATE(B1:C2)")? == "#VALUE!" && shown("CONCAT(B1:C2)")? == ""
     for expr in ["REPT(\"🐙\", 8193)", "REPT(\"x\", 1e30)", "CONCATENATE(REPT(\"x\",32768),1)",
                  "SUBSTITUTE(REPT(\"a\", 400),\"a\", REPT(\"a\", 400))", "REPLACE(REPT(\"a\",32768),1,0,1)"] {
         assert shown(expr)? == "#VALUE!"

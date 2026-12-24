@@ -110,7 +110,7 @@ priv fn Criterion.equals(criterion: Criterion, item: Result<Value, Fault>) -> bo
             .Some(pattern) => pattern.matches(text.upper())?,
             .None => text.upper() == wanted,
         },
-        (.Ok(.Text(text)), .Number(wanted)) => (try std.num.parse_f64(text.trim_view())) is .Ok(number) && number == wanted,
+        (.Ok(.Text(text)), .Number(wanted)) => parse_decimal(text.trim_view()) is .Some(number) && number == wanted,
         (.Ok(.Number(number)), .Number(wanted)) => number == wanted,
         (.Ok(.Logical(flag)), .Logical(wanted)) => flag == wanted,
         _ => false,

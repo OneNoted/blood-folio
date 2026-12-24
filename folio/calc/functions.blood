@@ -70,7 +70,7 @@ fn Call.run(c: Call, function: Function) -> Value fails { Fault, Stop } {
         .Search => .Number(find_pattern(c.text(0)?.upper(), c.text(1)?.upper(), c.size(2, 1, 1)?)?.to_f64()),
         .Substitute => text_of(substituted(c.text(0)?, c.text(1)?, c.text(2)?, c.size(3, 1, 0)?)?)?,
         .Rept => text_of(repeated(c.text(0)?, c.size(1, 0, 0)?)?)?,
-        .Concatenate => text_of(c.joined(0, "", false)?)?,
+        .Concatenate => text_of(std.text.join([c.text(index)? for index in 0..given], ""))?,
         .Concat => text_of(c.joined(0, "", false)?)?,
         .TextJoin => text_of(c.joined(2, c.text(0)?, c.logical(1)?)?)?,
         .Value => number_of(plain_number(c.value(0)?)?)?,

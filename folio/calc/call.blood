@@ -15,8 +15,10 @@ fn Call.has(c: Call, index: u64) -> bool { index < c.arguments.len() }
 
 fn Call.value(c: Call, index: u64) -> Value fails { Fault, Stop } { c.scope.value(c.arguments[index])? }
 
-fn Call.outcome(c: Call, index: u64) -> Result<Value, Fault> fails { Fault, Stop } {
-    try { .Ok(c.value(index)?) } catch {
+fn Call.outcome(c: Call, index: u64) -> Result<Value, Fault> fails { Fault, Stop } { c.scope.outcome(c.arguments[index])? }
+
+priv fn Scope.outcome(s: Scope, id: NodeId) -> Result<Value, Fault> fails { Fault, Stop } {
+    try { .Ok(s.value(id)?) } catch {
         Stop.Wait(obstacle) => fail Stop.Wait(obstacle),
         Stop.Loop(obstacle) => fail Stop.Loop(obstacle),
         fault => if fault.is_fatal() { fail fault } else { .Err(fault) },
@@ -67,7 +69,7 @@ fn Call.each<E>(
                 if reads > MAX_READS { fail Fault.Limit }
                 for index in 0..range.block.len() { visit(c.scope.peek(range, index)?, .Cell)? }
             }
-            .None => visit(.Ok(c.scope.value(id)?), .Argument)?,
+            .None => visit(c.scope.outcome(id)?, .Argument)?,
         }
     }
 }

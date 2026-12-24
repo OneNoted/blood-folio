@@ -144,6 +144,29 @@ test "The order of questions does not change the answers" {
     assert first == last && first[0] == "34" && first[7] == "#CYCLE!"
 }
 
+test "Counting accepts errors as arguments, and only sums stop at them" {
+    assert shown("=COUNT(1/0,2,\"x\",\"3\")")? == "2" && shown("=COUNTA(1/0,NA())")? == "2"
+    assert shown("=SUM(1/0,2)")? == "#DIV/0!" && shown("=MIN(NA(),2)")? == "#N/A"
+}
+
+test "Only digits make a number out of text" {
+    for word in ["inf", "nan", "Infinity", "0x10", "1_000", ""] { assert shown("=\"$word\"+1")? == "#VALUE!" }
+    assert shown("=\" 1e2 \"+1")? == "101" && shown("=\"1e999\"+1")? == "#NUM!"
+}
+
+test "Small numbers keep their zeros and large ones get an exponent" {
+    for number in ["0.00001", "-0.00002", "0.000000001", "0.0000000015", "0.00009270418095752575"] {
+        assert shown(number)? == number && shown("$number&\"\"")? == number
+    }
+    assert shown("1.5/10^10")? == "1.5E-10" && shown("10^15")? == "1000000000000000" && shown("-10^16")? == "1E+16"
+}
+
+test "Texts are equal without regard to case in every alphabet" {
+    assert shown("=\"Åre\"=\"åRE\"")? == "TRUE" && shown("=\"é\"<\"Ê\"")? == "TRUE" && shown("=\"ß\"=\"ss\"")? == "FALSE"
+    let b = Book.from_text("A1 Göteborg\nB1 4\nA2 ÅRE\nB2 9\nC1 =VLOOKUP(\"åre\",A1:B2,2,FALSE)")?
+    assert b.text("C1")? == "9"
+}
+
 test "Resource limits pass through a long chain and stay cached" {
     let b = descending_book(90)?
     let _ = b.set("End!A1", "=IFERROR(SUM(B1:B100001),7)")?
