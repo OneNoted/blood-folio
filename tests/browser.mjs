@@ -352,7 +352,7 @@ try {
   await waitFor("document.querySelector('#cell-B24 span')?.textContent==='=3+4'")
   await waitFor("document.querySelector('#address').value==='B24'")
   await edit("Unknown")
-  await waitFor("document.querySelector('#notice').textContent.includes('takes list')")
+  await waitFor("document.querySelector('#notice').textContent.includes('breaks its rule')")
   await click("#cancel")
   await click("#undo")
   await waitFor("!document.querySelector('#cell-B24 span')")
