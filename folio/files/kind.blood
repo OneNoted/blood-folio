@@ -29,4 +29,4 @@ pub fn Book.to_file(mut book: Book, kind: FileKind) -> Vec<u8> fails { Error } {
     }
 }
 
-priv fn text_from(bytes: [u8]) -> str fails { Error } { std.bytes.to_str(bytes) ?? fail damaged("file", "not UTF-8 text") }
+priv fn text_from(bytes: [u8]) -> str fails { Error } { std.bytes.to_str(bytes) ?? fail damaged("", "not UTF-8 text") }

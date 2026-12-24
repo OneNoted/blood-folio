@@ -15,7 +15,7 @@ pub fn Table.from_text(text: str, separator: u8) -> Table fails { Error } {
     while (cursor.next_record(text, options, mut record) catch { cause => fail damaged_table(cause) }) is .Some(_) {
         let row: Vec<str> = []
         for i in 0..std.num.max(record.len(), 1) {
-            row.push(if i < record.len() { std.bytes.to_str(record.field(i)) ?? fail damaged("table", "not UTF-8 text") } else { "" })
+            row.push(if i < record.len() { std.bytes.to_str(record.field(i)) ?? fail damaged("", "not UTF-8 text") } else { "" })
         }
         fields += row.len()
         if fields > MAX_CELLS { fail .Limit { what: "fields in a table", most: MAX_CELLS } }

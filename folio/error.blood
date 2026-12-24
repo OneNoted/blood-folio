@@ -60,7 +60,7 @@ pub fn Error.message(e: Error) -> str {
         .NothingToUndo => "there is nothing to undo",
         .NothingToRedo => "there is nothing to redo",
         .Unexpected { cell, expected, got } => "$cell: expected '$expected', got '$got'",
-        .Damaged { part, problem } => "$part: $problem",
+        .Damaged { part, problem } => if part.is_empty() { problem.clone() } else { "$part: $problem" },
         .Unsupported(what) => "$what cannot be represented",
         .In { place, cause } => "$place: ${cause.view().message()}",
     }
