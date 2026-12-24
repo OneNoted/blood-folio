@@ -8,16 +8,22 @@ New:
 
 - The page has a live sheet: drag a number and see every cell that follows from it, or click a result to see where it comes from.
 - The editor calculates in the page, works without a connection after the first visit, and opens files that you drop on it.
+- Files that hold more than Folio does open all the same in the editor, and with `folio --partial`. A list says what is missing, and a formula Folio cannot read keeps its last result.
+- Whole columns and rows in formulas, such as `SUM(B:B)` and `2:4`.
 - 24 functions: ABS, SIGN, INT, TRUNC, MOD, SQRT, POWER, EXP, LN, LOG, LOG10, PI, ROUNDUP, ROUNDDOWN, CEILING, FLOOR, IFNA, IFS, SWITCH, XOR, DAYS, MAXIFS, MINIFS and XLOOKUP. There are 133 now.
-- `--help` for every command, `--json` for reports, and `-` for standard input.
+- `--help` for every command, and `-` for standard input. `convert` also writes `.tsv`.
 - `folio.wasm` and `folio.js` for your own pages.
 - Programs for Linux and macOS.
 
 Changed:
 
 - A cell without a format shows 15 digits, so `=0.1+0.2` shows 0.3.
+- Reports are text for people. `--json` prints them as JSON, with clearer field names than before.
 - `ROUND(-1.005,2)` is -1.01, as in Excel. It was -1.
-- `AVERAGE()` without arguments is `#VALUE!`. It was `#DIV/0!`.
+- `"é"="É"` is TRUE, and lookups ignore capitals in every alphabet, not only from A to Z.
+- Numbers from 1E+16 up are written with an exponent.
+- A trace lists the cells and steps in the order they were used, without constants.
+- A function without the arguments it needs, such as `SUM()`, is `#VALUE!`. Some gave 0 or `#DIV/0!`.
 - `SUMIFS` and its relatives give `#VALUE!` if the ranges have different shapes. They gave 0.
 - `seek` finds exact answers in linear models, such as 140 instead of 140.00000000116.
 - Wildcards in ODS files mean the same in LibreOffice.

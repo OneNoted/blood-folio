@@ -13,7 +13,7 @@ const file = folio.save("xlsx")
 folio.close()
 ```
 
-`open` takes folio, xlsx, ods, csv or tsv and the bytes of the file. `save` takes the same names, and a range for csv, and returns bytes. A failed call throws an error with a message for people and leaves the workbook as it was.
+`open` takes folio, xlsx, ods, csv or tsv and the bytes of the file. It returns the history and `losses`, a list of sentences about what the file holds and Folio does not. `save` takes the same names, and a range for csv, and returns bytes. A failed call throws an error with a message for people and leaves the workbook as it was.
 
 `ask` sends one request and returns its answer.
 

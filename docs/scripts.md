@@ -13,6 +13,8 @@ $ folio get examples/press.folio D5 --show input
 
 A cell without a sheet is on the first one. `--show label` prints the value as the cell shows it, such as `$624.90` for a cell with a money format.
 
+`folio --partial` opens a file although Folio cannot hold all of it, and prints what is missing to standard error ([Files](files.md#files-that-hold-more-than-folio-does)).
+
 Reports are text. With `--json` before the command, `inspect`, `find`, `audit`, `trace`, `impact`, `path`, `profile`, `preview`, `sweep`, `seek`, `replace`, `translate`, `names` and `functions` print JSON.
 
 The exit status is 0, 1 if a file cannot be read or written, and 2 for a mistake in the command, the workbook or the script.

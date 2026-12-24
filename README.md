@@ -10,7 +10,7 @@ Folio is an offline spreadsheet for the browser and the command line. It opens a
 
 ## What you can do with it
 
-- **Open a spreadsheet without uploading it.** Drop an `.xlsx`, `.ods` or `.csv` file on the [editor](https://onenoted.github.io/blood-folio/editor/). It is read in the page, and after the first visit the page works without a connection.
+- **Open a spreadsheet without uploading it.** Drop an `.xlsx`, `.ods` or `.csv` file on the [editor](https://onenoted.github.io/blood-folio/editor/). It is read in the page, which lists what it could not take over. After the first visit the page works without a connection.
 - **See what follows from a number.** Change a price and every cell that depends on it, also on other sheets, is calculated again. `folio impact book.xlsx B5` lists them.
 - **Find out why a sheet is wrong.** `folio audit book.xlsx` lists errors, broken references, circular references and values that break a rule. `folio trace` shows each step behind a result. See [Checking a workbook](docs/checking.md).
 - **Start from the result.** `folio seek` finds the input that gives the number you want, and `folio sweep` tries a whole table of inputs. See [What if](docs/what-if.md).
@@ -90,12 +90,12 @@ Editions!D2,Rates!B5=4,Rates!B5=5,Rates!B5=6
 
 If you came to read [Blood](https://blood-lang.org), start with [settle.blood](folio/calc/settle.blood). A formula is a pure function of a workbook that does not change. When it meets a cell that has no result yet, it stops, and the loop around it calculates that cell first. So a chain of 20,000 cells needs no deep recursion. A function that touches files, the clock or the network has to say so in its signature, and the compiler checks that. The engine has no such function.
 
-`mise run test` runs the tests, some of them on random workbooks and random edits. `mise run libreoffice` compares 609 formulas with LibreOffice and sends the examples through it and back. `mise run site` builds the page into `build/site`.
+`mise run test` runs the tests, some of them on random workbooks and random edits. `mise run libreoffice` compares 633 formulas with LibreOffice and sends the examples through it and back. `mise run site` builds the page into `build/site`.
 
 ## Limits
 
 - Files keep values, formulas, names, number formats, column widths and input rules. Charts, comments, macros and most colours are lost, so keep the original. See [Files](docs/files.md).
-- No merged cells, pivot tables or array formulas. Some workbooks are refused because of them, with the reason.
+- No merged cells, pivot tables or array formulas, and no TODAY or INDIRECT. The editor opens such a file with the last results in those cells. `folio` refuses it unless you add `--partial`.
 - At most 100,000 cells and 16 MB in a workbook.
 - Files are checked against LibreOffice, not against Excel.
 - Blood is pre-alpha, and Folio is as young.

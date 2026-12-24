@@ -1,6 +1,6 @@
 # Formulas
 
-A formula starts with `=`. It can use other cells (`B2`), ranges (`B2:B9`), other sheets (`Rates!B5`, `'Price list'!B2`), names, numbers, percentages (`8%`) and text in double quotes.
+A formula starts with `=`. It can use other cells (`B2`), ranges (`B2:B9`), whole columns and rows (`B:B`, `2:4`), other sheets (`Rates!B5`, `'Price list'!B2`), names, numbers, percentages (`8%`) and text in double quotes.
 
 `$` keeps a column or row in place when a formula is copied: `Rates!$B$5`. The operators are `+ - * / ^ %`, `&` to join text, and `= <> < <= > >=`. A minus sign binds before a power, as in Excel: `-2^2` is 4.
 
@@ -37,7 +37,7 @@ The `0` in MATCH and FALSE in VLOOKUP ask for an exact match. TRUE takes the las
 =AVERAGEIF(D2:D9,">="&D2,G2:G9)
 ```
 
-In a condition `*` stands for any text, `?` for one character, and `~` before either takes it literally. Capital and small letters are the same for A to Z. All ranges must have the same shape.
+In a condition `*` stands for any text, `?` for one character, and `~` before either takes it literally. Capital and small letters count as the same. All ranges must have the same shape.
 
 ## Dates and working days
 
@@ -100,4 +100,4 @@ IFERROR hides all but the last two. [Checking a workbook](checking.md) shows how
 
 ## Limits
 
-A formula can have 64 levels of brackets and 1,024 parts, and a text 32,768 bytes. Numbers are 64-bit floating point. A cell without a format shows 15 digits, so `=0.1+0.2` shows 0.3, while `folio get` prints all of them. There are no array formulas.
+A formula can have 64 levels of brackets and 1,024 parts, and a text 32,768 bytes. Numbers are 64-bit floating point. A cell without a format shows 15 digits, so `=0.1+0.2` shows 0.3, while `folio get` prints all of them. A whole column is read as far down as the workbook goes. There are no array formulas.

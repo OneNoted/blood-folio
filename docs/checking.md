@@ -27,6 +27,9 @@ It also lists unknown functions, missing sheets and values that break a rule. It
 $ folio trace examples/checklist.folio B7
 Estimate!B7 =B4*B5+B6
     Estimate!B2  read  200
+      Estimate!B4  read  #CYCLE!
+      Estimate!B3  *  #CYCLE!
+      Estimate!B3  ROUND()  #CYCLE!
     Estimate!B3  read  #CYCLE!
     Estimate!B4  +  #CYCLE!
   Estimate!B4  read  #CYCLE!
@@ -36,7 +39,7 @@ cycle: Estimate!B4 -> Estimate!B3 -> Estimate!B4
 = #CYCLE!
 ```
 
-The waste in B3 is a tenth of the total in B4, which contains the waste. A trace shows the steps that were really calculated, up to 256 of them, with the inputs further to the right.
+The waste in B3 is a tenth of the total in B4, which contains the waste. A trace shows the cells that were really read and the steps that were calculated, up to 256 of them, with the inputs further to the right. The branch of an IF that was not taken is left out, and so are the rows a lookup never reached.
 
 ## What depends on it?
 

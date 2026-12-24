@@ -1,6 +1,6 @@
 # The editor
 
-Open <https://onenoted.github.io/blood-folio/editor/>. It starts with an example, a print shop with twelve editions and its rates on a second sheet. **Open** reads one of your files, and so does dropping it on the page. The file is read in the page and sent nowhere. After the first visit the page also opens without a connection.
+Open <https://onenoted.github.io/blood-folio/editor/>. It starts with an example, a print shop with twelve editions and its rates on a second sheet. **Open** reads one of your files, and so does dropping it on the page. The file is read in the page and sent nowhere. If it holds something Folio does not have, such as merged cells or TODAY, a list says what came out differently ([Files](files.md#files-that-hold-more-than-folio-does)). After the first visit the page also opens without a connection.
 
 **Download** writes an `.xlsx`, `.ods` or `.folio` file, or the current sheet as `.csv`. Nothing is stored for you, so download your work before you close the page.
 

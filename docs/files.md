@@ -1,6 +1,6 @@
 # Files
 
-Folio reads and writes `.xlsx`, `.ods`, `.csv` and its own `.folio`, and reads `.tsv`. The ending decides.
+Folio reads and writes `.xlsx`, `.ods`, `.csv`, `.tsv` and its own `.folio`. The ending decides.
 
 ```sh
 folio convert examples/market.folio market.ods
@@ -18,19 +18,40 @@ The last command prints 594. Formulas stay formulas on the way.
 | --- | --- |
 | Kept | Values, formulas, sheet order, named ranges, column widths, number, money, percent, date and time formats, the colours of Folio's own cell styles, and rules for inputs |
 | Lost | Charts, comments, pictures, macros, frozen panes, hidden rows, other colours and fonts, and print areas |
-| Refused | Array formulas, links to other workbooks, names for anything but one fixed range, drop-down lists filled from cells, rules other than "between", and dates counted from 1904 |
+| Unknown | Array formulas, links to other workbooks, names for anything but one fixed range, drop-down lists filled from cells, and rules other than "between" |
 
-Merged cells in `.xlsx` come apart, with the text in the first one. In `.ods` they are refused.
+Merged cells come apart, with the text in the first one.
 
-A function that Folio does not have opens as `#NAME?` and keeps its formula, but the workbook cannot be saved as `.xlsx` or `.ods` until it is gone. The same is true for `#CYCLE!`.
+## Files that hold more than Folio does
 
-Folio calculates a file itself and does not trust stored results. `mise run libreoffice` writes 609 formulas to both formats, lets LibreOffice calculate them and compares. It also sends the example workbooks through LibreOffice and back. The files have not been tried in Excel.
+`folio` refuses a file with one of the unknown things, so that a script cannot lose a formula without anybody noticing. With `--partial` before the command it opens the file and says what is different. [workshops.xlsx](../examples/workshops.xlsx) was written by LibreOffice:
+
+```
+$ folio get examples/workshops.xlsx F9
+folio: examples/workshops.xlsx: a list of choices taken from cells cannot be represented
+  --partial opens it all the same and lists what is missing
+$ folio --partial get examples/workshops.xlsx F9 F10
+folio: examples/workshops.xlsx: merging of cells: left out (Workshops!A1:F1)
+folio: examples/workshops.xlsx: a list of choices taken from cells: left out (Workshops!C3:C7)
+folio: examples/workshops.xlsx: the function SUBTOTAL(): 1 cell keeps its last result (Workshops!F9)
+folio: examples/workshops.xlsx: the function TODAY(): 1 cell keeps its last result (Workshops!F11)
+2350
+780
+```
+
+A cell that keeps its last result is a plain value from then on and does not change with the others. The editor always opens files this way and shows the list.
+
+Without `--partial`, a function that Folio does not have opens as `#NAME?` and keeps its formula, but the workbook cannot be saved as `.xlsx` or `.ods` until it is gone. The same is true for `#CYCLE!`. Workbooks that count dates from 1904, damaged files and files with a password are refused in both ways.
+
+## How it is checked
+
+Folio calculates a file itself and does not trust stored results. `mise run libreoffice` writes 633 formulas to both formats, lets LibreOffice calculate them and compares. It also sends the example workbooks through LibreOffice and back. The files have not been tried in Excel.
 
 ## CSV and TSV
 
 Files are UTF-8, separated by commas or tabs. Numbers, percentages, TRUE and FALSE are recognised. `007`, numbers with more than 15 digits and cells that start with `=` stay text.
 
-CSV holds the results of one sheet. If you open a CSV of untrusted text in another program, that program may take a cell that starts with `=` for a formula.
+A saved table holds the results of the first sheet. If you open a CSV of untrusted text in another program, that program may take a cell that starts with `=` for a formula.
 
 ## The .folio format
 
