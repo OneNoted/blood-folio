@@ -1,3 +1,10 @@
+@font-face {
+  font-family: Asap;
+  src: url(../asap.woff2) format("woff2");
+  font-weight: 400 800;
+  font-stretch: 85% 100%;
+  font-display: swap;
+}
 :root {
   --ink: #20302e;
   --subtle: #63716e;
@@ -8,7 +15,7 @@
   --rule: #e0e6e3;
   --neutral: #f5f7f6;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font: 14px "Adwaita Sans", system-ui, sans-serif;
+  font: 15px Asap, system-ui, sans-serif;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
@@ -42,8 +49,9 @@ header, nav, #tools, #bar, #bottom, #tabs, #page, footer, #aside-title, .dialog-
 }
 header, nav, #bar { border-bottom: 1px solid var(--border); min-width: 0 }
 header { padding: 0 20px; gap: 9px }
-.brand { display: flex; align-items: center; gap: 9px; font-size: 23px; font-weight: 725; letter-spacing: -.9px; color: #17483d }
-.brand svg { width: 31px; height: 34px }
+.brand { margin: 0; font-size: 25px; font-weight: 750; letter-spacing: -.02em }
+.brand a { display: flex; align-items: center; gap: 9px; color: #17483d; text-decoration: none }
+.brand img { height: auto }
 #title { font-size: 16px; padding: 6px 7px; border-radius: 5px; font-weight: 550; letter-spacing: -.2px; width: min(30vw,340px) }
 #title:hover { background: var(--neutral) }
 #session { font-size: 12px; color: var(--subtle); display: inline-flex; align-items: center; gap: 6px; margin-right: 14px }
@@ -144,8 +152,9 @@ dd { margin: 0; text-align: right; color: var(--green); font-size: 12px }
 }
 @media (max-width: 780px) {
   body { grid-template-rows: 52px 44px 39px minmax(0,1fr) 28px }
-  .brand { font-size: 19px; gap: 5px }
-  .brand svg { width: 25px }
+  .brand { font-size: 20px }
+  .brand a { gap: 5px }
+  .brand img { width: 25px }
   #title { width: 36vw; font-size: 14px }
   header { gap: 3px; padding: 0 9px }
   header button span, header .divider, #summary { display: none }

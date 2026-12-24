@@ -1,6 +1,6 @@
-import {loadFolio} from "./folio.js"
+import {loadFolio} from "../folio.js"
 
-const workbook = loadFolio(fetch("folio.wasm"))
+const workbook = loadFolio(fetch("../folio.wasm"))
 
 export const ask = async request => (await workbook).ask(request)
 export const openBook = async (kind,file) => (await workbook).open(kind,file)

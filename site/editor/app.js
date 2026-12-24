@@ -7,6 +7,7 @@ import {ask,openBook,saveBook,download} from "./client.js"
 import {Grid, $, node, address, cell, letters, parseLocation, point, prefix, selection, windowFor, within, ROWS, HEIGHT} from "./grid.js"
 import {drawIcons} from "./icons.js"
 import {details} from "./details.js"
+import {take} from "../carry.js"
 
 drawIcons()
 const grid = new Grid()
@@ -32,7 +33,7 @@ function announce(message) {
   $("notice").textContent = message
   $("notice").hidden = false
   clearTimeout(noticeTimer)
-  noticeTimer = setTimeout(() => $("notice").hidden = true,4200)
+  noticeTimer = setTimeout(() => $("notice").hidden = true,Math.max(4200,message.length*90))
 }
 
 function togglePanel(show) {
@@ -343,12 +344,18 @@ async function save(type) {
   announce("Downloaded "+type.toUpperCase())
 }
 
-async function openFile(file) {
-  const type = file.name.split(".").pop().toLowerCase()
+async function load(name,bytes) {
+  const type = name.split(".").pop().toLowerCase()
   if (!["xlsx","ods","folio","tsv","csv"].includes(type)) throw new Error("Choose a Folio, XLSX, ODS, CSV or TSV file")
-  if (file.size>33554432) throw new Error("File exceeds 32 MiB")
-  await show(await openBook(type,new Uint8Array(await file.arrayBuffer())),"",cell(1,1))
-  $("title").value = file.name.slice(0,-type.length-1)
+  if (bytes.length>33554432) throw new Error("File exceeds 32 MiB")
+  const opened = await openBook(type,bytes)
+  $("title").value = name.slice(0,-type.length-1)
+  dirty = false
+  return opened
+}
+
+const openFile = async file => {
+  await show(await load(file.name,new Uint8Array(await file.arrayBuffer())),"",cell(1,1))
   dirty = false
 }
 
@@ -558,12 +565,27 @@ window.addEventListener("beforeunload",e => {
   if (dirty || editing) { e.preventDefault(); e.returnValue = true }
 })
 togglePanel(innerWidth>780)
+document.ondragover = e => e.preventDefault()
+document.ondrop = e => {
+  e.preventDefault()
+  const [file] = e.dataTransfer.files
+  if (file) action(() => openFile(file))
+}
 action(async () => {
-  const file = await fetch("harbor.folio")
-  await openBook("folio",new Uint8Array(await file.arrayBuffer()))
-  $("title").value = "Harbor editions"
+  const carried = await take()
+  let example = !carried || carried.name==="Harbor editions.folio"
+  try {
+    if (carried) await load(carried.name,carried.bytes)
+  } catch (error) {
+    announce(carried.name+": "+error.message)
+    example = true
+  }
+  if (example && $("title").value==="Workbook") {
+    const file = await fetch("../harbor.folio")
+    await load("Harbor editions.folio",new Uint8Array(await file.arrayBuffer()))
+  }
   await refresh("",start)
-  if (innerWidth>1000) {
+  if (example && innerWidth>1000) {
     start = cell(7,2)
     end = cell(7,13)
     mark()

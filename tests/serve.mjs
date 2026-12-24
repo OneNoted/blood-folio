@@ -1,18 +1,18 @@
 import {createServer} from "node:http"
 import {readFile} from "node:fs/promises"
-import {extname,join} from "node:path"
+import {extname,join,normalize} from "node:path"
 
 const types = {
   ".html":"text/html",".js":"text/javascript",".css":"text/css",".wasm":"application/wasm",
+  ".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".webmanifest":"application/manifest+json",
 }
 
 export function serve(folder,port = 0) {
   const server = createServer(async (request,response) => {
     const {pathname} = new URL(request.url,"http://localhost")
-    const name = pathname==="/" ? "index.html" : pathname.slice(1)
+    const name = pathname.endsWith("/") ? pathname+"index.html" : pathname
     try {
-      if (name.includes("/")) throw new Error("No folders here")
-      const body = await readFile(join(folder,name))
+      const body = await readFile(join(folder,normalize(decodeURIComponent(name))))
       response.writeHead(200,{"Content-Type":types[extname(name)] ?? "text/plain; charset=utf-8","Cache-Control":"no-store"})
       response.end(body)
     } catch {

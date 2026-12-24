@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folio: an offline spreadsheet for Excel and ODS files</title>
+<meta name="description" content="Open .xlsx, .ods and .csv files in your browser without uploading them. Change a number and see what follows, or ask a cell where its number comes from.">
+<link rel="canonical" href="https://onenoted.github.io/blood-folio/">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Folio">
+<meta property="og:title" content="Folio: an offline spreadsheet that shows its work">
+<meta property="og:description" content="Open .xlsx, .ods and .csv files in your browser without uploading them. Change a number and see every cell that follows from it.">
+<meta property="og:url" content="https://onenoted.github.io/blood-folio/">
+<meta property="og:image" content="https://onenoted.github.io/blood-folio/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A spreadsheet of print editions. The sale price is selected, and the 39 cells that follow from it are green.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="manifest" href="folio.webmanifest">
+<link rel="preload" href="asap.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="folio.js">
+<link rel="modulepreload" href="sheet.js">
+<script type="module" src="page.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://onenoted.github.io/blood-folio/#program",
+      "name": "Folio",
+      "url": "https://onenoted.github.io/blood-folio/",
+      "image": "https://onenoted.github.io/blood-folio/card.png",
+      "description": "An offline spreadsheet for the browser and the command line. It opens and saves XLSX, ODS and CSV files, traces formulas, checks for errors and searches for the input that gives a wanted result.",
+      "applicationCategory": "BusinessApplication",
+      "applicationSubCategory": "Spreadsheet",
+      "operatingSystem": "Linux, macOS, any browser with WebAssembly",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Folio source code",
+      "codeRepository": "https://github.com/OneNoted/blood-folio",
+      "programmingLanguage": "Blood",
+      "targetProduct": { "@id": "https://onenoted.github.io/blood-folio/#program" }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="mark.svg" alt="" width="28" height="30">Folio</a>
+  <nav aria-label="Folio">
+    <a href="editor/">Editor</a>
+    <a href="https://github.com/OneNoted/blood-folio/tree/main/docs">Guides</a>
+    <a href="https://github.com/OneNoted/blood-folio">Source</a>
+  </nav>
+</header>
+<main>
+<section id="sheet" aria-label="A sheet to change">
+  <div id="formula-bar" class="number-chosen">
+    <output id="place" for="entry">Rates!B5</output>
+    <div class="value">
+      <button type="button" id="less" aria-label="Lower the number" disabled>&minus;</button>
+      <input id="entry" value="4.5" aria-label="Value or formula of the chosen cell" autocomplete="off" autocapitalize="off" spellcheck="false" readonly>
+      <button type="button" id="more" aria-label="Raise the number" disabled>+</button>
+    </div>
+    <p id="story" role="status"><strong>Sale price.</strong> <span class="count">39 cells</span> follow from it.</p>
+    <button type="button" id="reset" hidden>Reset</button>
+  </div>
+  <div class="desk">
+    <div class="lead">
+      <h1>An offline spreadsheet that shows its work</h1>
+      <p>Drag a blue number, or click it and type. What follows from it is green, and changes with it. Click any other cell to see where its number comes from.</p>
+    </div>
+    <div class="start">
+      <button type="button" id="open" class="primary" disabled>Open a file</button>
+      <a id="carry" class="plain" href="editor/">Start in the editor</a>
+      <input id="file" type="file" accept=".xlsx,.ods,.csv,.tsv,.folio" aria-label="Spreadsheet to open" hidden>
+      <p id="file-note" role="status">.xlsx, .ods or .csv. It stays on your computer.</p>
+    </div>
+{{rates}}
+{{editions}}
+  </div>
+</section>
+
+<section id="goal">
+  <h2>Start from the result you want</h2>
+  <div class="text">
+    <p>Say what a cell should come to, and Folio looks for the input that gets it there. This asks the sheet above, with the numbers as you left them.</p>
+    <p>The table tries 25 combinations at once and changes nothing in the sheet. In the editor both are under <b>Arrange</b>, <b>What if</b>.</p>
+  </div>
+  <div class="ask">
+    <p>For <select id="edition" aria-label="Edition" disabled>{{choices}}</select>
+    to earn <span class="dollars">$<input id="wanted" value="600" inputmode="decimal" aria-label="Wanted net in dollars" autocomplete="off" readonly></span>
+    a print has to sell for</p>
+    <output id="price" for="edition wanted">$4.93</output>
+    <button type="button" id="use" class="plain" disabled>Put it in the sheet</button>
+  </div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Net for 25 combinations">
+{{sweep}}
+  </div>
+</section>
+
+<section id="errors">
+  <h2>Find out why a sheet is wrong</h2>
+  <div class="text">
+    <p>This estimate has seven formulas, and none of them can be trusted. The audit gives the reason for each, also for the two that look fine: the unit price shows $0.00 only because IFERROR hides a deleted cell.</p>
+    <p><a href="https://github.com/OneNoted/blood-folio/blob/main/docs/checking.md">How to trace and repair it</a></p>
+  </div>
+  <div class="scroll" tabindex="0" role="region" aria-label="An estimate and its audit">
+{{broken}}
+  </div>
+</section>
+
+<section id="functions">
+  <h2>{{count}} functions, ready to try</h2>
+  <div class="text">
+    <p>Pick one to see an example, then change it. The cells A1 to D4 hold four weeks of a bakery: the week, loaves sold, nothing yet, and cash.</p>
+  </div>
+{{sample}}
+  <form class="bench">
+    <label for="formula">Formula</label>
+    <input id="formula" value="=XLOOKUP(3,A1:A4,B1:B4)" autocomplete="off" autocapitalize="off" spellcheck="false" readonly>
+    <output id="answer" for="formula">21</output>
+    <p id="purpose"><b>XLOOKUP(key, search range, result range, [if missing])</b> Find a key in one range and return the entry beside it in another.</p>
+  </form>
+  <ul class="names">
+{{names}}
+  </ul>
+</section>
+
+<section id="files">
+  <h2>Excel and LibreOffice files, in and out</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="File formats">
+  <table class="formats">
+    <thead><tr><th scope="col">File</th><th scope="col">What comes through</th><th scope="col">What gets lost</th><th scope="col">What is refused</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">.xlsx</th><td>Values, live formulas, named ranges, number and date formats, column widths, and rules for inputs</td><td>Charts, comments, macros, merged areas, and colours other than Folio's own</td><td>Array formulas, names for anything but one range, drop-down lists filled from cells</td></tr>
+      <tr><th scope="row">.ods</th><td>The same</td><td>Charts, comments, drawings and other styles</td><td>Merged cells as well</td></tr>
+      <tr><th scope="row">.csv, .tsv</th><td>Numbers, percentages and text. 007 stays text, and so does a cell that starts with =</td><td>On saving, formulas become their results</td><td>Text that is not UTF-8</td></tr>
+      <tr><th scope="row">.folio</th><td>Everything. It is a text file, one cell on a line, so it can be read, compared and kept in Git</td><td></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="text wide">Folio writes a new file and leaves the one you opened alone. To check the engine, 609 formulas are written to XLSX and ODS, calculated by LibreOffice and compared. None differ.</p>
+</section>
+
+<section id="terminal">
+  <h2>The same engine in a terminal</h2>
+  <div class="text">
+    <p><a href="https://github.com/OneNoted/blood-folio/releases/latest">Download the program</a> for Linux or macOS. It is one file, and it needs nothing else.</p>
+    <p>It has 21 commands: they read cells, convert files, replace text, run scripts of edits and print reports as text or JSON.</p>
+    <p>Or build it with <a href="https://blood-lang.org">Blood</a>:</p>
+<pre class="build"><code>git clone https://github.com/OneNoted/blood-folio
+cd blood-folio
+blood pkg update
+mkdir -p build
+blood build -o build/folio</code></pre>
+  </div>
+<pre class="session" tabindex="0" aria-label="A session in a terminal"><code>
+{{session}}
+</code></pre>
+</section>
+
+<section id="inside">
+  <h2>How it works</h2>
+  <div class="text">
+    <p>Folio is written in <a href="https://blood-lang.org">Blood</a>, a young language in which a function has to say if it touches files, the clock or the network, and the compiler checks that. The engine has no such function. It turns a workbook and an edit into the next workbook, so undo is just the one before.</p>
+    <p>The program and this page are thin layers around it. The page runs it as WebAssembly, {{size}} KB before compression. A chain of 20,000 cells that each need the one before is calculated in under 30 ms.</p>
+    <p><a href="https://github.com/OneNoted/blood-folio/tree/main/folio">Read the engine</a></p>
+  </div>
+  <div class="text">
+    <p>It works in your own page too. Take <a href="folio.js" download>folio.js</a> and <a href="folio.wasm" download>folio.wasm</a>, and see <a href="https://github.com/OneNoted/blood-folio/blob/main/docs/engine.md">all requests</a>.</p>
+<pre><code>const folio = await loadFolio(fetch("folio.wasm"))
+folio.open("xlsx", bytes)
+folio.ask({ask: "edit",
+  edit: {do: "set", cell: "B2", input: "120"}})
+const {view} = folio.ask({ask: "view", range: "A1:H18"})
+const file = folio.save("xlsx")</code></pre>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>What it does not do</h2>
+  <ul class="list">
+    <li>No charts or pictures in the workbook. The editor draws a chart of a selection, but does not save it.</li>
+    <li>No merged cells, pivot tables, macros or array formulas.</li>
+    <li>At most 100,000 cells and 16 MB in a workbook.</li>
+    <li>Nothing is stored for you. Download your work before you close the editor.</li>
+    <li>Blood is pre-alpha, and Folio is as young. Keep the original of a file you care about.</li>
+  </ul>
+</section>
+
+<section id="siblings">
+  <h2>Neighbours</h2>
+  <ul class="list">
+    <li><a href="https://onenoted.github.io/blood-quarry/">Quarry</a> runs SQL on CSV files, for when a table has outgrown a sheet.</li>
+    <li><a href="https://onenoted.github.io/blood-galley/">Galley</a> turns plain text into a typeset PDF, for the report around the numbers.</li>
+    <li><a href="https://github.com/OneNoted/blood-transfusions-boogaloo">All projects of this collection</a></li>
+  </ul>
+</section>
+</main>
+<nav class="tabs" aria-label="On this page">
+  <a href="#sheet">Sheet</a>
+  <a href="#goal">What if</a>
+  <a href="#errors">Errors</a>
+  <a href="#functions">Functions</a>
+  <a href="#files">Files</a>
+  <a href="#terminal">Terminal</a>
+  <a href="#inside">Inside</a>
+</nav>
+</body>
+</html>

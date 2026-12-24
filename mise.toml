@@ -11,7 +11,7 @@ run = "blood test"
 run = ["mkdir -p build", "blood build -o build/folio"]
 
 [tasks.site]
-run = "web/build.sh"
+run = "site/build.sh"
 
 [tasks.editor]
 depends = ["site"]

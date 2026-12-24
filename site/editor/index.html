@@ -3,21 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Folio · Workbook</title>
-  <link rel="icon" href="data:,">
+  <title>Folio editor: open XLSX, ODS and CSV files offline</title>
+  <meta name="description" content="A spreadsheet editor in one page: 133 functions, linked sheets, sorting, named ranges, input rules and what-if tables. Your workbook is not uploaded.">
+  <link rel="canonical" href="https://onenoted.github.io/blood-folio/editor/">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Folio">
+  <meta property="og:title" content="Folio editor: open XLSX, ODS and CSV files offline">
+  <meta property="og:description" content="A spreadsheet editor in one page, with 133 functions and linked sheets. Your workbook is not uploaded.">
+  <meta property="og:url" content="https://onenoted.github.io/blood-folio/editor/">
+  <meta property="og:image" content="https://onenoted.github.io/blood-folio/card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A spreadsheet of print editions. The sale price is selected, and the 39 cells that follow from it are green.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch.png">
+  <link rel="manifest" href="../folio.webmanifest">
+  <link rel="preload" href="../asap.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="folio.css">
   <script type="module" src="app.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Folio editor",
+    "url": "https://onenoted.github.io/blood-folio/editor/",
+    "description": "Edits XLSX, ODS and CSV workbooks in the browser without uploading them.",
+    "applicationCategory": "BusinessApplication",
+    "browserRequirements": "WebAssembly",
+    "operatingSystem": "Any",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
 </head>
 <body>
   <header>
-    <div class="brand">
-      <svg viewBox="0 0 34 36" aria-hidden="true"><path fill="#14654d" d="M1 6 22 1v25L1 34Z"/><path fill="#6ec29b" d="m9 8 24-5-8 22-16 7Z"/><path fill="#17483d" d="m9 8 13-3v21l-13 6Z"/><path stroke="white" stroke-width="2" d="m12 13 7-2m-7 7 7-2m-7 7 5-1.6"/></svg>
-      Folio
-    </div>
+    <h1 class="brand"><a href="../"><img src="../mark.svg" alt="" width="31" height="34">Folio</a></h1>
     <span class="divider"></span>
     <input id="title" value="Workbook" maxlength="80" aria-label="Download filename" spellcheck="false">
     <span class="spacer"></span>
-    <span id="session"><span></span>Local session</span>
+    <span id="session"><span></span>Stays in this page</span>
     <button id="new" data-icon="new" title="New workbook"><span>New</span></button>
     <button id="open" data-icon="folder" title="Open a local file"><span>Open</span></button>
     <input id="file" type="file" accept=".folio,.xlsx,.ods,.csv,.tsv" hidden>

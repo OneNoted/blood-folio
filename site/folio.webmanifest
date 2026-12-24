@@ -1,0 +1,14 @@
+{
+  "name": "Folio spreadsheet",
+  "short_name": "Folio",
+  "description": "An offline spreadsheet for .xlsx, .ods and .csv files.",
+  "start_url": "editor/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "mark.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "touch.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
