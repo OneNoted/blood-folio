@@ -177,9 +177,11 @@ pub fn Book.seek(book: Book, goal: Goal) -> Solution fails { Error } {
     let high = solution.attempt(mut trial, output, input, goal.high, goal.wanted)?
     if solution.matched { return solution }
     if low.is_below() == high.is_below() { fail .GoalOutside }
+    let share = (low.gap / (low.gap - high.gap)).clamp(0.001, 0.999)
     while !goal.whole || high.input - low.input > 1.0 {
-        let middle = low.input + (high.input - low.input) * 0.5
-        if goal.whole { middle = middle.floor() }
+        let middle = low.input + (high.input - low.input) * share
+        share = 0.5
+        if goal.whole { middle = middle.floor().max(low.input + 1.0) }
         if middle <= low.input || middle >= high.input { fail .GoalMissed }
         let found = solution.attempt(mut trial, output, input, middle, goal.wanted)?
         if solution.matched { return solution }

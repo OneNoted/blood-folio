@@ -49,7 +49,7 @@ pub fn Error.message(e: Error) -> str {
         .NameInFormulas(name) => "formulas already use '$name'",
         .Expected { what, got } => if got.is_empty() { "expected $what" } else { "expected $what, got '$got'" },
         .Limit { what, most } => "$what: the limit is $most",
-        .RuleBroken { cell, rule } => "$cell takes $rule",
+        .RuleBroken { cell, rule } => "$cell breaks its rule: $rule",
         .RuleOverlaps(range) => "another rule already covers $range",
         .NoRule(range) => "there is no rule for $range",
         .WouldDiscard(cell) => "this would push $cell off the grid",
