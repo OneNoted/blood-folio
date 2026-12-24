@@ -96,7 +96,7 @@ fn Book.cell(book: Book, place: Place) -> Option<view Cell> from { book } {
 
 fn Book.insert(mut book: Book, move cell: Cell) fails { Error } {
     let key = cell.place.key()
-    if book.slots.contains(key) { fail .In { place: cell.place.at.name(), cause: Box.new(expected("each cell once", "")) } }
+    if book.slots.contains(key) { fail .In { place: cell.place.at.name(), cause: Box.new(.Needed("each cell once")) } }
     if book.cells.len() >= MAX_CELLS { fail .Limit { what: "cells in a workbook", most: MAX_CELLS } }
     book.slots.insert(key, book.cells.len())
     book.edge.column = std.num.max(book.edge.column, cell.place.at.column)

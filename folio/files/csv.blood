@@ -15,5 +15,5 @@ fn Book.to_table(mut book: Book, range: Option<str>, separator: u8) -> str fails
         if place.at.column == selection.block.right { out.push_str("\r\n") }
         if out.len() > MAX_BYTES { fail .Limit { what: "bytes in a table", most: MAX_BYTES } }
     }
-    out.into_str() ?? fail damaged("", "not UTF-8 text")
+    out.into_str() ?? fail .Unreadable("not UTF-8 text")
 }

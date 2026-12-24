@@ -364,10 +364,10 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
         }
         .Names { file, name } => {
             let book = read_book(file, app.partial)?
-            let .Some(wanted) = name else { return if json { json_line(book.name_views()) } else { book.run("names")? } }
-            let users = book.run("uses $wanted")?
-            if json { return json_line([line.clone() for line in users.lines()]) }
-            if users.is_empty() { "no formula uses $wanted\n" } else { users }
+            let .Some(wanted) = name else { return if json { json_line(book.name_views()) } else { book.names_text() } }
+            let users = book.uses(wanted)
+            if json { return json_line(users) }
+            if users.is_empty() { "no formula uses $wanted\n" } else { "${std.text.join(users, "\n")}\n" }
         }
         .Rules { file } => read_book(file, app.partial)?.rules_text(),
         .Functions { topic } => {

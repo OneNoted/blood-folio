@@ -64,7 +64,7 @@ priv fn Search.found(search: Search, subject: str) -> Vec<Found> {
 }
 
 priv fn Book.subjects(mut book: Book, search: Search) -> Vec<(u64, str)> fails { Error } {
-    if search.text.is_empty() || search.text.len() > MAX_TEXT { fail expected("some text to search for", "") }
+    if search.text.is_empty() || search.text.len() > MAX_TEXT { fail .Needed("some text to search for") }
     let range: Option<Range> = match search.range {
         .Some(text) => .Some(book.range(text)?),
         .None => .None,
@@ -105,7 +105,7 @@ pub fn Book.find(mut book: Book, search: Search, skip: u64) -> Matches fails { E
 }
 
 pub fn Book.replace(mut book: Book, search: Search, with: str) -> Replacement fails { Error } {
-    if search.within is .Value | .Label { fail expected("a search in text or formulas: results cannot be replaced", "") }
+    if search.within is .Value | .Label { fail .Needed("a search in text or formulas: results cannot be replaced") }
     let replacement = Replacement {}
     let cells: Vec<Cell> = []
     for (slot, subject) in book.subjects(search)? {
@@ -169,11 +169,11 @@ pub fn Book.translate(mut book: Book, range: Option<str>, dictionary: Table, fol
         let line = "dictionary row ${i + 1}"
         if row.len() != 2 { fail expected("two columns", "${row.len()}").within(line) }
         let key = folding.key(row[0])
-        if key.is_empty() { fail expected("something to look for", "").within(line) }
+        if key.is_empty() { fail Error.Needed("something to look for").within(line) }
         if rows.contains(key) { fail expected("each entry once", row[0]).within(line) }
         rows.insert(key, i)
     }
-    if rows.is_empty() { fail expected("a dictionary with two columns", "") }
+    if rows.is_empty() { fail .Needed("a dictionary with two columns") }
     let mapping = Mapping { uses: Vec.filled(dictionary.rows.len(), 0u64) }
     let cells: Vec<Cell> = []
     let selection = book.selection(range)?

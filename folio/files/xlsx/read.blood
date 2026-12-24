@@ -34,7 +34,7 @@ fn read_links(text: str, mut intake: Intake) -> Links fails { Error } {
         if seen.len() > 1024 { fail damaged(part, "more than 1024 links") }
         let kind = reader.word("Type")?
         if reader.attribute("TargetMode")? is .Some(mode) && mode != "Internal" || kind.ends_with("/externalLink") {
-            intake.lose("", .LeftOut, .Unsupported("a link to another workbook"))?
+            intake.lose(.None, .LeftOut, .Unsupported("a link to another workbook"))?
             continue
         }
         let target = reader.word("Target")?
@@ -66,7 +66,7 @@ fn Book.read_workbook(mut book: Book, text: str, links: Links, mut intake: Intak
             "/workbook/sheets/sheet" => {
                 let id = reader.word("r:id")?
                 let path = links.sheets.get_cloned(id) ?? {
-                    intake.lose(reader.word("name")?, .LeftOut, damaged("xl/workbook.xml", "no part for the sheet '$id'"))?
+                    intake.lose(.Some(reader.word("name")?), .LeftOut, damaged("xl/workbook.xml", "no part for the sheet '$id'"))?
                     continue
                 }
                 if paths.contains(path) { fail damaged("xl/workbook.xml", "two sheets share $path") }
@@ -87,7 +87,7 @@ priv fn Book.read_defined_name(mut book: Book, mut reader: XmlReader, mut intake
     let target = reader.rest_of_text()?.trim()
     if is_excel_name(name) { return }
     let attempt = try book.define_from_excel(name, target, is_local)
-    if attempt is .Err(cause) { intake.lose("", .LeftOut, cause.clone())? }
+    if attempt is .Err(cause) { intake.lose(.None, .LeftOut, cause.clone())? }
 }
 
 priv fn is_excel_name(name: str) -> bool {
@@ -174,7 +174,7 @@ fn Book.read_sheet(
             }
             "/worksheet/dataValidations/dataValidation" => book.sheets[tab].read_validation(mut reader, mut intake)?,
             "/worksheet/extLst/ext/x14:dataValidations/x14:dataValidation" =>
-                intake.lose(book.sheets[tab].name, .LeftOut, .Unsupported("a list of choices taken from cells"))?,
+                intake.lose(.Some(book.sheets[tab].name.clone()), .LeftOut, .Unsupported("a list of choices taken from cells"))?,
             "/worksheet/mergeCells/mergeCell" => {
                 let area = "${sheet_prefix(book.sheets[tab].name)}${reader.word("ref")?}"
                 intake.mention(area, "merging of cells")
@@ -317,7 +317,7 @@ priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader, mut intak
         let check = check_from_excel(kind, operator, bounds)?
         for range in ranges.split_whitespace() { sheet.add_rule(Rule { block: Area.from_str(range)?.block(), check: check.clone() })? }
     }
-    if attempt is .Err(cause) { intake.lose("${sheet_prefix(sheet.name)}$ranges", .LeftOut, cause.clone())? }
+    if attempt is .Err(cause) { intake.lose(.Some("${sheet_prefix(sheet.name)}$ranges"), .LeftOut, cause.clone())? }
 }
 
 fn check_from_excel(kind: str, operator: str, bounds: (str, str)) -> Check fails { Error } {

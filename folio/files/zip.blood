@@ -13,7 +13,7 @@ struct Package { archive: zip.Archive }
 fn Package.new() -> Package { Package { archive: zip.Archive.new() } }
 
 fn Package.open(bytes: [u8]) -> Package fails { Error } {
-    Package { archive: zip.Archive.from_bytes_with(bytes, LIMITS) ?? fail damaged("", "not a readable XLSX or ODS package") }
+    Package { archive: zip.Archive.from_bytes_with(bytes, LIMITS) ?? fail .Unreadable("not a readable XLSX or ODS package") }
 }
 
 fn Package.has(package: Package, path: str) -> bool { package.archive.find(path).is_some() }

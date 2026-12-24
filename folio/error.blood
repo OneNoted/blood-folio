@@ -15,6 +15,7 @@ pub enum Error {
     NameWithoutTarget(str)
     NameInFormulas(str)
     Expected { what: str, got: str }
+    Needed(str)
     Limit { what: str, most: u64 }
     RuleBroken { cell: str, rule: str }
     RuleOverlaps(str)
@@ -28,6 +29,7 @@ pub enum Error {
     NothingToRedo
     Unexpected { cell: str, expected: str, got: str }
     Damaged { part: str, problem: str }
+    Unreadable(str)
     Unsupported(str)
     In { place: str, cause: Box<Error> }
 }
@@ -48,6 +50,7 @@ pub fn Error.message(e: Error) -> str {
         .NameWithoutTarget(name) => "the cells behind the name '$name' were deleted",
         .NameInFormulas(name) => "formulas already use '$name'",
         .Expected { what, got } => if got.is_empty() { "expected $what" } else { "expected $what, got '$got'" },
+        .Needed(what) => "expected $what",
         .Limit { what, most } => "$what: the limit is $most",
         .RuleBroken { cell, rule } => "$cell breaks its rule: $rule",
         .RuleOverlaps(range) => "another rule already covers $range",
@@ -60,7 +63,8 @@ pub fn Error.message(e: Error) -> str {
         .NothingToUndo => "there is nothing to undo",
         .NothingToRedo => "there is nothing to redo",
         .Unexpected { cell, expected, got } => "$cell: expected '$expected', got '$got'",
-        .Damaged { part, problem } => if part.is_empty() { problem.clone() } else { "$part: $problem" },
+        .Damaged { part, problem } => "$part: $problem",
+        .Unreadable(problem) => problem.clone(),
         .Unsupported(what) => "$what cannot be represented",
         .In { place, cause } => "$place: ${cause.view().message()}",
     }

@@ -40,7 +40,7 @@ priv fn Book.keep_last_results(mut book: Book, mut intake: Intake) fails { Error
         let result = intake.results.get_cloned(cell.place.key()) ?? continue
         let check = try book.check_portable(cell, formula)
         if check is .Err(cause) {
-            intake.lose(book.place_name(cell.place), .LastResult, cause.clone())?
+            intake.lose(.Some(book.place_name(cell.place)), .LastResult, cause.clone())?
             kept.push(Cell.parse(cell.place, result)?)
         }
     }
@@ -57,9 +57,9 @@ priv fn Book.taken_in(kind: FileKind, bytes: [u8], mut intake: Intake) -> Book f
     }
 }
 
-priv fn text_from(bytes: [u8]) -> str fails { Error } { std.bytes.to_str(bytes) ?? fail damaged("", "not UTF-8 text") }
+priv fn text_from(bytes: [u8]) -> str fails { Error } { std.bytes.to_str(bytes) ?? fail .Unreadable("not UTF-8 text") }
 
-fn Intake.lose(mut intake: Intake, place: str, fate: Fate, move cause: Error) fails { Error } {
+fn Intake.lose(mut intake: Intake, place: Option<str>, fate: Fate, move cause: Error) fails { Error } {
     if intake.mode is .Refuse { fail cause }
     let what = match cause {
         .Syntax { .. } => "a formula Folio cannot read",
@@ -84,21 +84,21 @@ fn Intake.cell(mut intake: Intake, book: Book, place: Place, formula: Result<str
             cell
         }
         .Err(cause) => {
-            intake.lose(book.place_name(place), .LastResult, cause)?
+            intake.lose(.Some(book.place_name(place)), .LastResult, cause)?
             Cell.parse(place, last)?
         }
     }
 }
 
-fn Intake.mention(mut intake: Intake, place: str, what: str) { if intake.mode is .Salvage { intake.count(place, .LeftOut, what) } }
+fn Intake.mention(mut intake: Intake, place: str, what: str) { if intake.mode is .Salvage { intake.count(.Some(place.clone()), .LeftOut, what) } }
 
-priv fn Intake.count(mut intake: Intake, place: str, fate: Fate, what: str) {
+priv fn Intake.count(mut intake: Intake, place: Option<str>, fate: Fate, what: str) {
     let index = intake.losses.find_index({ loss => loss.fate == fate && loss.what == what }) ?? {
         intake.losses.push(Loss { what: what.clone(), fate })
         intake.losses.len() - 1
     }
     intake.losses[index].count += 1
-    if !place.is_empty() && intake.losses[index].places.len() < SHOWN_PLACES { intake.losses[index].places.push(place.clone()) }
+    if place is .Some(name) && intake.losses[index].places.len() < SHOWN_PLACES { intake.losses[index].places.push(name.clone()) }
 }
 
 pub fn Loss.to_text(loss: Loss) -> str {

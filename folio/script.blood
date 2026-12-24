@@ -27,8 +27,8 @@ priv fn Book.run_line(mut book: Book, line: str) -> str fails { Error } {
         "label" => "${book.label(rest)?}\n",
         "source" => "${book.source(rest)?}\n",
         "csv" => book.to_csv(selected)?,
-        "names" => lines_of([name.to_line() for name in book.names]),
-        "uses" => lines_of([book.place_name(book.cells[slot].place) for slot in book.users_of(rest)]),
+        "names" => book.names_text(),
+        "uses" => lines_of(book.uses(rest)),
         "rules" => book.rules_text(),
         "inputs" => lines_of(book.inputs_of(rest)?),
         "dependents" => lines_of(book.dependents_of(rest)?),
@@ -82,7 +82,9 @@ priv fn words_of(text: str) -> Vec<str> {
     words
 }
 
-pub fn Name.to_line(name: Name) -> str { "${name.name} ${name.target_text()}" }
+pub fn Book.names_text(book: Book) -> str { lines_of(["${name.name} ${name.target_text()}" for name in book.names]) }
+
+pub fn Book.uses(book: Book, name: str) -> Vec<str> { [book.place_name(book.cells[slot].place) for slot in book.users_of(name)] }
 
 pub fn Book.rules_text(book: Book) -> str {
     let text = ""

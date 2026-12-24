@@ -29,17 +29,17 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                 if styles.rules.contains(name) { fail damaged("content.xml", "two rules are called '$name'") }
                 let condition = reader.word("table:condition")?
                 let check = try Check.from_ods(condition)
-                if check is .Err(cause) && !condition.is_empty() { intake.lose("", .LeftOut, cause.clone())? }
+                if check is .Err(cause) && !condition.is_empty() { intake.lose(.None, .LeftOut, cause.clone())? }
                 styles.rules.insert(name, check.ok())
             }
             "table:named-range" => {
                 let name = reader.word("table:name")?
                 let target = reader.word("table:cell-range-address")?
                 let attempt = try book.define_from_ods(name, target)
-                if attempt is .Err(cause) { intake.lose("", .LeftOut, cause.clone())? }
+                if attempt is .Err(cause) { intake.lose(.None, .LeftOut, cause.clone())? }
             }
             "table:named-expression" => {
-                intake.lose("", .LeftOut, .Unsupported("the name '${reader.word("table:name")?}' for an expression"))?
+                intake.lose(.None, .LeftOut, .Unsupported("the name '${reader.word("table:name")?}' for an expression"))?
             }
             "table:null-date" => if reader.word("table:date-value")? != "1899-12-30" { fail .Unsupported("dates counted from another day") },
             _ => styles.read(mut reader, element)?,
@@ -102,9 +102,9 @@ priv fn OdsTable.read(
             .Start("table:named-range") | .Start("table:named-expression") => {
                 let name = reader.word("table:name")?
                 if is_excel_name(name) { continue }
-                intake.lose(book.sheets[t.tab].name, .LeftOut, .Unsupported("the name '$name', which belongs to one sheet"))?
+                intake.lose(.Some(book.sheets[t.tab].name.clone()), .LeftOut, .Unsupported("the name '$name', which belongs to one sheet"))?
             }
-            .Start("table:table-source") => intake.lose(book.sheets[t.tab].name, .LeftOut, .Unsupported("a link to another workbook"))?,
+            .Start("table:table-source") => intake.lose(.Some(book.sheets[t.tab].name.clone()), .LeftOut, .Unsupported("a link to another workbook"))?,
             .Start("table:shapes") => intake.mention(book.sheets[t.tab].name, "charts and pictures"),
             _ => (),
         }

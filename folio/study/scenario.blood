@@ -99,7 +99,7 @@ priv fn Series.samples(series: Series) -> Vec<f64> fails { Error } {
     let samples = [brief(series.first + step * i.to_f64()) for i in 0..series.count]
     samples[series.count - 1] = series.last
     for i in 1..samples.len() {
-        if !samples[i].is_finite() || samples[i] == samples[i - 1] { fail expected("two different ends for ${series.cell}", "") }
+        if !samples[i].is_finite() || samples[i] == samples[i - 1] { fail .Needed("two different ends for ${series.cell}") }
     }
     samples
 }
