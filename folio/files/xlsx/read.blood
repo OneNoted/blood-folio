@@ -158,7 +158,7 @@ fn Book.read_sheet(
             "/worksheet/cols/col" => book.sheets[tab].read_column(reader)?,
             "/worksheet/sheetData/row" => {
                 let row = reader.word("r")?
-                last = Point { column: 0, row: if row.is_empty() { last.row + 1 } else { whole_from(row)? } }
+                last = Point { column: 0, row: if row.is_empty() { last.row + 1 } else { std.num.min(whole_from(row)?, ROWS) } }
             }
             "/worksheet/sheetData/row/c" => {
                 let name = reader.word("r")?

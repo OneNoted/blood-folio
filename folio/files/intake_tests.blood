@@ -64,6 +64,21 @@ test "A loss is counted once for all its cells and names the first few" {
     assert losses[1].to_text() == "the function NOW(): 7 cells keep their last result (Data!A1, Data!A2, Data!A3, Data!A4, Data!A5, …)"
 }
 
+test "A file full of different surprises gets a short list" {
+    let cells = ""
+    for i in 1..=300u64 { cells.push("<row><c><f>FN$i()</f><v>$i</v></c></row>") }
+    let (book, losses) = Book.salvage(.Xlsx, excel_file("", "<sheetData>$cells</sheetData>")?)?
+    assert book.source("A300")? == "300" && losses.len() == 101
+    assert losses[100].count == 201 && losses[100].what == REST
+}
+
+test "Rows and cells without an address follow the one before" {
+    let (book, _) = Book.salvage(.Xlsx, excel_file("", "<sheetData><row r='3'><c r='B3'><v>1</v></c><c><v>2</v></c></row><row><c><v>3</v></c></row></sheetData>")?)?
+    assert book.source("C3")? == "2" && book.source("A4")? == "3"
+    let beyond = excel_file("", "<sheetData><row r='18446744073709551615'/><row><c><v>1</v></c></row></sheetData>")?
+    assert (try Book.salvage(.Xlsx, beyond)) is .Err(.OffGrid(_))
+}
+
 test "A file without surprises opens the same way both times" {
     let b = Book.from_text("@name Rate Data!B1\n[Data]\nA1 =SUM(B:B)*Rate\nB1 3\nB2@date 46000")?
     for kind in [FileKind.Xlsx, .Ods] {

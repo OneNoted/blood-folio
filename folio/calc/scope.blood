@@ -1,7 +1,7 @@
 namespace folio
 
 @derive(Copy)
-enum Stop { Wait(Obstacle), Loop(Obstacle) }
+enum Stop { Wait, Loop }
 
 @derive(Copy)
 struct Obstacle { range: Range, index: u64 }
@@ -18,6 +18,7 @@ struct Work {
 
 struct Probe {
     work: std.cell.Cell<Work>
+    obstacle: std.cell.Cell<Option<Obstacle>>
     culprit: std.cell.Cell<Option<Place>>
     events: Vec<std.cell.Cell<Evidence>>
     seen: std.cell.Cell<u64>
@@ -34,6 +35,7 @@ struct Scope {
 fn Probe.new(events: u64) -> Probe {
     Probe {
         work: std.cell.Cell.new(Work {})
+        obstacle: std.cell.Cell.new(.None)
         culprit: std.cell.Cell.new(.None)
         events: [std.cell.Cell.new(Evidence.Applied(NodeId { index: 0 })) for _ in 0..events]
         seen: std.cell.Cell.new(0)
@@ -45,6 +47,10 @@ priv fn Probe.note(probe: Probe, event: Evidence) {
     let seen = probe.seen.get()
     if probe.events.get_view(seen) is .Some(entry) { entry.set(event) }
     probe.seen.set(seen + 1)
+}
+
+fn Scope.obstacle(s: Scope) -> Obstacle {
+    s.probe.obstacle.get() ?? Obstacle { range: Range { tab: s.place.tab, block: Block.cell(s.place.at) }, index: 0 }
 }
 
 fn Scope.value(s: Scope, id: NodeId) -> Value fails { Fault, Stop } {
@@ -133,11 +139,11 @@ fn Scope.peek(s: Scope, range: Range, index: u64) -> Result<Value, Fault> fails 
     let result: Result<Value, Fault> = match s.book.cell(place) {
         .None => .Ok(.Blank),
         .Some(cell) => {
-            match cell.state {
-                .Settled => cell.result.clone(),
-                .Stale => fail Stop.Wait(Obstacle { range, index }),
-                .Running => fail Stop.Loop(Obstacle { range, index }),
+            if !(cell.state is .Settled) {
+                s.probe.obstacle.set(.Some(Obstacle { range, index }))
+                fail if cell.state is .Stale { Stop.Wait } else { Stop.Loop }
             }
+            cell.result.clone()
         }
     }
     let work = s.probe.work.get()

@@ -19,8 +19,8 @@ fn Call.outcome(c: Call, index: u64) -> Result<Value, Fault> fails { Fault, Stop
 
 priv fn Scope.outcome(s: Scope, id: NodeId) -> Result<Value, Fault> fails { Fault, Stop } {
     try { .Ok(s.value(id)?) } catch {
-        Stop.Wait(obstacle) => fail Stop.Wait(obstacle),
-        Stop.Loop(obstacle) => fail Stop.Loop(obstacle),
+        Stop.Wait => fail Stop.Wait,
+        Stop.Loop => fail Stop.Loop,
         fault => if fault.is_fatal() { fail fault } else { .Err(fault) },
     }
 }

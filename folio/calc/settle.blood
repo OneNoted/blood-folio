@@ -63,13 +63,15 @@ priv fn Book.settle(mut book: Book, goal: u64, mut costs: Vec<Cost>) {
     }
 }
 
-fn Book.evaluate(book: Book, slot: u64, probe: Probe) -> Result<Value, Fault> fails { Stop } {
+enum Halt { Wait(Obstacle), Loop(Obstacle) }
+
+fn Book.evaluate(book: Book, slot: u64, probe: Probe) -> Result<Value, Fault> fails { Halt } {
     let cell = book.cells[slot]
     let .Some(formula) = cell.formula else { return cell.result.clone() }
     let scope = Scope { book, formula, place: cell.place, probe }
     try { .Ok(scope.value(formula.root)?) } catch {
-        Stop.Wait(obstacle) => fail .Wait(obstacle),
-        Stop.Loop(obstacle) => fail .Loop(obstacle),
+        Stop.Wait => fail .Wait(scope.obstacle()),
+        Stop.Loop => fail .Loop(scope.obstacle()),
         fault => .Err(fault),
     }
 }

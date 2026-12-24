@@ -40,6 +40,6 @@ test "Packages keep their parts, and name the one that is missing or damaged" {
     assert (try copy.part("c")) is .Err(.Damaged { part: "c", .. })
     bytes[34] = 0
     assert (try Package.open(bytes)?.part("xl/a")) is .Err(.Damaged { part: "xl/a", .. })
-    assert (try Package.open([])) is .Err(.Damaged { .. })
+    assert (try Package.open([])) is .Err(.Unreadable(_))
     assert (try Book.from_xlsx(Package.new().to_bytes())) is .Err(.Damaged { part: "xl/_rels/workbook.xml.rels", .. })
 }

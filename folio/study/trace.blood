@@ -56,7 +56,7 @@ fn Book.unsettled(book: Book) -> Book {
 
 priv fn Book.replay(book: Book, slot: u64) -> Replay {
     let probe = Probe.new(MAX_STEPS)
-    let _ = book.evaluate(slot, probe) catch { Stop.Wait(_) | Stop.Loop(_) => .Err(.Cycle) }
+    let _ = book.evaluate(slot, probe) catch { Halt.Wait(_) | Halt.Loop(_) => .Err(.Cycle) }
     let logged = std.num.min(probe.seen.get(), MAX_STEPS)
     Replay { slot, events: [probe.events[i].get() for i in 0..logged], unlogged: probe.seen.get() - logged }
 }
@@ -104,7 +104,7 @@ priv fn Book.step(book: Book, slot: u64, event: Evidence, depth: u64) -> Step {
             let .Some(formula) = cell.formula else { return Step.of(book.place_name(cell.place), depth, "read", cell.result) }
             let scope = Scope { book, formula, place: cell.place, probe }
             let result: Result<Value, Fault> = try { .Ok(scope.value(id)?) } catch {
-                Stop.Wait(_) | Stop.Loop(_) => .Err(.Cycle),
+                Stop.Wait | Stop.Loop => .Err(.Cycle),
                 fault => .Err(fault),
             }
             Step.of(book.place_name(cell.place), depth, formula.node(id).operation(), result)
@@ -136,7 +136,7 @@ priv fn Book.circle_behind(book: Book, goal: u64) -> Vec<str> {
         steps.insert(slot, path.len())
         path.push(slot)
         let probe = Probe.new(0)
-        let _ = book.evaluate(slot, probe) catch { Stop.Wait(_) | Stop.Loop(_) => return [] }
+        let _ = book.evaluate(slot, probe) catch { Halt.Wait(_) | Halt.Loop(_) => return [] }
         let culprit = probe.culprit.get() ?? return []
         slot = book.slot(culprit) ?? return []
     }

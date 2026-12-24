@@ -11,7 +11,7 @@ test "A search counts hits by place and kind of cell" {
     assert b.find(Search { text: "ÅÅ", within: .Value, range: scope }, 0)?.cells == 3
     assert b.find(Search { text: "$$3.50", within: .Label }, 0)?.cells == 1
     assert b.find(Search { text: "3.5", within: .Value, whole_cell: true }, 0)?.cells == 1
-    assert (try b.find(text_search(""), 0)) is .Err(.Expected { .. })
+    assert (try b.find(text_search(""), 0)) is .Err(.Needed(_))
 }
 
 test "Search pages keep the totals and never cut a character" {
@@ -45,7 +45,7 @@ test "A replacement that breaks one formula changes none" {
     let before = b.to_text()?
     let formulas = Search { text: "A1", within: .Formula }
     assert (try b.replace(formulas, "(")) is .Err(.In { place: "Sheet1!B2", .. })
-    assert (try b.replace(Search { text: "A1", within: .Value }, "x")) is .Err(.Expected { .. })
+    assert (try b.replace(Search { text: "A1", within: .Value }, "x")) is .Err(.Needed(_))
     assert b.to_text()? == before
     let report = b.replace(formulas, "A2")?
     assert report.cells == 2 && report.downstream == 1
