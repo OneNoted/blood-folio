@@ -3,6 +3,7 @@ namespace folio.cli
 priv const VERSION: str = "folio 0.19.0"
 
 @derive(cli.Command)
+@cli.Command(about: "Calculate, edit, check and convert spreadsheets: folio, xlsx, ods, csv and tsv files.")
 priv struct App {
     @cli.Command(help: "Print reports as JSON")
     json: bool
@@ -11,8 +12,6 @@ priv struct App {
 
 @derive(cli.Command)
 priv enum Command {
-    @cli.Command(root: true, help: "Calculate, edit, check and convert spreadsheets: folio, xlsx, ods, csv and tsv files.")
-    Help
     @cli.Command(help: "Calculate one formula")
     Calc {
         @cli.Command(positional: true, allow_hyphen_values: true, help: "Such as '=ROUND(120*0.64,2)'")
@@ -63,14 +62,6 @@ priv enum Command {
         @cli.Command(default: "auto", help: "Recognise numbers, keep all as text, or also accept formulas")
         reading: folio.Reading
     }
-    @cli.Command(help: "Find text in cells")
-    Find {
-        @cli.Command(positional: true, help: "Workbook or table")
-        file: str
-        search: Search
-        @cli.Command(default: "0", help: "Skip this many cells")
-        skip: u64
-    }
     @cli.Command(help: "Replace text in cells")
     Replace {
         @cli.Command(positional: true, help: "Workbook or table")
@@ -94,12 +85,37 @@ priv enum Command {
         @cli.Command(default: "exact", help: "Match exactly, ignore case, or also ignore extra spaces")
         matching: folio.Folding
     }
+    @cli.Command(help: "Find text in cells")
+    Find {
+        @cli.Command(positional: true, help: "Workbook or table")
+        file: str
+        search: Search
+        @cli.Command(default: "0", help: "Skip this many cells")
+        skip: u64
+    }
     @cli.Command(help: "Describe the numbers in a range")
     Inspect {
         @cli.Command(positional: true, help: "Workbook or table")
         file: str
         @cli.Command(positional: true, help: "Range")
         range: str
+    }
+    @cli.Command(help: "List workbook names, or the formulas that use one")
+    Names {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Name")
+        name: Option<str>
+    }
+    @cli.Command(help: "List the rules for inputs")
+    Rules {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+    }
+    @cli.Command(help: "Look up the functions formulas can use")
+    Functions {
+        @cli.Command(positional: true, help: "Name or topic")
+        topic: Option<str>
     }
     @cli.Command(help: "List errors, broken references and values that break a rule")
     Audit {
@@ -132,6 +148,15 @@ priv enum Command {
         from: str
         @cli.Command(positional: true, help: "Cell that depends on it")
         to: str
+    }
+    @cli.Command(help: "Count the work behind a workbook, a cell or a change")
+    Profile {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
+        @cli.Command(positional: true, help: "Cell")
+        cell: Option<str>
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Input to try in that cell")
+        input: Option<str>
     }
     @cli.Command(help: "Try an input without saving it")
     Preview {
@@ -167,32 +192,6 @@ priv enum Command {
         high: str
         @cli.Command(help: "Try whole numbers only")
         whole: bool
-    }
-    @cli.Command(help: "Count the work behind a workbook, a cell or a change")
-    Profile {
-        @cli.Command(positional: true, help: "Workbook")
-        file: str
-        @cli.Command(positional: true, help: "Cell")
-        cell: Option<str>
-        @cli.Command(positional: true, allow_hyphen_values: true, help: "Input to try in that cell")
-        input: Option<str>
-    }
-    @cli.Command(help: "List workbook names, or the formulas that use one")
-    Names {
-        @cli.Command(positional: true, help: "Workbook")
-        file: str
-        @cli.Command(positional: true, help: "Name")
-        name: Option<str>
-    }
-    @cli.Command(help: "List the rules for inputs")
-    Rules {
-        @cli.Command(positional: true, help: "Workbook")
-        file: str
-    }
-    @cli.Command(help: "Look up the functions formulas can use")
-    Functions {
-        @cli.Command(positional: true, help: "Name or topic")
-        topic: Option<str>
     }
 }
 
@@ -253,9 +252,9 @@ priv fn describe_io(kind: std.sys.IoKind) -> str {
 priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
     let json = app.json
     match app.command {
-        .Help => fail .Usage("name a command; folio --help lists them"),
         .Calc { formula } => "${folio.result_text(folio.calculate(formula)?)}\n",
         .Get { file, cells, show } => {
+            if cells.is_empty() { fail .Usage("name at least one cell, such as B2") }
             let book = read_book(file)?
             let text = ""
             for cell in cells {
@@ -356,10 +355,10 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
         }
         .Names { file, name } => {
             let book = read_book(file)?
-            match name {
-                .Some(name) => book.run("uses $name")?,
-                .None => if json { json_line(book.name_views()) } else { book.run("names")? },
-            }
+            let .Some(wanted) = name else { return if json { json_line(book.name_views()) } else { book.run("names")? } }
+            let users = book.run("uses $wanted")?
+            if json { return json_line([line.clone() for line in users.lines()]) }
+            if users.is_empty() { "no formula uses $wanted\n" } else { users }
         }
         .Rules { file } => read_book(file)?.rules_text(),
         .Functions { topic } => {
