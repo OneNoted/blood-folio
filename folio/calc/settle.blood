@@ -7,31 +7,33 @@ struct Frame {
     running: bool = false
 }
 
+@derive(Copy)
+struct Cost { slot: u64, work: Work }
+
 fn Book.result(mut book: Book, place: Place) -> Result<Value, Fault> {
-    let watch = Watch {}
-    book.watched_result(place, mut watch)
+    let costs: Vec<Cost> = []
+    book.metered_result(place, mut costs)
 }
 
-fn Book.watched_result(mut book: Book, place: Place, mut watch: Watch) -> Result<Value, Fault> {
+fn Book.metered_result(mut book: Book, place: Place, mut costs: Vec<Cost>) -> Result<Value, Fault> {
     let slot = book.slot(place) ?? return .Ok(.Blank)
-    if book.cells[slot].state is .Stale { book.settle(slot, mut watch) }
+    if book.cells[slot].state is .Stale { book.settle(slot, mut costs) }
     book.cells[slot].result.clone()
 }
 
 pub fn Book.recalculate(mut book: Book) -> u64 {
-    let before = book.calculated
-    let watch = Watch {}
-    book.settle_all(mut watch)
-    book.calculated - before
+    let costs: Vec<Cost> = []
+    book.settle_all(mut costs)
+    costs.len()
 }
 
-fn Book.settle_all(mut book: Book, mut watch: Watch) {
+fn Book.settle_all(mut book: Book, mut costs: Vec<Cost>) {
     for slot in 0..book.cells.len() {
-        if book.cells[slot].state is .Stale { book.settle(slot, mut watch) }
+        if book.cells[slot].state is .Stale { book.settle(slot, mut costs) }
     }
 }
 
-priv fn Book.settle(mut book: Book, goal: u64, mut watch: Watch) {
+priv fn Book.settle(mut book: Book, goal: u64, mut costs: Vec<Cost>) {
     let stack: Vec<Frame> = [Frame { slot: goal, certain: true }]
     while !stack.is_empty() {
         let top = stack.len() - 1
@@ -39,36 +41,35 @@ priv fn Book.settle(mut book: Book, goal: u64, mut watch: Watch) {
         if book.cells[slot].state is .Settled { stack.truncate(top); continue }
         stack[top].running = true
         book.cells[slot].state = .Running
-        let probe = Probe.new(watch.marks(book, slot))
+        let probe = Probe.new(0)
         let attempt = try book.evaluate(slot, probe)
         match attempt {
             .Ok(result) => {
                 book.finish(slot, result.clone())
-                watch.finished(book, stack, probe)
+                costs.push(Cost { slot, work: probe.work.get() })
             }
-            .Err(.Wait) => book.expect(probe.obstacle.get(), mut stack),
-            .Err(.Loop) => {
-                let obstacle = probe.obstacle.get()
+            .Err(.Wait(obstacle)) => book.expect(obstacle, mut stack),
+            .Err(.Loop(obstacle)) => {
                 let open = book.slot(obstacle.range.place(obstacle.index)) ?? slot
                 let start = stack.find_index({ frame => frame.running && frame.slot == open }) ?? top
                 if stack.view_of()[start + 1..].find_index({ frame => frame.running && !frame.certain }).is_some() {
                     book.abandon(mut stack, start + 1)
                 } else {
-                    watch.cycled(book, stack, start)
                     book.finish(slot, .Err(.Cycle))
+                    costs.push(Cost { slot, work: probe.work.get() })
                 }
             }
         }
     }
 }
 
-priv fn Book.evaluate(book: Book, slot: u64, probe: Probe) -> Result<Value, Fault> fails { Stop } {
+fn Book.evaluate(book: Book, slot: u64, probe: Probe) -> Result<Value, Fault> fails { Stop } {
     let cell = book.cells[slot]
     let .Some(formula) = cell.formula else { return cell.result.clone() }
     let scope = Scope { book, formula, place: cell.place, probe }
     try { .Ok(scope.value(formula.root)?) } catch {
-        Stop.Wait => fail .Wait,
-        Stop.Loop => fail .Loop,
+        Stop.Wait(obstacle) => fail .Wait(obstacle),
+        Stop.Loop(obstacle) => fail .Loop(obstacle),
         fault => .Err(fault),
     }
 }

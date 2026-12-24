@@ -99,7 +99,7 @@ pub fn Audit.to_text(audit: Audit) -> str {
     let text = "${counted(audit.checked, "cell")}, ${counted(audit.formulas, "formula")}, ${counted(audit.errors, "error")}, ${counted(audit.warnings, "warning")}\n"
     for name in audit.broken_names { text.push("name $name: the cells behind it were deleted\n") }
     for issue in audit.issues {
-        text.push("${issue.address}: ${issue.result}  ${issue.input}\n")
+        text.push("${issue.address}: ${one_line(issue.result)}  ${one_line(issue.input)}\n")
         for note in issue.notes { text.push("  $note\n") }
     }
     let left = audit.errors + audit.warnings - std.num.min(audit.issues.len(), audit.errors + audit.warnings)

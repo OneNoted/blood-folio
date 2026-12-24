@@ -1,10 +1,13 @@
 namespace folio
 
 @derive(Copy)
-enum Stop { Wait, Loop }
+enum Stop { Wait(Obstacle), Loop(Obstacle) }
 
 @derive(Copy)
 struct Obstacle { range: Range, index: u64 }
+
+@derive(Copy)
+enum Evidence { Read(Place), Applied(NodeId) }
 
 @derive(Copy)
 struct Work {
@@ -15,8 +18,9 @@ struct Work {
 
 struct Probe {
     work: std.cell.Cell<Work>
-    obstacle: std.cell.Cell<Obstacle>
-    used: Vec<std.cell.Cell<bool>>
+    culprit: std.cell.Cell<Option<Place>>
+    events: Vec<std.cell.Cell<Evidence>>
+    seen: std.cell.Cell<u64>
 }
 
 @derive(Copy)
@@ -27,23 +31,26 @@ struct Scope {
     probe: view Probe
 }
 
-fn Probe.new(nodes: u64) -> Probe {
-    let origin = Point { column: 1, row: 1 }
+fn Probe.new(events: u64) -> Probe {
     Probe {
         work: std.cell.Cell.new(Work {})
-        obstacle: std.cell.Cell.new(Obstacle { range: Range { tab: 0, block: Block.cell(origin) }, index: 0 })
-        used: [std.cell.Cell.new(false) for _ in 0..nodes]
+        culprit: std.cell.Cell.new(.None)
+        events: [std.cell.Cell.new(Evidence.Applied(NodeId { index: 0 })) for _ in 0..events]
+        seen: std.cell.Cell.new(0)
     }
 }
 
-fn Probe.use_node(probe: Probe, id: NodeId) {
-    if probe.used.get_view(id.index) is .Some(mark) { mark.set(true) }
+priv fn Probe.note(probe: Probe, event: Evidence) {
+    if probe.events.is_empty() { return }
+    let seen = probe.seen.get()
+    if probe.events.get_view(seen) is .Some(entry) { entry.set(event) }
+    probe.seen.set(seen + 1)
 }
 
 fn Scope.value(s: Scope, id: NodeId) -> Value fails { Fault, Stop } {
     let work = s.probe.work.get()
     s.probe.work.set(Work { nodes: work.nodes + 1, ..work })
-    s.probe.use_node(id)
+    defer s.note_operation(id)
     match s.formula.node(id) {
         .Number(number) => .Number(number),
         .Text(text) => .Text(text.clone()),
@@ -72,6 +79,13 @@ fn Scope.value(s: Scope, id: NodeId) -> Value fails { Fault, Stop } {
     }
 }
 
+priv fn Scope.note_operation(s: Scope, id: NodeId) {
+    match s.formula.node(id) {
+        .Number(_) | .Text(_) | .Logical(_) | .Range(_) | .Name(_) => (),
+        _ => s.probe.note(.Applied(id)),
+    }
+}
+
 priv fn Operator.apply(operator: Operator, a: Value, b: Value) -> Value fails { Fault } {
     match operator {
         .Join => text_of("${a.to_text()}${b.to_text()}")?,
@@ -97,6 +111,7 @@ priv fn power(base: f64, exponent: f64) -> f64 fails { Fault } {
 }
 
 fn Scope.reference(s: Scope, id: NodeId) -> Option<Range> fails { Fault } {
+    errdefer s.probe.note(.Applied(id))
     let area = match s.formula.node(id) {
         .Range(area) => area.clone(),
         .Name(name) => {
@@ -105,7 +120,6 @@ fn Scope.reference(s: Scope, id: NodeId) -> Option<Range> fails { Fault } {
         }
         _ => return .None,
     }
-    s.probe.use_node(id)
     .Some(s.book.range_of(area, s.place.tab) ?? fail .Reference)
 }
 
@@ -119,17 +133,21 @@ fn Scope.peek(s: Scope, range: Range, index: u64) -> Result<Value, Fault> fails 
     let result: Result<Value, Fault> = match s.book.cell(place) {
         .None => .Ok(.Blank),
         .Some(cell) => {
-            if !(cell.state is .Settled) {
-                s.probe.obstacle.set(Obstacle { range, index })
-                fail if cell.state is .Stale { Stop.Wait } else { Stop.Loop }
+            match cell.state {
+                .Settled => cell.result.clone(),
+                .Stale => fail Stop.Wait(Obstacle { range, index }),
+                .Running => fail Stop.Loop(Obstacle { range, index }),
             }
-            cell.result.clone()
         }
     }
     let work = s.probe.work.get()
     let blank: u64 = if result is .Ok(.Blank) { 1 } else { 0 }
     s.probe.work.set(Work { reads: work.reads + 1, blanks: work.blanks + blank, ..work })
-    if result is .Err(fault) && fault.is_fatal() { fail fault }
+    s.probe.note(.Read(place))
+    if result is .Err(fault) && fault.is_fatal() {
+        s.probe.culprit.set(.Some(place))
+        fail fault
+    }
     result
 }
 

@@ -64,3 +64,5 @@ fn Place.key(p: Place) -> u64 { (p.tab * ROWS + p.at.row - 1) * COLUMNS + p.at.c
 fn Range.contains(r: Range, place: Place) -> bool { r.tab == place.tab && r.block.contains(place.at) }
 
 fn Range.place(r: Range, index: u64) -> Place { Place { tab: r.tab, at: r.block.at(index) } }
+
+fn Range.cell(r: Range, index: u64) -> Range { Range { tab: r.tab, block: Block.cell(r.block.at(index)) } }

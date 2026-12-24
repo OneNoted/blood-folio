@@ -25,7 +25,10 @@ pub fn Book.reach(mut book: Book, reference: str, skip: u64) -> Reach fails { Er
         direct: visits.count({ visit => visit.distance == 1 })
         feedback: book.feedback(visits, place).is_some()
     }
-    for i in skip + 1..std.num.max(std.num.min(visits.len(), skip + 1 + PAGE), skip + 1) {
+    let order = [i for i in 1..visits.len()]
+    order.sort_by_key { i => (visits[i].distance, visits[i].place.key()) }
+    let start = std.num.min(skip, order.len())
+    for i in order.view_of()[start..start + std.num.min(PAGE, order.len() - start)] {
         reach.entries.push(Reader {
             address: book.place_name(visits[i].place)
             via: book.place_name(visits[visits[i].from].place)

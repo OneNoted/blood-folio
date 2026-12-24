@@ -155,7 +155,7 @@ priv fn Parser.reference(mut p: Parser, text: str, at: Lexeme) -> NodeId fails {
     match text.ascii_upper_str() {
         "TRUE" => p.add(.Logical(true), [])?,
         "FALSE" => p.add(.Logical(false), [])?,
-        name => p.add_marked(.Name(name.clone()), at)?,
+        _ => p.add_marked(.Name(text.clone()), at)?,
     }
 }
 

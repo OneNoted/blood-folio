@@ -192,13 +192,13 @@ pub fn Book.translate(mut book: Book, range: Option<str>, dictionary: Table, fol
 
 pub fn Matches.to_text(matches: Matches) -> str {
     let text = "${counted(matches.occurrences, "match")} in ${counted(matches.cells, "cell")}\n"
-    for hit in matches.hits { text.push("${hit.address}  ${hit.excerpt}\n") }
+    for hit in matches.hits { text.push("${hit.address}  ${one_line(hit.excerpt)}\n") }
     text
 }
 
 pub fn Replacement.to_text(replacement: Replacement) -> str {
     let text = "${counted(replacement.occurrences, "replacement")} in ${counted(replacement.cells, "cell")}, feeding ${counted(replacement.downstream, "formula")}\n"
-    for example in replacement.examples { text.push("${example.address}  ${example.before}  ->  ${example.after}\n") }
+    for example in replacement.examples { text.push("${example.address}  ${one_line(example.before)}  ->  ${one_line(example.after)}\n") }
     text
 }
 

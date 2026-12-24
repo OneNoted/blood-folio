@@ -26,11 +26,35 @@ test "A trace stays short over long ranges and still gives the full result" {
     assert trace.result == "72" && trace.steps.len() == 256 && trace.omitted == 245
 }
 
+test "A trace names the cells a result used and no others" {
+    let b = Book.from_text("A1 east\nA2 west\nA3 east\nB1 =5+5\nB2 =1/0\nB3 =4*5\nC1 =SUMIF(A1:A3,\"west\",B1:B3)\nC2 =INDEX(B1:B3,3)\nC3 =VLOOKUP(\"west\",A1:B3,2,FALSE)")?
+    let chosen = b.trace("C2")?
+    assert [step.address.clone() for step in chosen.steps] == ["Sheet1!B3", "Sheet1!B3", "Sheet1!C2"]
+    assert chosen.steps[0].operation == "*" && chosen.steps[1].operation == "read" && chosen.steps[2].result == "20"
+    let summed = b.trace("C1")?
+    assert summed.result == "#DIV/0!" && !summed.steps.any({ step => step.address == "Sheet1!B1" || step.address == "Sheet1!B3" })
+    let found = b.trace("C3")?
+    assert found.steps.count({ step => step.address == "Sheet1!A2" }) == 1 && !found.steps.any({ step => step.address == "Sheet1!A3" })
+}
+
+test "A trace of a circle does not name a circle that the result avoids" {
+    let b = Book.from_text("A1 =A2\nA2 =A1\nA3 7\nB1 =INDEX(A1:A3,3)\nB2 =B3+1\nB3 =B2+1\nB4 =B2")?
+    assert b.trace("B1")?.result == "7" && b.trace("B1")?.cycle.is_empty()
+    assert b.trace("B4")?.cycle == ["Sheet1!B2", "Sheet1!B3", "Sheet1!B2"]
+}
+
+test "Dependents are listed by distance and then in reading order, from any offset" {
+    let b = Book.from_text("A1 1\nB2 =SUM(A1:A9)\nA2 =A1\nD1 =A1\nC1 =SUM(A1:B1)\nE1 =D1")?
+    let reach = b.reach("A1", 0)?
+    assert [reader.address.clone() for reader in reach.entries] == ["Sheet1!C1", "Sheet1!D1", "Sheet1!A2", "Sheet1!B2", "Sheet1!E1"]
+    assert b.reach("A1", 4)?.entries.len() == 1 && b.reach("A1", std.u64.MAX)?.entries.is_empty()
+}
+
 test "A chain is traced from its far end with a depth for every formula" {
     let b = descending_book(40)?
     let trace = b.trace("A1")?
-    assert trace.result == "50" && trace.omitted == 0
-    assert trace.steps[0].address == "End!A1" && trace.steps[0].depth == 41
+    assert trace.result == "50" && trace.omitted == 0 && trace.steps.len() == 161
+    assert trace.steps[0].address == "Run!B1" && trace.steps[40].address == "End!A1" && trace.steps[40].depth == 41
     assert trace.steps[trace.steps.len() - 1].depth == 1
 }
 
@@ -41,7 +65,7 @@ test "An audit separates errors from references in unused branches" {
     assert audit.errors == 3 && audit.warnings == 3 && audit.issues.len() == 6
     assert audit.broken_names == ["Removed"]
     assert audit.issues[0].notes == ["There is no sheet 'Absent'"] && audit.issues[0].result == "3"
-    assert audit.issues[1].notes == ["There is no name 'MISSING'"]
+    assert audit.issues[1].notes == ["There is no name 'Missing'"]
     assert audit.issues[2].notes == ["Folio has no function UNKNOWN()"]
     assert audit.issues[3].result == "#REF!" && audit.issues[3].notes[0].contains("Removed")
     assert audit.issues[4].result == "#CYCLE!" && audit.issues[5].notes == ["The error was typed in"]
@@ -74,9 +98,16 @@ test "The profile of a change covers what depends on it" {
     assert b.recalculate() == 3
     let change = b.profile(.Change { cell: "A1", input: "3" })?
     assert change.formulas == 2 && change.reads == 3 && change.result == .Some("3")
+    let typed = b.profile(.Change { cell: "A1", input: "=2+1" })?
+    assert typed.formulas == 3 && typed.reads == 3 && typed.result == .Some("3")
     assert b.profile(.Change { cell: "B3", input: "=2+2" })?.formulas == 0
     assert (try b.profile(.Change { cell: "A1", input: "0" })) is .Err(.RuleBroken { .. })
     assert b.number("B2")? == 2.0 && b.calculated == 3
+}
+
+test "A profile counts the formula that closes a circle" {
+    let profile = Book.from_text("A1 =A2\nA2 =A1")?.profile(.Workbook)?
+    assert profile.formulas == 2 && profile.errors == 2
 }
 
 test "The list of expensive formulas has an end" {

@@ -1,0 +1,32 @@
+namespace folio
+
+priv const EXCERPT: u64 = 160
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Kind { Blank, Number, Text, Logical, Error }
+
+fn Kind.of(result: Result<Value, Fault>) -> Kind {
+    match result {
+        .Ok(.Blank) => .Blank,
+        .Ok(.Number(_)) => .Number,
+        .Ok(.Text(_)) => .Text,
+        .Ok(.Logical(_)) => .Logical,
+        .Err(_) => .Error,
+    }
+}
+
+fn excerpt(text: str, first_hit: u64) -> str {
+    let before = text[..first_hit].char_count()
+    let start = if before > 48 { chars_end(text, 0, before - 48) } else { 0 }
+    let end = chars_end(text, start, EXCERPT)
+    let lead = if start > 0 { "…" } else { "" }
+    let tail = if end < text.len() { "…" } else { "" }
+    "$lead${text[start..end]}$tail"
+}
+
+fn one_line(text: str) -> str {
+    let line = ""
+    for c in text.chars() { line.push_scalar(if c < ' ' { ' ' } else { c }) }
+    line
+}

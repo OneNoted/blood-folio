@@ -34,24 +34,23 @@ pub struct Hotspot {
 
 pub fn Book.profile(book: Book, work: Workload) -> Profile fails { Error } {
     let fresh = book.unsettled()
-    let watch = Watch { mode: .Costs }
+    let costs: Vec<Cost> = []
     let result: Option<str> = match work {
         .Workbook => {
-            fresh.settle_all(mut watch)
+            fresh.settle_all(mut costs)
             .None
         }
         .Cell { cell } => {
             let place = fresh.place(cell)?
-            .Some(result_text(fresh.watched_result(place, mut watch)))
+            .Some(result_text(fresh.metered_result(place, mut costs)))
         }
         .Change { cell, input } => {
             let _ = fresh.recalculate()
-            let _ = fresh.set(cell, input)?
-            fresh.settle_all(mut watch)
+            if fresh.set(cell, input)?.changed > 0 { fresh.unsettle(cell)? }
+            fresh.settle_all(mut costs)
             .Some(fresh.text(cell)?)
         }
     }
-    let costs = move watch.costs
     costs.sort_by { a, b => b.weight().cmp(a.weight()).then(fresh.cells[a.slot].place.key().cmp(fresh.cells[b.slot].place.key())) }
     let profile = Profile { after: work.clone(), result, formulas: costs.len() }
     for cost in costs {
@@ -73,6 +72,11 @@ pub fn Book.profile(book: Book, work: Workload) -> Profile fails { Error } {
     profile
 }
 
+priv fn Book.unsettle(mut book: Book, reference: str) fails { Error } {
+    let slot = book.slot(book.place(reference)?) ?? return
+    if book.cells[slot].formula.is_some() { book.cells[slot].state = .Stale }
+}
+
 priv fn Cost.weight(cost: Cost) -> u64 { cost.work.nodes + cost.work.reads }
 
 pub fn Profile.to_text(profile: Profile) -> str {
@@ -83,7 +87,7 @@ pub fn Profile.to_text(profile: Profile) -> str {
     }
     text.push(": ${counted(profile.formulas, "formula")}, ${counted(profile.nodes, "operation")}, ${counted(profile.reads, "cell")} read, ${profile.blanks} of them blank\n")
     for spot in profile.hotspots {
-        text.push("${spot.address}  ${counted(spot.nodes, "operation")}  ${counted(spot.reads, "read")}  ${spot.input}  = ${spot.result}\n")
+        text.push("${spot.address}  ${counted(spot.nodes, "operation")}  ${counted(spot.reads, "read")}  ${one_line(spot.input)}  = ${one_line(spot.result)}\n")
     }
     text
 }

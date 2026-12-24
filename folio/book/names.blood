@@ -54,10 +54,9 @@ fn Book.add_name(mut book: Book, move name: Name) fails { Error } {
 }
 
 fn Book.users_of(book: Book, name: str) -> Vec<u64> {
-    let upper = name.ascii_upper_str()
     [
         slot for slot in book.in_order() if book.cells[slot].uses { node =>
-            match node { .Name(other) => other == upper, _ => false }
+            match node { .Name(other) => other.eq_ignore_ascii_case(name), _ => false }
         }
     ]
 }
@@ -93,13 +92,12 @@ fn Book.rename_name(mut book: Book, name: str, fresh: str) fails { Error } {
         if book.name(fresh).is_some() { fail .NameExists(fresh.clone()) }
         if !book.users_of(fresh).is_empty() { fail .NameInFormulas(fresh.clone()) }
     }
-    let old = name.ascii_upper_str()
     let changed: Vec<(u64, Cell)> = []
     for slot in book.users_of(name) {
         let cell = book.cells[slot]
         let .Some(formula) = cell.formula else { continue }
         let input = formula.rewrite(cell.input) { node =>
-            match node { .Name(other) if other == old => .Some(fresh.clone()), _ => .None }
+            match node { .Name(other) if other.eq_ignore_ascii_case(name) => .Some(fresh.clone()), _ => .None }
         }
         let place = book.place_name(cell.place)
         changed.push((slot, Cell.parse(cell.place, input) catch { cause => fail cause.within(place) }))

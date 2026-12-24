@@ -25,10 +25,10 @@ fn Call.entry(c: Call) -> Value fails { Fault, Stop } {
     let first = c.number(1)?
     if !c.has(2) {
         if block.height() > 1 && block.width() > 1 { fail Fault.Value }
-        return c.scope.read(range, position_in(block.len(), first)?)?
+        return c.scope.read(range.cell(position_in(block.len(), first)?), 0)?
     }
     let row = position_in(block.height(), first)?
-    c.scope.read(range, row * block.width() + position_in(block.width(), c.number(2)?)?)?
+    c.scope.read(range.cell(row * block.width() + position_in(block.width(), c.number(2)?)?), 0)?
 }
 
 fn Call.position(c: Call) -> u64 fails { Fault, Stop } {
@@ -46,7 +46,7 @@ fn Call.table_entry(c: Call, fields: Axis) -> Value fails { Fault, Stop } {
     let field = position_in(count, c.number(2)?)?
     let matching: Matching = if c.has(3) && !c.logical(3)? { .Wildcard } else { .Ascending }
     let index = c.find(wanted, table.along(fields, 0), matching)?
-    c.scope.read(table.along(fields, field), index)?
+    c.scope.read(table.along(fields, field).cell(index), 0)?
 }
 
 fn Call.looked_up(c: Call) -> Value fails { Fault, Stop } {
@@ -58,7 +58,7 @@ fn Call.looked_up(c: Call) -> Value fails { Fault, Stop } {
         Fault.Missing => return if c.has(3) { c.value(3)? } else { fail Fault.Missing },
         _ => ?,
     }
-    c.scope.read(results, index)?
+    c.scope.read(results.cell(index), 0)?
 }
 
 priv fn Call.find(c: Call, wanted: Value, line: Range, matching: Matching) -> u64 fails { Fault, Stop } {

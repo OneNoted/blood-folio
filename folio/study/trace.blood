@@ -1,40 +1,157 @@
 namespace folio
 
+priv const MAX_STEPS: u64 = 256
+
 @derive(std.Json)
 pub struct Trace {
     pub address: str
     pub formula: str
     pub result: str
     pub kind: Kind
-    pub steps: Vec<Step>
-    pub omitted: u64
-    pub cycle: Vec<str>
+    pub steps: Vec<Step> = []
+    pub omitted: u64 = 0
+    pub cycle: Vec<str> = []
+}
+
+@derive(std.Json)
+pub struct Step {
+    pub address: str
+    pub depth: u64
+    pub operation: str
+    pub result: str
+    pub kind: Kind
+}
+
+priv struct Replay {
+    slot: u64
+    events: Vec<Evidence>
+    unlogged: u64
+    next: u64 = 0
 }
 
 pub fn Book.trace(book: Book, reference: str) -> Trace fails { Error } {
     let place = book.place(reference)?
     let fresh = book.unsettled()
-    let watch = Watch { mode: .Steps }
-    let result = fresh.watched_result(place, mut watch)
-    Trace {
+    let result = fresh.result(place)
+    let trace = Trace {
         address: book.place_name(place)
         formula: book.source(reference)?
         result: result_text(result)
         kind: Kind.of(result)
-        steps: move watch.trail.steps
-        omitted: watch.trail.omitted
-        cycle: move watch.trail.cycle
     }
+    if fresh.slot(place) is .Some(slot) {
+        trace.follow(fresh, slot)
+        if result is .Err(.Cycle) { trace.cycle = fresh.circle_behind(slot) }
+    }
+    trace
+}
+
+fn Book.unsettled(book: Book) -> Book {
+    let fresh = book.clone()
+    for cell in mut fresh.cells {
+        if cell.formula.is_some() { cell.state = .Stale }
+    }
+    fresh
+}
+
+priv fn Book.replay(book: Book, slot: u64) -> Replay {
+    let probe = Probe.new(MAX_STEPS)
+    let _ = book.evaluate(slot, probe) catch { Stop.Wait(_) | Stop.Loop(_) => .Err(.Cycle) }
+    let logged = std.num.min(probe.seen.get(), MAX_STEPS)
+    Replay { slot, events: [probe.events[i].get() for i in 0..logged], unlogged: probe.seen.get() - logged }
+}
+
+priv fn Trace.follow(mut trace: Trace, book: Book, goal: u64) {
+    let shown: Set<u64> = Set.new()
+    let _ = shown.insert(goal)
+    let open: Vec<Replay> = [book.replay(goal)]
+    while !open.is_empty() {
+        let top = open.len() - 1
+        if open[top].next == open[top].events.len() {
+            trace.omitted += open[top].unlogged
+            open.truncate(top)
+            continue
+        }
+        let slot = open[top].slot
+        let event = open[top].events[open[top].next]
+        if book.formula_behind(event) is .Some(input) && shown.insert(input) {
+            open.push(book.replay(input))
+            continue
+        }
+        open[top].next += 1
+        if trace.steps.len() == MAX_STEPS { trace.omitted += 1 } else { trace.steps.push(book.step(slot, event, open.len())) }
+    }
+}
+
+priv fn Book.formula_behind(book: Book, event: Evidence) -> Option<u64> {
+    let .Read(place) = event else { return .None }
+    let slot = book.slot(place)?
+    if book.cells[slot].formula.is_some() { .Some(slot) } else { .None }
+}
+
+priv fn Book.step(book: Book, slot: u64, event: Evidence, depth: u64) -> Step {
+    let probe = Probe.new(0)
+    match event {
+        .Read(place) => {
+            let result: Result<Value, Fault> = match book.cell(place) {
+                .Some(cell) => cell.result.clone(),
+                .None => .Ok(.Blank),
+            }
+            Step.of(book.place_name(place), depth, "read", result)
+        }
+        .Applied(id) => {
+            let cell = book.cells[slot]
+            let .Some(formula) = cell.formula else { return Step.of(book.place_name(cell.place), depth, "read", cell.result) }
+            let scope = Scope { book, formula, place: cell.place, probe }
+            let result: Result<Value, Fault> = try { .Ok(scope.value(id)?) } catch {
+                Stop.Wait(_) | Stop.Loop(_) => .Err(.Cycle),
+                fault => .Err(fault),
+            }
+            Step.of(book.place_name(cell.place), depth, formula.node(id).operation(), result)
+        }
+    }
+}
+
+priv fn Step.of(move address: str, depth: u64, operation: str, result: Result<Value, Fault>) -> Step {
+    Step { address, depth, operation: operation.clone(), result: excerpt(result_text(result), 0), kind: Kind.of(result) }
+}
+
+priv fn Node.operation(node: Node) -> str {
+    match node {
+        .Sign { negative, .. } => if negative { "minus" } else { "plus" },
+        .Percent(_) => "%",
+        .Binary { operator, .. } => operator.name(),
+        .Call { function, .. } => "${function.name()}()",
+        .UnknownCall(name) => "$name()",
+        .Fault(fault) => fault.name(),
+        .Number(_) | .Text(_) | .Logical(_) | .Range(_) | .Name(_) => "read",
+    }
+}
+
+priv fn Book.circle_behind(book: Book, goal: u64) -> Vec<str> {
+    let path: Vec<u64> = []
+    let steps: Map<u64, u64> = Map.new()
+    let slot = goal
+    while !steps.contains(slot) {
+        steps.insert(slot, path.len())
+        path.push(slot)
+        let probe = Probe.new(0)
+        let _ = book.evaluate(slot, probe) catch { Stop.Wait(_) | Stop.Loop(_) => return [] }
+        let culprit = probe.culprit.get() ?? return []
+        slot = book.slot(culprit) ?? return []
+    }
+    path.push(slot)
+    [book.place_name(book.cells[step].place) for step in path.view_of()[steps.get_cloned(slot) ?? 0..]]
 }
 
 pub fn Trace.to_text(trace: Trace) -> str {
     if trace.formula.is_empty() { return "${trace.address} is empty\n" }
-    let text = "${trace.address} ${trace.formula}\n"
+    let text = "${trace.address} ${one_line(trace.formula)}\n"
     for step in trace.steps {
-        text.push("${"  ".repeat(step.depth)}${step.address}  ${step.operation}  ${step.result}\n")
+        text.push("${"  ".repeat(step.depth)}${step.address}  ${step.operation}  ${one_line(step.result)}\n")
     }
     if trace.omitted > 0 { text.push("... ${trace.omitted} more steps\n") }
     if !trace.cycle.is_empty() { text.push("cycle: ${std.text.join(trace.cycle, " -> ")}\n") }
-    text.push("= ${trace.result}\n")
+    text.push("= ${one_line(trace.result)}\n")
     text
 }
