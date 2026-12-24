@@ -19,6 +19,7 @@ struct Probe {
     used: Vec<std.cell.Cell<bool>>
 }
 
+@derive(Copy)
 struct Scope {
     book: view Book
     formula: view Formula

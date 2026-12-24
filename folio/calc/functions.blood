@@ -210,6 +210,7 @@ priv fn counts_as_number(item: Result<Value, Fault>, origin: Source) -> bool {
     }
 }
 
+@derive(Copy)
 struct Votes { for_it: u64 = 0, against: u64 = 0 }
 
 priv fn Call.votes(c: Call) -> Votes fails { Fault, Stop } {

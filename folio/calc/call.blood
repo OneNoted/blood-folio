@@ -2,6 +2,7 @@ namespace folio
 
 priv const MAX_READS: u64 = 100_000
 
+@derive(Copy)
 struct Call {
     scope: view Scope
     arguments: [NodeId]

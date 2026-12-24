@@ -1,7 +1,5 @@
 namespace folio
 
-priv const SPREADSHEET: str = "/office:document-content/office:body/office:spreadsheet"
-
 pub fn Book.from_ods(bytes: [u8]) -> Book fails { Error } {
     let package = Package.open(bytes)?
     if package.part("mimetype")?.trim() != ODS_TYPE { fail .Unsupported("a package that is not an OpenDocument spreadsheet") }

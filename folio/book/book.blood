@@ -110,11 +110,11 @@ fn Book.area(book: Book, text: str) -> Area fails { Error } {
 }
 
 fn Book.range_of(book: Book, area: Area, tab: u64) -> Range fails { Error } {
-    let tab = match area.sheet {
+    let sheet = match area.sheet {
         .Some(name) => book.sheet(name)?,
         .None => tab,
     }
-    Range { tab, block: area.block() }
+    Range { tab: sheet, block: area.block() }
 }
 
 fn Book.range(book: Book, text: str) -> Range fails { Error } { book.range_of(book.area(text)?, 0)? }

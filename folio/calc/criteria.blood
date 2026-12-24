@@ -17,7 +17,6 @@ fn Pattern.from_str(text: str) -> Pattern {
     let chars = code_points(text)
     for i in 0..chars.len() {
         let c = chars[i]
-        let special = c == '*' || c == '?' || c == '~'
         if escaped { symbols.push(.Char(c)); escaped = false }
         else if c == '~' && i + 1 < chars.len() && (chars[i + 1] == '*' || chars[i + 1] == '?' || chars[i + 1] == '~') { escaped = true }
         else if c == '*' { symbols.push(.AnyText) }

@@ -24,6 +24,7 @@ pub struct Suggestion {
 @std.Json(rename_all: "snake_case")
 pub enum Suggested { Function, Name, Sheet }
 
+@derive(Copy)
 priv struct OpenCall { function: Option<Function>, argument: u64 }
 
 pub fn Book.assist(book: Book, draft: str, caret: u64) -> Assistance fails { Error } {

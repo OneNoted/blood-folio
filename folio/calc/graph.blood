@@ -24,6 +24,7 @@ struct Visit {
     distance: u64 = 0
 }
 
+@derive(Copy)
 pub struct Impact {
     pub changed: u64
     pub stale: u64
