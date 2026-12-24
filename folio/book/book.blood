@@ -203,6 +203,7 @@ fn Sheet.add_rule(mut sheet: Sheet, move rule: Rule) fails { Error } {
         if other.block.overlaps(rule.block) { fail .RuleOverlaps(other.block.name()) }
     }
     sheet.rules.push(move rule)
+    sheet.rules.sort_by_key { rule => (rule.block.top, rule.block.left) }
 }
 
 fn Sheet.set_width(mut sheet: Sheet, first: u64, last: u64, characters: u64) fails { Error } {
