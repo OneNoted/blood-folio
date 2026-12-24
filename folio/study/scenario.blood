@@ -3,6 +3,7 @@ namespace folio
 priv const MAX_SAMPLES: u64 = 101
 priv const MAX_GRID: u64 = 1024
 priv const MAX_WHOLE: f64 = 9_007_199_254_740_991.0
+priv const SMALLEST_JUMP: f64 = 1e-13
 
 @derive(std.Json)
 pub struct Series {
@@ -178,11 +179,16 @@ pub fn Book.seek(book: Book, goal: Goal) -> Solution fails { Error } {
     if solution.matched { return solution }
     if low.is_below() == high.is_below() { fail .GoalOutside }
     let share = (low.gap / (low.gap - high.gap)).clamp(0.001, 0.999)
+    let height = (high.gap - low.gap).abs()
     while !goal.whole || high.input - low.input > 1.0 {
         let middle = low.input + (high.input - low.input) * share
         share = 0.5
         if goal.whole { middle = middle.floor().max(low.input + 1.0) }
-        if middle <= low.input || middle >= high.input { fail .GoalMissed }
+        if middle <= low.input || middle >= high.input {
+            if (high.gap - low.gap).abs() > height * SMALLEST_JUMP { fail .GoalMissed }
+            solution.matched = true
+            break
+        }
         let found = solution.attempt(mut trial, output, input, middle, goal.wanted)?
         if solution.matched { return solution }
         if found.is_below() == low.is_below() { low = found } else { high = found }

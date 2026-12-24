@@ -18,6 +18,12 @@ test "A goal between whole numbers names the nearest and does not claim a match"
     assert b.seek(Goal { wanted: 40.0, ..goal.clone() })?.matched
 }
 
+test "A steep line is followed to the last digit a number has" {
+    let b = Book.from_text("A1 0\nA2 =(A1-1/3)*1000000000")?
+    let solution = b.seek(Goal { target: "A2", cell: "A1", wanted: 5.0, low: 0.0, high: 1.0 })?
+    assert solution.matched && (solution.attempts[solution.chosen].input - 0.333333338333333).abs() < 1e-14
+}
+
 test "Jumps, errors and flat results have no solution" {
     let b = Book.from_text("B1 =IF(A1<0,-1,1)\nB2 =1/A1\nB3 =1")?
     let goal = Goal { target: "B1", cell: "A1", wanted: 0.0, low: -1.0, high: 1.0 }
