@@ -89,7 +89,7 @@ priv fn Fault.advice(fault: Fault) -> str {
         .Reference => "A cell, range or position does not exist",
         .Number => "A number is outside what the function accepts",
         .Name => "A name or function is unknown",
-        .Cycle => "The cell depends on itself: trace it to see the path",
+        .Cycle => "It leads into a circle of formulas: trace it to see the path",
         .Limit => "The calculation reads more than 100000 cells",
         .Null => "The ranges do not meet",
     }
