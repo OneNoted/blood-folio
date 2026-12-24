@@ -197,10 +197,12 @@ priv fn Goal.check(goal: Goal) fails { Error } {
     if !goal.wanted.is_finite() || !(goal.high - goal.low).is_finite() || goal.low >= goal.high {
         fail expected("a finite goal and a lower end below the upper one", ends)
     }
-    if goal.whole && (goal.low != goal.low.trunc() || goal.high != goal.high.trunc() || goal.low.abs() > MAX_WHOLE || goal.high.abs() > MAX_WHOLE) {
+    if goal.whole && !(is_whole(goal.low) && is_whole(goal.high)) {
         fail expected("whole numbers at both ends", ends)
     }
 }
+
+priv fn is_whole(number: f64) -> bool { number == number.trunc() && number.abs() <= MAX_WHOLE }
 
 priv fn Attempt.is_below(attempt: Attempt) -> bool { attempt.gap < 0.0 }
 

@@ -326,7 +326,8 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
         .Path { file, from, to } => {
             let book = read_book(file)?
             let path = book.path(from, to)?
-            if json { json_line(path) } else if path.is_empty() { "$to does not depend on $from\n" } else { "${std.text.join(path, " -> ")}\n" }
+            if json { return json_line(path) }
+            if path.is_empty() { "$to does not depend on $from\n" } else { "${std.text.join(path, " -> ")}\n" }
         }
         .Preview { file, cell, input } => {
             let preview = read_book(file)?.preview(cell, input)?
@@ -335,12 +336,16 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
         .Sweep { file, target, series } => {
             if series.len() != 4 && series.len() != 8 { fail .Usage("sweep needs CELL FIRST LAST COUNT once or twice") }
             let across = folio.Series.from_words(series.view_of()[..4])?
-            let down: Option<folio.Series> = if series.len() == 8 { .Some(folio.Series.from_words(series.view_of()[4..])?) } else { .None }
+            let down: Option<folio.Series> = .None
+            if series.len() == 8 { down = .Some(folio.Series.from_words(series.view_of()[4..])?) }
             let table = read_book(file)?.sweep(target, across, down)?
             if json { json_line(table) } else { table.to_csv() }
         }
         .Seek { file, target, cell, goal, low, high, whole } => {
-            let wanted = folio.Goal { target: target.clone(), cell: cell.clone(), wanted: number(goal)?, low: number(low)?, high: number(high)?, whole }
+            let wanted = folio.Goal {
+                target: target.clone(), cell: cell.clone()
+                wanted: number(goal)?, low: number(low)?, high: number(high)?, whole
+            }
             let solution = read_book(file)?.seek(wanted)?
             if json { json_line(solution) } else { solution.to_text() }
         }

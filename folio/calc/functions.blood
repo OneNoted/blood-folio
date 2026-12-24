@@ -159,25 +159,40 @@ fn Call.run(c: Call, function: Function) -> Value fails { Fault, Stop } {
         .Second => number_of((clock_of(c.value(0)?)? % 60).to_f64())?,
 
         .Pv => {
-            let plan = Plan { rate: c.number(0)?, periods: c.number(1)?, payment: c.number(2)?, future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            let plan = Plan {
+                rate: c.number(0)?, periods: c.number(1)?, payment: c.number(2)?
+                future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0
+            }
             number_of(plan.present_value()?)?
         }
         .Fv => {
-            let plan = Plan { rate: c.number(0)?, periods: c.number(1)?, payment: c.number(2)?, present: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            let plan = Plan {
+                rate: c.number(0)?, periods: c.number(1)?, payment: c.number(2)?
+                present: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0
+            }
             number_of(plan.future_value()?)?
         }
         .Pmt => {
-            let plan = Plan { rate: c.number(0)?, periods: c.number(1)?, present: c.number(2)?, future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            let plan = Plan {
+                rate: c.number(0)?, periods: c.number(1)?, present: c.number(2)?
+                future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0
+            }
             number_of(plan.installment()?)?
         }
         .Nper => {
-            let plan = Plan { rate: c.number(0)?, periods: 0.0, payment: c.number(1)?, present: c.number(2)?, future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            let plan = Plan {
+                rate: c.number(0)?, periods: 0.0, payment: c.number(1)?, present: c.number(2)?
+                future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0
+            }
             number_of(plan.length()?)?
         }
         .Ipmt => number_of(c.loan()?.interest(c.number(1)?)?)?,
         .Ppmt => number_of(c.loan()?.principal(c.number(1)?)?)?,
         .Rate => {
-            let plan = Plan { rate: 0.0, periods: c.number(0)?, payment: c.number(1)?, present: c.number(2)?, future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0 }
+            let plan = Plan {
+                rate: 0.0, periods: c.number(0)?, payment: c.number(1)?, present: c.number(2)?
+                future: c.number_or(3, 0.0)?, at_start: c.number_or(4, 0.0)? != 0.0
+            }
             number_of(plan.solve_rate(c.number_or(5, 0.1)?)?)?
         }
         .Npv => number_of(net_present_value(c.number(0)?, c.numbers(1, given)?)?)?,
@@ -187,7 +202,10 @@ fn Call.run(c: Call, function: Function) -> Value fails { Fault, Stop } {
 }
 
 priv fn Call.loan(c: Call) -> Plan fails { Fault, Stop } {
-    Plan { rate: c.number(0)?, periods: c.number(2)?, present: c.number(3)?, future: c.number_or(4, 0.0)?, at_start: c.number_or(5, 0.0)? != 0.0 }
+    Plan {
+        rate: c.number(0)?, periods: c.number(2)?, present: c.number(3)?
+        future: c.number_or(4, 0.0)?, at_start: c.number_or(5, 0.0)? != 0.0
+    }
 }
 
 priv fn Call.sorted(c: Call, given: u64) -> Vec<f64> fails { Fault, Stop } {
