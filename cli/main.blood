@@ -1,6 +1,6 @@
 namespace folio.cli
 
-priv const VERSION: str = "folio 0.19.0"
+priv const VERSION: str = "folio 0.20.0"
 
 @derive(cli.Command)
 @cli.Command(about: "Calculate, edit, check and convert spreadsheets: folio, xlsx, ods, csv and tsv files.")

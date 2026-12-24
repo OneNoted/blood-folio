@@ -23,6 +23,13 @@ test "formulas and cells print as value, label or input" {
     }
 }
 
+test "the program has the version of its package" {
+    provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
+        let version = call(["--version"])?.out.trim().replace("folio ", "")
+        assert std.sys.Fs.read_text("package.blood")?.contains("version: \"$version\"")
+    }
+}
+
 test "every file format converts into every other" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.write_text("shop.folio", SHOP)?

@@ -1,6 +1,6 @@
 Package {
     name: "folio.cli"
-    version: "0.19.0"
+    version: "0.20.0"
     src: "cli"
     entry: "folio.cli.main"
     caps: [.Env, .Fs, .Stdio]
