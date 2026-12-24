@@ -128,3 +128,20 @@ test "SUMPRODUCT requires congruent rectangles and propagates errors" {
     assert shown("SUMPRODUCT(A1:A5)")? == "#CYCLE!"
     assert shown("SUMPRODUCT(B1:B100001)")? == "#LIMIT!"
 }
+
+test "Rounding follows the decimal digits a person sees" {
+    assert solved("ROUND(1.005,2)")? == 1.01 && solved("ROUND(2.675,2)")? == 2.68 && solved("ROUND(-1.005,2)")? == -1.01
+    assert solved("ROUND(2.5,0)")? == 3.0 && solved("ROUND(-2.5,0)")? == -3.0 && solved("ROUND(1234.5,-2)")? == 1200.0
+    assert solved("ROUNDUP(1.1,1)")? == 1.1 && solved("ROUNDUP(2.41,1)")? == 2.5 && solved("ROUNDDOWN(4.35,2)")? == 4.35
+    assert solved("ROUNDUP(-2.41,1)")? == -2.5 && solved("TRUNC(-2.99)")? == -2.0 && solved("INT(-2.5)")? == -3.0
+    assert solved("CEILING(0.3,0.1)")? == 0.3 && solved("FLOOR(0.3,0.1)")? == 0.3 && solved("CEILING(7.2,5)")? == 10.0
+    assert shown("CEILING(1,-1)")? == "#NUM!" && shown("FLOOR(1,0)")? == "#DIV/0!" && shown("ROUND(1,400)")? == "#NUM!"
+}
+
+test "Arithmetic functions have the signs and limits of Excel" {
+    assert solved("MOD(7,3)")? == 1.0 && solved("MOD(-7,3)")? == 2.0 && solved("MOD(7,-3)")? == -2.0
+    assert solved("ABS(-3)+SIGN(-8)+SIGN(0)")? == 2.0 && solved("SQRT(16)+POWER(2,10)")? == 1028.0
+    assert solved("LOG(8,2)")? == 3.0 && solved("LOG10(1000)")? == 3.0 && agrees("LN(EXP(2))", 2.0, 1e-12)?
+    assert shown("MOD(1,0)")? == "#DIV/0!" && shown("SQRT(-1)")? == "#NUM!" && shown("LN(0)")? == "#NUM!"
+    assert shown("0^-1")? == "#DIV/0!" && shown("(-8)^0.5")? == "#NUM!" && shown("1E200*1E200")? == "#NUM!"
+}

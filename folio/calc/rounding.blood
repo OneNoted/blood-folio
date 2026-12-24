@@ -30,7 +30,9 @@ priv fn whole(number: f64, how: Rounding) -> f64 {
 priv fn stepped(number: f64, step: f64, how: Rounding) -> f64 fails { Fault } {
     if number == 0.0 { return 0.0 }
     if number > 0.0 && step < 0.0 { fail .Number }
-    whole(quotient(number, step)?, how) * step
+    let count = whole(quotient(number, step)?, how)
+    let parts = 1.0 / step
+    if parts.abs() > 1.0 && whole(parts, .Nearest) == parts { count / parts } else { count * step }
 }
 
 priv fn remainder(number: f64, divisor: f64) -> f64 fails { Fault } {
@@ -39,4 +41,9 @@ priv fn remainder(number: f64, divisor: f64) -> f64 fails { Fault } {
 
 priv fn sign(number: f64) -> f64 { if number == 0.0 { 0.0 } else { std.f64.signum(number) } }
 
-priv fn logarithm(number: f64) -> f64 fails { Fault } { if number > 0.0 { number.ln() } else { fail .Number } }
+priv fn logarithm(number: f64, base: f64) -> f64 fails { Fault } {
+    if number <= 0.0 || base <= 0.0 { fail .Number }
+    if base == 10.0 { return number.log10() }
+    if base == 2.0 { return number.log2() }
+    if base == std.f64.E { number.ln() } else { quotient(number.ln(), base.ln())? }
+}

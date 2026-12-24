@@ -118,3 +118,21 @@ test "Type tests keep blank, empty text, logical and error values separate" {
     let copy = Book.from_xlsx(b.to_xlsx()?)?
     assert copy.text("A1")? == "TRUE"
 }
+
+test "IFS, SWITCH and IFNA only calculate what they return" {
+    assert shown("IFS(FALSE,A1,TRUE,\"yes\",A1,A1)")? == "yes" && shown("IFS(FALSE,1)")? == "#N/A"
+    assert shown("SWITCH(\"B\",\"a\",1,\"b\",2,A1)")? == "2" && shown("SWITCH(9,1,2,\"other\")")? == "other"
+    assert shown("SWITCH(9,1,2)")? == "#N/A" && shown("IFS(TRUE)")? == "#VALUE!"
+    assert shown("IFNA(NA(),4)")? == "4" && shown("IFNA(1/0,4)")? == "#DIV/0!"
+    assert shown("XOR(TRUE,TRUE,TRUE)")? == "TRUE" && shown("XOR(TRUE,TRUE)")? == "FALSE"
+}
+
+test "XLOOKUP reads any direction and has its own answer for a missing key" {
+    let b = Book.from_text("A1 7\nA2 9\nB1 seven\nB2 nine\nC1 =XLOOKUP(\"NINE\",B1:B2,A1:A2)\nC2 =XLOOKUP(8,A1:A2,B1:B2,\"none\")\nC3 =XLOOKUP(8,A1:A2,B1:B2)\nC4 =XLOOKUP(7,A1:A2,B1:B3)\nC5 =XLOOKUP(\"n*\",B1:B2,A1:A2)")?
+    assert b.to_csv(.Some("C1:C5"))? == "9\r\nnone\r\n#N/A\r\n#VALUE!\r\n#N/A\r\n"
+}
+
+test "The smallest and largest values under conditions" {
+    let b = Book.from_text("A1 1\nA2 2\nA3 3\nB1 30\nB2 10\nB3 20\nC1 =MAXIFS(B1:B3,A1:A3,\">1\")\nC2 =MINIFS(B1:B3,A1:A3,\"<>2\")\nC3 =MAXIFS(B1:B3,A1:A3,9)")?
+    assert b.to_csv(.Some("C1:C3"))? == "20\r\n20\r\n0\r\n"
+}

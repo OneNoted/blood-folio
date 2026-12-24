@@ -90,9 +90,9 @@ fn Call.run(c: Call, function: Function) -> Value fails { Fault, Stop } {
         .Power => number_of(power(c.number(0)?, c.number(1)?)?)?,
         .Sqrt => number_of(c.number(0)?.sqrt())?,
         .Exp => number_of(c.number(0)?.exp())?,
-        .Ln => number_of(logarithm(c.number(0)?)?)?,
-        .Log10 => number_of(logarithm(c.number(0)?)? / std.f64.ln(10.0))?,
-        .Log => number_of(quotient(logarithm(c.number(0)?)?, logarithm(c.number_or(1, 10.0)?)?)?)?,
+        .Ln => number_of(logarithm(c.number(0)?, std.f64.E)?)?,
+        .Log10 => number_of(logarithm(c.number(0)?, 10.0)?)?,
+        .Log => number_of(logarithm(c.number(0)?, c.number_or(1, 10.0)?)?)?,
         .Pi => number_of(std.f64.PI)?,
 
         .Count => number_of(c.tally({ item, origin => counts_as_number(item, origin) })?)?,
