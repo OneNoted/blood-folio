@@ -47,7 +47,7 @@ test "Names stay fixed during sorts and copying a tab retains workbook scope" {
 }
 
 test "Usage reports distinguish names from functions and literals" {
-    let b = Book.from_text("@name Sum A1\n[Status]\nA1 7\nB9 =SUM+sum\nA2 =SUM(Sum, 3)\nA5 =SUM(A1)\nA4 =\"Sum\"\n[Other tab]\nA1 =SUM+Unknown")?
+    let b = Book.from_text("@name Sum A1\n[Status]\nA1 7\nB9 =SUM+sum\nA2 =SUM(Sum,3)\nA5 =SUM(A1)\nA4 =\"Sum\"\n[Other tab]\nA1 =SUM+Unknown")?
     assert b.number("A2")? == 10.0
     assert b.run("uses Sum")? == "Status!A2\nStatus!B9\n'Other tab'!A1\n"
     assert b.run("uses unknown")? == "'Other tab'!A1\n"

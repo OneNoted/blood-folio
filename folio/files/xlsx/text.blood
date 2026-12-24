@@ -15,27 +15,24 @@ fn to_office(text: str) -> str fails { Error } {
 }
 
 fn from_office(text: str) -> str fails { Error } {
-    let units: Vec<u16> = []
-    let plain = ""
+    let out = std.bytes.Bytes.new()
+    let half: u16 = 0
     let at: u64 = 0
-    while at < text.len() {
-        if office_unit(text, at) is .Some(unit) {
-            units.push(unit)
-            at += 7
-            continue
+    try {
+        while at < text.len() {
+            if office_unit(text, at) is .Some(unit) {
+                std.sys.utf16_decode_chunk_into([unit], mut half, mut out)?
+                at += 7
+                continue
+            }
+            std.sys.utf16_decode_finish(half)?
+            let end = at + std.text.scalar_len(text.byte(at))
+            out.push_str(text[at..end])
+            at = end
         }
-        plain.push(units_text(units)?)
-        units.clear()
-        let end = at + std.text.scalar_len(text.byte(at))
-        plain.push(text[at..end])
-        at = end
-    }
-    plain.push(units_text(units)?)
-    plain
-}
-
-priv fn units_text(units: Vec<u16>) -> str fails { Error } {
-    if units.is_empty() { "" } else { std.sys.utf16_to_utf8(units) ?? fail damaged("text", "half of a surrogate pair") }
+        std.sys.utf16_decode_finish(half)?
+    } catch { _ => fail damaged("text", "half of a surrogate pair") }
+    out.into_str() ?? fail damaged("text", "not UTF-8 text")
 }
 
 priv fn office_unit(text: str, at: u64) -> Option<u16> {

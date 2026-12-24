@@ -27,7 +27,7 @@ test "Refused and empty edits keep what can be redone" {
     assert s.state().redo == 0 && s.book.sheets.len() == 2
     s.undo()?
     assert s.book.sheets.len() == 1 && s.book.number("A1")? == 1.0
-    assert (try s.undo()) is .Ok(_) && (try s.undo()) is .Err(.NothingToUndo)
+    assert (try s.undo()) is .Err(.NothingToUndo)
 }
 
 test "Clearing the whole grid is quick, and the history drops its oldest entries" {

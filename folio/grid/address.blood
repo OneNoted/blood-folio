@@ -168,7 +168,7 @@ priv fn check_sheet_name(name: str) fails { Error } {
     if name.trim_view().is_empty() || name.len() > 128 { fail .BadSheetName(name.clone()) }
     for i in 0..name.len() {
         let byte = name.byte(i)
-        if byte < ' ' || byte == 127 || "[]:*?/\\".contains(name[i..i + 1]) { fail .BadSheetName(name.clone()) }
+        if byte < ' ' || byte == 127 || byte is '[' | ']' | ':' | '*' | '?' | '/' | '\\' { fail .BadSheetName(name.clone()) }
     }
 }
 

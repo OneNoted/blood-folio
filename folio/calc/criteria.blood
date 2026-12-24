@@ -145,8 +145,8 @@ fn Call.passing(c: Call, from: u64, to: u64) -> Vec<u64> fails { Fault, Stop } {
 
 fn Call.chosen(c: Call) -> Vec<f64> fails { Fault, Stop } {
     let source = c.range(0)?
-    let given = c.arguments.len()
-    c.numbers_at(source, c.passing(1, given)?)?
+    if !source.block.is_same_size(c.range(1)?.block) { fail Fault.Value }
+    c.numbers_at(source, c.passing(1, c.arguments.len())?)?
 }
 
 fn Call.chosen_if(c: Call) -> Vec<f64> fails { Fault, Stop } {
@@ -159,7 +159,6 @@ fn Call.chosen_if(c: Call) -> Vec<f64> fails { Fault, Stop } {
 priv fn Call.numbers_at(c: Call, source: Range, indexes: [u64]) -> Vec<f64> fails { Fault, Stop } {
     let numbers: Vec<f64> = []
     for index in indexes {
-        if index >= source.block.len() { fail Fault.Value }
         if c.scope.read(source, index)? is .Number(number) { numbers.push(number) }
     }
     numbers
