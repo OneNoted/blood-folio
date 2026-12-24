@@ -41,13 +41,22 @@ pub struct History {
     pub redo: u64
 }
 
+@derive(std.Json)
+priv struct Screen { history: History, view: View }
+
+pub fn Session.blank() -> Session { Session { book: Book.new(), text: "[Sheet1]\n" } }
+
 pub fn Session.new(move book: Book) -> Session fails { Error } {
     let text = book.to_text()?
     Session { book, text }
 }
 
-pub fn Session.state(session: Session) -> History {
+pub fn Session.history(session: Session) -> History {
     History { revision: session.revision, undo: session.past.len(), redo: session.future.len() }
+}
+
+pub fn Session.open(mut session: Session, move book: Book) fails { Error } {
+    if session.revision == 0 { session = Session.new(move book)? } else { session.commit(move book)? }
 }
 
 pub fn Session.commit(mut session: Session, move next: Book) fails { Error } {
@@ -99,7 +108,10 @@ pub fn Session.replace(mut session: Session, search: Search, with: str) -> Repla
 
 pub fn Session.answer(mut session: Session, request: Request) -> str fails { Error } {
     match request {
-        .View { range } => std.json.encode(session.book.view(range)?),
+        .View { range } => {
+            let view = session.book.view(range)?
+            std.json.encode(Screen { history: session.history(), view })
+        }
         .Inspect { range } => std.json.encode(session.book.inspect(range)?),
         .Trace { cell } => std.json.encode(session.book.trace(cell)?),
         .Audit { skip } => std.json.encode(session.book.audit(skip)),
@@ -119,15 +131,15 @@ pub fn Session.answer(mut session: Session, request: Request) -> str fails { Err
         .Seek { goal } => std.json.encode(session.book.seek(goal)?),
         .Edit { edit } => {
             session.edit(edit)?
-            std.json.encode(session.state())
+            std.json.encode(session.history())
         }
         .Undo => {
             session.undo()?
-            std.json.encode(session.state())
+            std.json.encode(session.history())
         }
         .Redo => {
             session.redo()?
-            std.json.encode(session.state())
+            std.json.encode(session.history())
         }
     }
 }

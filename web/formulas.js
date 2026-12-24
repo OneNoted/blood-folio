@@ -1,4 +1,4 @@
-import {rpc} from "./client.js"
+import {ask} from "./client.js"
 import {$,node} from "./grid.js"
 
 export function formulaTools(state,begin,announce) {
@@ -11,10 +11,7 @@ export function formulaTools(state,begin,announce) {
 
   function directory() {
     if (!signatures) {
-      signatures = rpc("functions",state().revision).catch(err => {
-        signatures = undefined
-        throw err
-      })
+      signatures = ask({ask:"functions"})
     }
     return signatures
   }
@@ -59,11 +56,10 @@ export function formulaTools(state,begin,announce) {
     popup.append(text,node("p","",signature.purpose))
   }
 
-  function showInfo(info,list) {
+  function showInfo(info) {
     answer = info
     popup.replaceChildren()
-    const signature = list.find(s => s.name===info.function)
-    if (signature) showCall(signature,info.argument)
+    if (info.function) showCall(info.function,info.argument)
     if (info.anchor) popup.append(node("p","","F4   →   "+info.anchor))
     if (info.suggestions.length) {
       const choices = node("div","choices")
@@ -91,7 +87,7 @@ export function formulaTools(state,begin,announce) {
   }
 
   function assist() {
-    return rpc("assist",state().revision,input.selectionStart,input.value)
+    return ask({ask:"assist",draft:input.value,caret:input.selectionStart})
   }
 
   function update() {
@@ -101,10 +97,8 @@ export function formulaTools(state,begin,announce) {
     context = snapshot()
     timer = setTimeout(async () => {
       try {
-        const list = await directory()
-        if (id!==version) return
         const info = await assist()
-        if (id===version && snapshot()===context) showInfo(info,list)
+        if (id===version && snapshot()===context) showInfo(info)
       } catch (err) {
         if (id===version) announce(err.message)
       }
@@ -153,12 +147,12 @@ export function formulaTools(state,begin,announce) {
     const id = version
     const s = state()
     try {
-      const value = await rpc("preview",s.revision,s.address,input.value)
+      const value = await ask({ask:"preview",cell:s.address,input:input.value})
       if (version!==id) return
       popup.replaceChildren(node("p","","Preview · "+s.address),
         node("strong","preview-value",value.label || "Blank"),
         node("p","",value.changed ? "Downstream formulas · "+value.downstream : "No change"))
-      if (value.inputs) popup.append(node("p","","Inputs · "+value.inputs.trim().split("\n").join(", ")))
+      if (value.inputs.length) popup.append(node("p","","Inputs · "+value.inputs.join(", ")))
       popup.hidden = false
     } catch (err) {
       if (id===version) announce(err.message)

@@ -1,97 +1,26 @@
-[tools]
-node = "26.13.1"
-python = "3.14.7"
-rust = "1.96.1"
-
-[tools."cargo:AfkaraLP/transfusion"]
-version = "rev:543fb88ec255ab785ac9098b5693c81f5394a580"
-locked = true
-install_env = { TRANSFUSION_RUNTIME = "0", CARGO_BUILD_JOBS = "2", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
-
 [tasks.check]
-run = "transfusion check"
+run = "blood check"
+
+[tasks.lint]
+run = "blood lint $(git ls-files '*.blood')"
 
 [tasks.test]
-depends = ["check"]
-run = "transfusion test"
+run = "blood test"
 
-[tasks.run]
-run = "transfusion run --"
+[tasks.build]
+run = ["mkdir -p build", "blood build -o build/folio"]
 
-[tasks.demo]
-run = "transfusion run -- csv examples/press.folio"
-
-[tasks.oracle]
-run = "python tools/oracle.py"
-
-[tasks.scenarios]
-run = "python tools/scenarios.py"
-
-[tasks.reprint]
-run = """
-mkdir -p build
-transfusion run -- run examples/press.folio examples/reprint.plan build/reprint.folio
-"""
-
-[tasks.exchange]
-run = "python tools/exchange.py"
-
-[tasks.libreoffice]
-run = "python tools/exchange.py --libreoffice"
-
-[tasks.protocol]
-run = "python tools/protocol.py"
+[tasks.site]
+run = "web/build.sh"
 
 [tasks.editor]
-run = "python tools/editor.py"
+depends = ["site"]
+run = "node tests/serve.mjs build/site"
 
 [tasks.browser]
-run = "node tools/editor-test.mjs"
+depends = ["site"]
+run = "node tests/browser.mjs build/site"
 
-[tasks.queries]
-run = "python tools/queries.py"
-
-[tasks.dispatch]
-run = "transfusion run -- csv examples/dispatch.folio"
-
-[tasks.structure]
-run = "python tools/structure.py"
-
-[tasks.priority]
-run = "transfusion run -- run examples/dispatch.folio examples/priority.plan"
-
-[tasks.dates]
-run = "python tools/date_cases.py"
-
-[tasks.schedule]
-run = "transfusion run -- run examples/bindery.folio examples/closure.plan"
-[tasks.market]
-run = "transfusion run -- run examples/market.folio examples/market.plan"
-[tasks.strings]
-run = "python tools/text_cases.py"
-[tasks.crates]
-run = "transfusion run -- run examples/crates.csv examples/crates.plan"
-[tasks.statistics]
-run = "python tools/stat_cases.py"
-[tasks.calibration]
-run = "transfusion run -- run examples/calibration.folio examples/calibration.plan"
-[tasks.assistance]
-run = "python tools/assistance.py"
-[tasks.search]
-run = "python tools/search.py"
-[tasks.audit]
-run = "python tools/audit.py"
-[tasks.validation]
-run = "python tools/validation.py"
-[tasks.depth]
-run = "python tools/depth.py"
-[tasks.finance]
-run = "python tools/finance.py"
-[tasks.kiln]
-run = "transfusion run -- run examples/kiln.folio examples/kiln.plan"
-[tasks.whatif]
-run = "python tools/whatif.py"
-[tasks.odf]
-run = "python tools/odf.py"
-[tasks.calc-odf]
-run = "python tools/odf.py --libreoffice"
+[tasks.libreoffice]
+depends = ["build"]
+run = "python3 tests/oracle/libreoffice.py build/folio"

@@ -88,8 +88,7 @@ priv fn Trail.follow(mut trail: Trail, book: Book, slot: u64, probe: Probe, dept
             }
             node => {
                 let result: Result<Value, Fault> = try { .Ok(scope.value(id)?) } catch {
-                    Stop.Wait { .. } => .Err(.Cycle),
-                    Stop.Loop(_) => .Err(.Cycle),
+                    Stop.Wait | Stop.Loop => .Err(.Cycle),
                     fault => .Err(fault),
                 }
                 trail.push(address, depth, node.operation(), result)

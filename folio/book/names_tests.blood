@@ -73,7 +73,7 @@ test "Names survive undo and a failed replacement leaves view state unchanged" {
     s.enter("define Series B1:B2")?
     let v = s.book.view("A1")?
     assert v.names[0].target == "Sheet1!$$B$$1:$$B$$2" && v.cells[0].text == "15"
-    assert (try s.enter("define Series Absent!B2")) is .Err(.UnknownSheet(_)) && s.state().revision == 1
+    assert (try s.enter("define Series Absent!B2")) is .Err(.UnknownSheet(_)) && s.history().revision == 1
     s.enter("undefine Series")?
     assert s.book.text("A1")? == "#NAME?"
     s.undo()?
@@ -109,7 +109,7 @@ test "Renaming a definition preserves token boundaries and computed values" {
 test "Rename conflicts never change history or capture unresolved names" {
     let s = Session.new(Book.from_text("@name Old A1\n@name Other B1\nC1 =New+Old")?)?
     for name in ["Other", "NEw", "A2"] {
-        assert (try s.enter("rename-name Old $name")).is_err() && s.state().revision == 0
+        assert (try s.enter("rename-name Old $name")).is_err() && s.history().revision == 0
     }
     s.enter("rename-name Old Fresh")?
     assert s.book.source("C1")? == "=New+Fresh"

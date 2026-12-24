@@ -1,21 +1,14 @@
-let queue = Promise.resolve()
+import {loadFolio} from "./folio.js"
 
-async function send(op, revision, location, body, binary) {
-  const request = new Blob([op, "\n", String(revision), "\n", location, "\n", body], {type: "application/octet-stream"})
-  const response = await fetch("/command", {method:"POST", body:request})
-  if (!response.ok) throw new Error(await response.text() || "Workbook request failed")
-  return binary ? response.blob() : response.json()
-}
+const workbook = loadFolio(fetch("folio.wasm"))
 
-export function rpc(op, revision, location = "", body = "", binary = false) {
-  const task = queue.then(() => send(op,revision,location,body,binary))
-  queue = task.catch(() => {})
-  return task
-}
+export const ask = async request => (await workbook).ask(request)
+export const openBook = async (kind,file) => (await workbook).open(kind,file)
+export const saveBook = async (kind,range) => (await workbook).save(kind,range)
 
-export function download(blob, title, type) {
+export function download(bytes, title, type) {
   const link = document.createElement("a")
-  link.href = URL.createObjectURL(blob)
+  link.href = URL.createObjectURL(new Blob([bytes]))
   link.download = (title.trim() || "Workbook") + "." + type
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 5000)

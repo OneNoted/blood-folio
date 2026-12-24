@@ -1,12 +1,12 @@
 import {node,letters} from "./grid.js"
 
-function histogram(stats,label) {
+function histogram(numbers,label) {
   const box = node("div","histogram")
-  const bins = stats.distribution.bins
+  const {bins} = numbers
   const peak = Math.max(...bins.map(bin => bin.count))
   for (const [i,bin] of bins.entries()) {
     const row = node("div","bin")
-    const low = i === 0 ? stats.low : bins[i-1].high
+    const low = i === 0 ? numbers.smallest : bins[i-1].high
     const caption = "≤ " + label(bin.high)
     row.title = (i === 0 ? "[" : "(") + low + ", " + bin.high + "]"
     const fill = node("span")
@@ -39,16 +39,16 @@ function scatter(range,items,fit,jump) {
   }
   const pairs = [...rows.values()].filter(row => row[left] && row[right])
   if (pairs.length !== fit.pairs) return null
-  const xs = pairs.map(r => +r[left].display), ys = pairs.map(r => +r[right].display)
+  const xs = pairs.map(r => +r[left].text), ys = pairs.map(r => +r[right].text)
   const low = Math.min(...xs), high = Math.max(...xs)
   const scaleX = scale(low,high), scaleY = scale(Math.min(...ys),Math.max(...ys))
   const x = value => 9+222*scaleX(value), y = value => 115-106*scaleY(value)
   const target = node("div","scatter")
   const plot = svg("svg",{viewBox:"0 0 240 124",role:"group","aria-label":left+" versus "+right})
   for (const at of [9,62,115]) plot.append(svg("line",{x1:0,x2:240,y1:at,y2:at,class:"guide"}))
-  if (fit.slope && fit.intercept) {
-    const y1 = y(low*Number(fit.slope)+Number(fit.intercept))
-    const y2 = y(high*Number(fit.slope)+Number(fit.intercept))
+  if (fit.slope!==null && fit.intercept!==null) {
+    const y1 = y(low*fit.slope+fit.intercept)
+    const y2 = y(high*fit.slope+fit.intercept)
     if (Number.isFinite(y1) && Number.isFinite(y2)) plot.append(svg("line",{x1:x(low),x2:x(high),y1,y2,class:"trend"}))
   }
   for (const [i,row] of pairs.entries()) {
@@ -68,14 +68,14 @@ function scatter(range,items,fit,jump) {
   return target
 }
 
-export function preview(range,numbers,stats,values,jump,label) {
+export function preview(range,items,summary,values,jump,label) {
   const modes = new Map()
-  if (stats.fit.pairs>=2 && numbers.length===stats.numbers) {
-    const graph = scatter(range,numbers,stats.fit,jump)
+  if (summary.fit?.pairs>=2 && items.length===summary.numbers.count) {
+    const graph = scatter(range,items,summary.fit,jump)
     if (graph) modes.set("Fit",graph)
   }
   if (values) modes.set("Values",values)
-  modes.set("Bins",histogram(stats,label))
+  modes.set("Bins",histogram(summary.numbers,label))
   const box = node("div","preview")
   const options = node("div","chart-options")
   const plot = node("div","plot")

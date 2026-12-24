@@ -3,7 +3,7 @@ import {ruleDialog,decorateRules} from "./rules.js"
 import {diagnose} from "./audit.js"
 import {findDialog} from "./find.js"
 import {formulaTools} from "./formulas.js"
-import {rpc,download} from "./client.js"
+import {ask,openBook,saveBook,download} from "./client.js"
 import {Grid, $, node, address, cell, letters, parseLocation, point, prefix, selection, windowFor, within, ROWS, HEIGHT} from "./grid.js"
 import {drawIcons} from "./icons.js"
 import {details} from "./details.js"
@@ -14,18 +14,18 @@ const sheet = $("sheet")
 const formula = $("formula")
 let view
 let start = cell(1,1), end = start
-let revision = 0, busy = false, editing = false, dirty = false
+let history = {revision:0,undo:0,redo:0}, busy = false, editing = false, dirty = false
 let clipboard, valuesOnly = false, dragging, resize
 let noticeTimer, inspection, selectionId = 0
 
-const current = () => view.sheets[view.window.tab]
+const current = () => view.sheets[view.tab]
 const qualified = location => prefix(current().name)+location
 const range = () => selection(start,end)
 const active = () => grid.data.get(address(start))
 const focus = () => sheet.focus({preventScroll:true})
 
 const tools = formulaTools(() => ({
-  revision, editing, address:view ? qualified(address(start)) : ""
+  revision:history.revision, editing, address:view ? qualified(address(start)) : ""
 }),begin,announce)
 
 function announce(message) {
@@ -40,7 +40,7 @@ function togglePanel(show) {
   $("inspector").setAttribute("aria-pressed",String(show))
 }
 
-function ask(title,initial="") {
+function promptFor(title,initial="") {
   return new Promise(resolve => {
     const box = $("entry")
     $("question").textContent = title
@@ -69,7 +69,7 @@ async function manageNames() {
   const list = $("definitions")
   const target = qualified(range().name)
   $("name-this").textContent = "Name " + target
-  list.replaceChildren(...view.names.map(d => new Option(d.name+"   ·   "+d.reference,d.name)))
+  list.replaceChildren(...view.names.map(d => new Option(d.name+"   ·   "+d.target,d.name)))
   if (list.length) list.selectedIndex = 0
   else list.append(new Option("No names yet"))
   list.disabled = view.names.length===0
@@ -83,17 +83,17 @@ async function manageNames() {
   const name = list.value
   if (choice==="go") await jump(name)
   if (choice==="new") {
-    const next = await ask("Name this selection")
+    const next = await promptFor("Name this selection")
     if (!next) return
     if (findName(next)) throw new Error("Name already exists. Choose Use selection to move it.")
-    await change("define",next,target)
+    await change({do:"define",name:next,range:target})
   }
-  if (choice==="replace") await change("define",name,target)
+  if (choice==="replace") await change({do:"define",name,range:target})
   if (choice==="rename") {
-    const next = await ask("Rename “"+name+"”",name)
-    if (next) await change("rename-name",name,next)
+    const next = await promptFor("Rename “"+name+"”",name)
+    if (next) await change({do:"rename_name",name,to:next})
   }
-  if (choice==="delete" && await confirmDelete("Delete name “"+name+"”?")) await change("undefine",name)
+  if (choice==="delete" && await confirmDelete("Delete name “"+name+"”?")) await change({do:"undefine",name})
 }
 
 function findName(text) {
@@ -102,23 +102,28 @@ function findName(text) {
 
 async function review(tab) {
   if (editing) await commit()
-  const point = await diagnose(revision,qualified(address(start)),tab)
+  const point = await diagnose(qualified(address(start)),tab)
   if (point) await jump(point)
   else focus()
+}
+
+const structures = {
+  "insert-rows":"insert_rows","insert-cols":"insert_columns",
+  "delete-rows":"delete_rows","delete-cols":"delete_columns",
 }
 
 async function arrange(op) {
   if (op === "study") {
     if (editing) await commit()
-    const proposal = await scenarios(revision,qualified(address(start)),text =>
+    const proposal = await scenarios(qualified(address(start)),text =>
       !text || text.includes("!") || findName(text) ? text : qualified(text))
-    if (proposal) await change("set",proposal.input,proposal.value)
+    if (proposal) await change({do:"set",...proposal})
     else focus()
     return
   }
   if (op === "validation") {
     const request = await ruleDialog(range().name,view.rules)
-    if (request) await edit(request.op,request.spec,request.target)
+    if (request) await change({...request,range:qualified(request.range)})
     focus()
     return
   }
@@ -127,17 +132,17 @@ async function arrange(op) {
   const title = current().name
   const area = range()
   if (op === "rename" || op === "duplicate") {
-    const other = await ask(op === "rename" ? "Rename sheet" : "Name the copy",op === "rename" ? title : title + " copy")
-    if (other) await change(op,title,other,other,start)
+    const other = await promptFor(op === "rename" ? "Rename sheet" : "Name the copy",op === "rename" ? title : title + " copy")
+    if (other) await change(op === "rename" ? {do:"rename_sheet",sheet:title,to:other} : {do:"duplicate_sheet",sheet:title,name:other},other,start)
   } else if (op === "remove") {
-    if (await confirmDelete("Delete sheet “"+title+"”?")) await change(op,title,"","",cell(1,1))
+    if (await confirmDelete("Delete sheet “"+title+"”?")) await change({do:"remove_sheet",sheet:title},"",cell(1,1))
   } else if (op === "sort") {
-    const spec = await ask("Sort "+area.name+" by columns · e.g. A -D",letters(area.a.x))
-    if (spec) await edit(op,spec)
+    const spec = await promptFor("Sort "+area.name+" by columns · e.g. A -D",letters(area.a.x))
+    if (spec) await change({do:"sort",range:qualified(area.name),by:spec})
   } else if (op.startsWith("delete-")) {
     const which = op==="delete-rows" ? "rows "+area.a.y+"–"+area.b.y : "columns "+letters(area.a.x)+"–"+letters(area.b.x)
-    if (await confirmDelete("Delete entire "+which+"?")) await edit(op)
-  } else if (op) await edit(op)
+    if (await confirmDelete("Delete entire "+which+"?")) await change({do:structures[op],range:qualified(area.name)})
+  } else if (op) await change({do:structures[op],range:qualified(area.name)})
   focus()
 }
 
@@ -149,10 +154,6 @@ async function action(task) {
     await task()
   } catch (err) {
     announce(err.message)
-    if (err.message.includes("stale edit")) {
-      editing = false
-      await refresh().catch(() => {})
-    }
   } finally {
     busy = false
     sheet.setAttribute("aria-busy","false")
@@ -165,7 +166,7 @@ function inspect() {
   const area = range()
   inspection = setTimeout(async () => {
     try {
-      const stats = await rpc("inspect",revision,qualified(area.name))
+      const stats = await ask({ask:"inspect",range:qualified(area.name)})
       if (id === selectionId) details(area,stats,grid,text => action(() => jump(text)),tab => action(() => review(tab)))
     } catch (err) {
       if (id === selectionId) $("details").textContent = err.message
@@ -195,7 +196,7 @@ function tabs() {
   const host = $("tabs")
   host.replaceChildren()
   view.sheets.forEach((s,i) => {
-    const button = node("button",i===view.window.tab?"active":"",s.name)
+    const button = node("button",i===view.tab?"active":"",s.name)
     button.onclick = () => action(async () => {
       if (editing) await commit()
       await navigate(i,cell(1,1))
@@ -207,39 +208,37 @@ function tabs() {
 
 async function refresh(tabName=view ? current().name : "", anchor=start) {
   const location = (tabName ? prefix(tabName) : "") + windowFor(anchor)
+  let screen
   try {
-    view = await rpc("view",revision,location)
+    screen = await ask({ask:"view",range:location})
   } catch (err) {
-    if (err.message.includes("view too large")) {
-      view = await rpc("view",revision,(tabName ? prefix(tabName) : "") + address(anchor))
-      announce("Large cell contents, showing a single cell")
-    } else if (tabName && err.message.includes("unknown sheet")) {
-      start = end = cell(1,1)
-      view = await rpc("view",revision,windowFor(start))
-      sheet.scrollTo(0,0)
-    } else throw err
+    if (!tabName || !err.message.startsWith("there is no sheet")) throw err
+    start = end = cell(1,1)
+    screen = await ask({ask:"view",range:windowFor(start)})
+    sheet.scrollTo(0,0)
   }
-  revision = view.revision
-  $("undo").disabled = !view.undo
-  $("redo").disabled = !view.redo
+  view = screen.view
+  history = screen.history
+  $("undo").disabled = !history.undo
+  $("redo").disabled = !history.redo
   $("prev").disabled = view.window.top === 1
   $("next").disabled = view.window.bottom === ROWS
   grid.draw(view)
   decorateRules(view,grid,(p,value) => action(async () => {
     if (editing) await commit()
-    await edit("choose",value,address(p))
-    await navigate(view.window.tab,p)
+    await change({do:"choose",cell:qualified(address(p)),choice:value})
+    await navigate(view.tab,p)
   }))
   tabs()
   mark()
-  $("state").textContent = "Ready · "+view.recalculated+" recalculated"
+  $("state").textContent = "Ready · "+view.calculated+" calculated"
 }
 
 async function navigate(tab,a,b=a) {
   const previous = {start,end}
   start = a
   end = b
-  if (view.window.tab !== tab || !within(view.window,start)) {
+  if (view.tab !== tab || !within(view.window,start)) {
     try {
       await refresh(view.sheets[tab].name,start)
     } catch (err) {
@@ -255,29 +254,28 @@ async function navigate(tab,a,b=a) {
 
 async function jump(text) {
   const named = findName(text)
-  if (named?.reference==="#REF!") throw new Error("Use Named ranges to choose a new target for "+named.name)
-  const target = parseLocation(named?.reference ?? text,view.sheets,view.window.tab)
+  if (named?.target==="#REF!") throw new Error("Use Named ranges to choose a new target for "+named.name)
+  const target = parseLocation(named?.target ?? text,view.sheets,view.tab)
   await navigate(target.tab,target.start,target.end)
   if (innerWidth<=780) togglePanel(false)
 }
 
-async function change(op,location="",payload="",tabName=current().name,anchor=start) {
-  const result = await rpc(op,revision,location,payload)
-  const next = op==="replace" ? result.revision : result
-  if (op==="replace") announce("Changed "+result.report.changed+" cells")
-  if (next!==revision) dirty = true
+async function change(edit,tabName,anchor) {
+  await show(await ask({ask:"edit",edit}),tabName,anchor)
+}
+
+async function show(next,tabName=current().name,anchor=start) {
+  if (next.revision!==history.revision) dirty = true
   if (tabName !== current().name) {
     start = end = anchor
     sheet.scrollTo(0,0)
   }
-  revision = next
   await refresh(tabName,anchor)
   focus()
 }
 
-async function edit(op,data="",dest=range().name) {
-  await change(op,qualified(dest),data)
-}
+const restyle = style => change({do:"style",range:qualified(range().name),style})
+const enter = (place,input) => change({do:"set",cell:qualified(place),input})
 
 async function move(dx,dy,extend=false) {
   const origin = extend ? end : start
@@ -286,7 +284,7 @@ async function move(dx,dy,extend=false) {
     announce("Use the address box to select across windows")
     return
   }
-  await navigate(view.window.tab,extend ? start : p,p)
+  await navigate(view.tab,extend ? start : p,p)
 }
 
 function writing() {
@@ -305,7 +303,7 @@ function begin(initial) {
 async function commit(dx=0,dy=0) {
   if (editing && formula.value !== (active()?.input ?? "")) {
     try {
-      await edit("set",formula.value,address(start))
+      await enter(address(start),formula.value)
     } catch (err) {
       formula.focus()
       throw err
@@ -317,58 +315,61 @@ async function commit(dx=0,dy=0) {
 function copy() {
   const area = range()
   const text = grid.clipboard(area)
-  clipboard = {text,location:qualified(area.name),revision}
+  clipboard = {text,location:qualified(area.name),revision:history.revision}
   announce("Copied "+area.name)
   return text
 }
 
 async function paste(text,literal) {
-  if (!literal && clipboard && clipboard.revision===revision && text===clipboard.text) {
-    await edit("paste",clipboard.location,address(start))
+  if (!literal && clipboard && clipboard.revision===history.revision && text===clipboard.text) {
+    await change({do:"copy",from:clipboard.location,cell:qualified(address(start))})
   } else if (text) {
-    await edit("literal",text,address(start))
+    await change({do:"paste",cell:qualified(address(start)),table:text,reading:"auto"})
   }
 }
 
 async function fill(down) {
   const {a,b} = range()
   const source = selection(a,down ? cell(b.x,a.y) : cell(a.x,b.y))
-  await edit("fill",qualified(source.name))
+  await change({do:"fill",from:qualified(source.name),range:qualified(range().name)})
 }
 
 async function save(type) {
   const s = current()
-  if (type==="csv" && (!s.rows || !s.columns)) throw new Error("This sheet is empty")
-  const where = type==="csv" ? qualified("A1:"+address(cell(s.columns,s.rows))) : ""
-  const blob = await rpc(type,revision,where,"",true)
-  download(blob,$("title").value,type)
+  if (type==="csv" && !s.used) throw new Error("This sheet is empty")
+  const where = type==="csv" ? qualified("A1:"+address(cell(s.used.right,s.used.bottom))) : ""
+  download(await saveBook(type,where),$("title").value,type)
   if (type==="folio") dirty = false
-  announce("Downloaded "+type.toUpperCase()+" · revision "+revision)
+  announce("Downloaded "+type.toUpperCase())
 }
 
 async function openFile(file) {
   const type = file.name.split(".").pop().toLowerCase()
   if (!["xlsx","ods","folio","tsv","csv"].includes(type)) throw new Error("Choose a Folio, XLSX, ODS, CSV or TSV file")
   if (file.size>33554432) throw new Error("File exceeds 32 MiB")
-  await change("open",type,file,"",cell(1,1))
+  await show(await openBook(type,new Uint8Array(await file.arrayBuffer())),"",cell(1,1))
   $("title").value = file.name.slice(0,-type.length-1)
   dirty = false
 }
 
 const commands = {
   find: async () => {
-    const choice = await findDialog(revision,qualified("A1:XFD1048576"),qualified(range().name))
+    const choice = await findDialog(qualified("A1:XFD1048576"),qualified(range().name))
     if (choice?.address) await jump(choice.address)
-    else if (choice) await change("replace",choice.mode,choice.payload)
+    else if (choice) {
+      const report = await ask({ask:"replace",...choice})
+      await show({revision:history.revision+(report.cells ? 1 : 0)})
+      announce("Changed "+report.cells+" cells")
+    }
     else focus()
   },
-  undo: () => change("undo"),
-  redo: () => change("redo"),
+  undo: async () => show(await ask({ask:"undo"})),
+  redo: async () => show(await ask({ask:"redo"})),
   copy: () => navigator.clipboard.writeText(copy()),
   paste: async () => paste(await navigator.clipboard.readText(),false),
-  money: () => edit("style","money"),
-  percent: () => edit("style","percent"),
-  clear: () => edit("clear"),
+  money: () => restyle("money"),
+  percent: () => restyle("percent"),
+  clear: () => change({do:"clear",range:qualified(range().name)}),
   "fill-down": () => fill(true),
   "fill-right": () => fill(false),
   sum: async () => {
@@ -376,28 +377,28 @@ const commands = {
     const dest = cell(r.a.x,r.b.y+1)
     if (dest.y===r.b.y || !within(view.window,dest)) throw new Error("Choose a range with space below it")
     if (grid.data.get(address(dest))?.input) throw new Error("Clear "+address(dest)+" before inserting a sum")
-    await edit("set","=SUM("+r.name+")",address(dest))
-    await navigate(view.window.tab,dest)
+    await enter(address(dest),"=SUM("+r.name+")")
+    await navigate(view.tab,dest)
   },
   width: async () => {
-    const width = current().widths.find(w=>w.column===start.x)?.chars ?? 13
-    const input = await ask("Column width · 4–80, or 0 to reset",width)
-    if (input) await edit("width",input)
+    const width = current().widths.find(w=>w.column===start.x)?.characters ?? 13
+    const input = await promptFor("Column width · 4–80, or 0 to reset",width)
+    if (input) await change({do:"width",range:qualified(range().name),characters:Number(input)})
   },
   add: async () => {
-    const name = await ask("New sheet name","Sheet"+(view.sheets.length+1))
-    if (name) await change("sheet","",name,name,cell(1,1))
+    const name = await promptFor("New sheet name","Sheet"+(view.sheets.length+1))
+    if (name) await change({do:"add_sheet",name},name,cell(1,1))
   },
   new: async () => {
-    const title = await ask("Name this workbook","Untitled")
+    const title = await promptFor("Name this workbook","Untitled")
     if (title) {
-      await change("open","folio","","",cell(1,1))
+      await show(await openBook("folio",new Uint8Array()),"",cell(1,1))
       $("title").value = title
     }
   },
   open: () => $("file").click(),
-  prev: () => navigate(view.window.tab,cell(start.x,view.window.top-HEIGHT)),
-  next: () => navigate(view.window.tab,cell(start.x,view.window.bottom+1)),
+  prev: () => navigate(view.tab,cell(start.x,view.window.top-HEIGHT)),
+  next: () => navigate(view.tab,cell(start.x,view.window.bottom+1)),
   inspector: () => togglePanel($("panel").hidden),
   hide: () => togglePanel(false),
   help: () => $("guide").showModal(),
@@ -414,7 +415,7 @@ for (const id of ["format","tone"]) {
     const spec = e.target.value
     action(async () => {
       if (editing) await commit()
-      await edit("style",spec)
+      await restyle(spec)
     })
   }
 }
@@ -500,7 +501,7 @@ sheet.onkeydown = e => {
     action(() => move(...directions[e.key],e.shiftKey && key.startsWith("arrow")))
   } else if (e.key==="Delete" || e.key==="Backspace") {
     e.preventDefault()
-    action(() => edit("clear"))
+    action(commands.clear)
   } else if (e.key==="F2") { e.preventDefault(); begin() }
   else if (e.key.length===1 && !e.altKey) { e.preventDefault(); begin(e.key) }
 }
@@ -523,7 +524,7 @@ sheet.onpointerdown = e => {
     return
   }
   if (editing) {
-    action(async () => { await commit(); await navigate(view.window.tab,p) })
+    action(async () => { await commit(); await navigate(view.tab,p) })
     return
   }
   focus()
@@ -548,7 +549,7 @@ document.addEventListener("pointerup",() => {
   dragging = undefined
   const size = resize
   resize = undefined
-  if (size?.chars) action(() => edit("width",String(size.chars),letters(size.x)+"1"))
+  if (size?.chars) action(() => change({do:"width",range:qualified(letters(size.x)+"1"),characters:size.chars}))
 })
 document.addEventListener("pointercancel",() => { dragging = resize = undefined })
 sheet.ondblclick = e => { if (e.target.closest("td")) begin() }
@@ -558,16 +559,14 @@ window.addEventListener("beforeunload",e => {
 })
 togglePanel(innerWidth>780)
 action(async () => {
-  const config = await (await fetch("/start.json")).json()
+  const file = await fetch("harbor.folio")
+  await openBook("folio",new Uint8Array(await file.arrayBuffer()))
+  $("title").value = "Harbor editions"
   await refresh("",start)
-  if (revision===0) {
-    $("title").value = config.title
-    if (innerWidth>1000) {
-      const target = parseLocation(config.selection,view.sheets,0)
-      start = target.start
-      end = target.end
-      mark()
-    }
+  if (innerWidth>1000) {
+    start = cell(7,2)
+    end = cell(7,13)
+    mark()
   }
   focus()
 })

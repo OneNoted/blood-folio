@@ -1,9 +1,10 @@
 namespace folio
 
-enum Stop {
-    Wait { range: Range, index: u64 }
-    Loop(Place)
-}
+@derive(Copy)
+enum Stop { Wait, Loop }
+
+@derive(Copy)
+struct Obstacle { range: Range, index: u64 }
 
 @derive(Copy)
 struct Work {
@@ -14,6 +15,7 @@ struct Work {
 
 struct Probe {
     work: std.cell.Cell<Work>
+    obstacle: std.cell.Cell<Obstacle>
     used: Vec<std.cell.Cell<bool>>
 }
 
@@ -25,7 +27,12 @@ struct Scope {
 }
 
 fn Probe.new(nodes: u64) -> Probe {
-    Probe { work: std.cell.Cell.new(Work {}), used: [std.cell.Cell.new(false) for _ in 0..nodes] }
+    let origin = Point { column: 1, row: 1 }
+    Probe {
+        work: std.cell.Cell.new(Work {})
+        obstacle: std.cell.Cell.new(Obstacle { range: Range { tab: 0, block: Block.cell(origin) }, index: 0 })
+        used: [std.cell.Cell.new(false) for _ in 0..nodes]
+    }
 }
 
 fn Probe.use_node(probe: Probe, id: NodeId) {
@@ -108,14 +115,15 @@ fn Scope.range(s: Scope, id: NodeId) -> Range fails { Fault } {
 
 fn Scope.peek(s: Scope, range: Range, index: u64) -> Result<Value, Fault> fails { Fault, Stop } {
     let place = range.place(index)
-    let found = s.book.cell(place)
-    let result: Result<Value, Fault> = match found {
+    let result: Result<Value, Fault> = match s.book.cell(place) {
         .None => .Ok(.Blank),
-        .Some(cell) => match cell.state {
-            .Stale => fail Stop.Wait { range, index },
-            .Running => fail Stop.Loop(place),
-            .Settled => cell.result.clone(),
-        },
+        .Some(cell) => {
+            if !(cell.state is .Settled) {
+                s.probe.obstacle.set(Obstacle { range, index })
+                fail if cell.state is .Stale { Stop.Wait } else { Stop.Loop }
+            }
+            cell.result.clone()
+        }
     }
     let work = s.probe.work.get()
     let blank: u64 = if result is .Ok(.Blank) { 1 } else { 0 }

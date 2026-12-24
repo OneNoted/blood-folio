@@ -88,13 +88,13 @@ export class Grid {
 
   draw(view) {
     const w = view.window
-    const sheet = view.sheets[w.tab]
+    const sheet = view.sheets[view.tab]
     this.cells.clear()
     this.marked = []
     this.headings.clear()
     this.rows.clear()
     this.data = new Map(view.cells.map(c => [c.address,c]))
-    const widths = new Map(sheet.widths.map(c => [c.column,c.chars]))
+    const widths = new Map(sheet.widths.map(c => [c.column,c.characters]))
     const grid = $("grid")
     const columns = node("colgroup")
     const header = node("thead")
@@ -136,7 +136,7 @@ export class Grid {
         position(td,x,y)
         td.setAttribute("aria-label",name+(item ? " "+item.label : ""))
         if (item) {
-          td.classList.add(item.tag,item.style.tone)
+          td.classList.add(item.kind,item.style.tone)
           td.append(node("span","",item.label))
           td.title = item.label
         }
@@ -195,7 +195,7 @@ export class Grid {
     for (let y=range.a.y;y<=range.b.y;y++) {
       const row = []
       for (let x=range.a.x;x<=range.b.x;x++) {
-        const value = this.data.get(address({x,y}))?.display ?? ""
+        const value = this.data.get(address({x,y}))?.text ?? ""
         row.push(/[\t\r\n"]/.test(value) ? '"'+value.replaceAll('"','""')+'"' : value)
       }
       lines.push(row.join("\t"))

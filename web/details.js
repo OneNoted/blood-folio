@@ -7,9 +7,8 @@ function entry(host,label,value) {
   host.append(box)
 }
 
-function connections(host,title,text,jump) {
-  if (!text) return
-  const refs = text.trimEnd().split("\n")
+function connections(host,title,refs,jump) {
+  if (!refs.length) return
   host.append(node("h3","",title+" · "+refs.length))
   for (const ref of refs.slice(0,40)) {
     const button = node("button","link",ref)
@@ -20,7 +19,7 @@ function connections(host,title,text,jump) {
 }
 
 function chart(items,jump) {
-  const values = items.map(c => Number(c.display))
+  const values = items.map(c => Number(c.text))
   const max = Math.max(0,...values), min = Math.min(0,...values)
   const scale = 100/(max-min || 1)
   const box = node("div","bars")
@@ -39,21 +38,22 @@ function chart(items,jump) {
   return box
 }
 
-export function details(range,stats,grid,jump,review) {
+export function details(range,summary,grid,jump,review) {
   const single = range.width*range.height === 1
   const items = grid.values(range)
-  const numbers = items.filter(c => c.tag === "number")
-  const common = numbers.every(c => c.style.format===numbers[0].style.format) && numbers.length===stats.numbers
+  const numbers = items.filter(c => c.kind === "number")
+  const stats = summary.numbers
+  const common = numbers.every(c => c.style.format===numbers[0].style.format) && numbers.length===stats?.count
   const format = common ? numbers[0]?.style.format : "general"
   const style = format === "money" ? {style:"currency",currency:"USD"} :
     format === "percent" ? {style:"percent",maximumFractionDigits:2} : {maximumFractionDigits:4}
   const intl = new Intl.NumberFormat("en-US",style)
-  const label = v => v === "" || !Number.isFinite(Number(v)) ? v : intl.format(Number(v))
+  const label = v => intl.format(v)
   const host = $("details")
   const heading = node("div","range",range.name)
-  heading.append(node("small","",single ? items[0]?.tag ?? "empty" : range.height+" rows × "+range.width+" col"))
+  heading.append(node("small","",single ? items[0]?.kind ?? "empty" : range.height+" rows × "+range.width+" col"))
   host.replaceChildren(heading)
-  $("summary").textContent = stats.numbers ? "Sum  "+label(stats.total)+"     ·     Average  "+label(stats.average)+"     ·     Count  "+stats.count : "Count  "+stats.count
+  $("summary").textContent = stats ? "Sum  "+label(stats.sum)+"     ·     Average  "+label(stats.average)+"     ·     Count  "+summary.cells : "Count  "+summary.cells
   if (single) {
     const item = items[0]
     host.append(node("h3","","Value"),node("h2","",item?.label || "—"))
@@ -69,35 +69,35 @@ export function details(range,stats,grid,jump,review) {
       button.onclick = () => review(title.toLowerCase())
       host.append(button)
     }
-    connections(host,"Inputs",stats.inputs,jump)
-    connections(host,"Used by",stats.dependents,jump)
+    connections(host,"Inputs",summary.inputs,jump)
+    connections(host,"Used by",summary.dependents,jump)
     return
   }
-  if (stats.numbers) {
-    host.append(node("h3","","Sum"),node("h2","",label(stats.total)))
-    if (stats.numbers>=2) {
-      const values = numbers.length===stats.numbers && numbers.length<=48 ? chart(numbers,jump) : null
-      host.append(preview(range,numbers,stats,values,jump,label))
+  if (stats) {
+    host.append(node("h3","","Sum"),node("h2","",label(stats.sum)))
+    if (stats.count>=2) {
+      const values = numbers.length===stats.count && numbers.length<=48 ? chart(numbers,jump) : null
+      host.append(preview(range,numbers,summary,values,jump,label))
     }
-    if (stats.fit.pairs>=2) {
-      const fixed = n => !n ? "—" : Number.isFinite(+n) ? String(+Number(n).toPrecision(6)) : n
-      entry(host,"Paired rows",stats.fit.pairs)
-      entry(host,"Slope",fixed(stats.fit.slope))
-      entry(host,"Intercept",fixed(stats.fit.intercept))
-      entry(host,"Correlation",fixed(stats.fit.correlation))
+    if (summary.fit?.pairs>=2) {
+      const fixed = n => n===null ? "—" : String(+n.toPrecision(6))
+      entry(host,"Paired rows",summary.fit.pairs)
+      entry(host,"Slope",fixed(summary.fit.slope))
+      entry(host,"Intercept",fixed(summary.fit.intercept))
+      entry(host,"Correlation",fixed(summary.fit.correlation))
     }
     entry(host,"Average",label(stats.average))
-    entry(host,"Median",label(stats.distribution.median))
-    if (stats.distribution.deviation) entry(host,"Sample SD",label(stats.distribution.deviation))
-    entry(host,"Minimum",label(stats.low))
-    entry(host,"Maximum",label(stats.high))
+    entry(host,"Median",label(stats.median))
+    if (stats.deviation!==null) entry(host,"Sample SD",label(stats.deviation))
+    entry(host,"Minimum",label(stats.smallest))
+    entry(host,"Maximum",label(stats.largest))
   }
   host.append(node("h3","","Contents"))
-  entry(host,"Filled cells",stats.count)
-  entry(host,"Numbers",stats.numbers)
-  entry(host,"Formulas",stats.formulas)
-  entry(host,"Errors",stats.errors)
-  if (stats.formulas && items.some(item => item.input.startsWith("="))) {
+  entry(host,"Filled cells",summary.cells)
+  entry(host,"Numbers",stats?.count ?? 0)
+  entry(host,"Formulas",summary.formulas)
+  entry(host,"Errors",summary.errors)
+  if (summary.formulas && items.some(item => item.input.startsWith("="))) {
     const formula = items.find(item => item.input.startsWith("="))
     host.append(node("h3","","Formula in "+formula.address),node("code","",formula.input))
   }

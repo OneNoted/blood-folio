@@ -96,6 +96,6 @@ test "Keys use computed values, with errors before blanks and excluded columns f
 test "Invalid keys and cycles cannot reorder a sheet" {
     let s = Session.new(Book.from_text("A1 =A1\nA2 4")?)?
     for spec in ["-A", "B A", "B -B", "A2", "C", ""] {
-        assert (try s.enter("sort A1:B2 $spec")).is_err() && s.state().revision == 0
+        assert (try s.enter("sort A1:B2 $spec")).is_err() && s.history().revision == 0
     }
 }

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Folio · Workbook</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/folio.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="folio.css">
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <header>
@@ -165,7 +165,7 @@
       </select>
       <div id="study-goal">
         <label>Desired result<input id="goal-value" value="0"></label>
-        <label><input id="whole" type="checkbox">Whole numbers only</label>
+        <label><input id="whole-numbers" type="checkbox">Whole numbers only</label>
       </div>
       <div class="study-axis">
         <label>Change cell or name<input id="row-ref" placeholder="B2" required></label>
@@ -222,7 +222,7 @@
         <option value="selection">Selection</option>
       </select>
       <label><input id="case" type="checkbox">Match case</label>
-      <label><input id="whole" type="checkbox">Whole cell</label>
+      <label><input id="whole-cell" type="checkbox">Whole cell</label>
     </div>
     <div id="new-text"><input id="replacement" aria-label="Replacement" placeholder="Replace with" autocomplete="off"></div>
     <p id="match-count" role="status"></p>
@@ -277,7 +277,7 @@
       <dt>Download Folio source</dt><dd>Ctrl S</dd>
     </dl>
     <p>An internal copy shifts formulas. External text pastes as values. Use the formula bar for a new expression.</p>
-    <p>This workbook lives in the local process. Download your changes before stopping it. Import and export cover supported formulas and formatting only.</p>
+    <p>This workbook lives in this page and is sent nowhere. Download your changes before you close it. Import and export cover supported formulas and formatting only.</p>
   </dialog>
   <dialog id="confirm">
     <form method="dialog">

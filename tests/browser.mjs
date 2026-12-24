@@ -3,16 +3,15 @@ import {once} from "node:events"
 import {mkdtemp, mkdir, rm, writeFile, readFile} from "node:fs/promises"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
-import {createInterface} from "node:readline"
 import assert from "node:assert/strict"
 import {setTimeout as delay} from "node:timers/promises"
+import {serve} from "./serve.mjs"
 
 const profile = await mkdtemp(join(tmpdir(),"folio-"))
-const server = spawn("python",["tools/editor.py"],{stdio:["ignore","pipe","inherit"]})
-const output = createInterface({input:server.stdout})
+const {server,url} = await serve(process.argv[2])
 const browserArgs = [
   "--headless","--disable-gpu","--disable-background-networking","--disable-sync",
-  "--disable-default-apps","--disable-extensions","--no-first-run",
+  "--disable-default-apps","--disable-extensions","--disable-background-timer-throttling","--disable-renderer-backgrounding","--no-first-run",
   "--no-default-browser-check","--renderer-process-limit=1","--remote-debugging-pipe",
   "--user-data-dir="+profile,"about:blank",
 ]
@@ -71,11 +70,14 @@ async function key(key,modifiers=0) {
   await call("Input.dispatchKeyEvent",{type:"keyUp",key,modifiers})
 }
 
+const idle = "document.querySelector('#sheet').ariaBusy==='false'"
+
 async function jump(location) {
+  await waitFor(idle)
   await evaluate("document.getElementById('address').focus()")
   await call("Input.insertText",{text:location})
   await key("Enter")
-  await waitFor("document.activeElement.id==='sheet' && document.getElementById('address').value==="+JSON.stringify(location))
+  await waitFor("document.activeElement.id==='sheet' && document.getElementById('address').value==="+JSON.stringify(location)+" && "+idle)
 }
 
 async function edit(text) {
@@ -115,8 +117,6 @@ async function stop(proc,signal) {
 }
 
 try {
-  const [url] = await once(output,"line")
-  assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/$/)
   chromium = spawn(process.env.CHROMIUM || "chromium",browserArgs,{stdio:["ignore","ignore","pipe","pipe","pipe"]})
   chromium.stderr.on("data",b=>{if(process.env.VERBOSE) process.stderr.write(b)})
   let text = ""
@@ -256,7 +256,7 @@ try {
   await click("#sum")
   await waitFor("document.querySelector('#cell-B23').textContent==='820'")
   await edit("=bad(")
-  await waitFor("document.querySelector('#notice:not([hidden])')?.textContent.includes('expression')")
+  await waitFor("document.querySelector('#notice:not([hidden])')?.textContent.includes('expected a value')")
   assert.equal(await evaluate("document.querySelector('#cell-B23').textContent"),"820")
   await key("Escape")
   await jump("XFD1048576")
@@ -297,7 +297,7 @@ try {
   await waitFor("document.querySelector('#cell-A2').textContent==='Blue hour'")
   await jump("A2")
   await arrange("insert-rows")
-  await waitFor("document.querySelector('#notice').textContent.includes('discard')")
+  await waitFor("document.querySelector('#notice').textContent.includes('off the grid')")
   await jump("XFD1048576")
   await key("Delete")
   await waitFor("document.querySelector('#cell-XFD1048576').textContent===''")
@@ -352,7 +352,7 @@ try {
   await waitFor("document.querySelector('#cell-B24 span')?.textContent==='=3+4'")
   await waitFor("document.querySelector('#address').value==='B24'")
   await edit("Unknown")
-  await waitFor("document.querySelector('#notice').textContent.includes('Expected list')")
+  await waitFor("document.querySelector('#notice').textContent.includes('takes list')")
   await click("#cancel")
   await click("#undo")
   await waitFor("!document.querySelector('#cell-B24 span')")
@@ -368,6 +368,6 @@ try {
   console.log("Editor chart, keyboard edits, history, linked sheets, fill, formatting, grid edge, failed edits and XLSX and ODS downloads passed.")
 } finally {
   await stop(chromium,"SIGTERM")
-  await stop(server,"SIGINT")
+  server.close()
   await rm(profile,{recursive:true,force:true,maxRetries:3})
 }

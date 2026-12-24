@@ -43,7 +43,7 @@ test "Pasted formulas are checked together and refused edits never enter history
     let original = s.book.to_text()?
     let refused = try s.edit(.Paste { cell: "A1", table: "=B1+1\t3\n=B2+1\t8", reading: .Formulas })
     assert refused is .Err(.RuleBroken { cell: "Sheet1!A2", .. })
-    assert s.book.to_text()? == original && s.state().revision == 2 && s.state().undo == 2
+    assert s.book.to_text()? == original && s.history().revision == 2 && s.history().undo == 2
     assert s.book.number("A2")? == 5.0 && s.book.number("B1")? == 4.0
     s.enter("set B1 8")?
     assert s.book.audit(0).warnings == 1
@@ -67,7 +67,7 @@ test "Choosing an option keeps it as literal text and only takes listed ones" {
     s.enter("choose A1 007")?
     assert s.book.text("A1")? == "007"
     assert (try s.enter("choose A1 Other")) is .Err(.Expected { got: "Other", .. })
-    assert (try s.enter("choose B1 007")) is .Err(.NoRule(_)) && s.state().revision == 2
+    assert (try s.enter("choose B1 007")) is .Err(.NoRule(_)) && s.history().revision == 2
     s.undo()?
     assert s.book.text("A1")? == "=1+1"
     let _ = s.book.run("choose A1 TRUE\nexpect A1 TRUE\nchoose A1 2028-01-01")?

@@ -46,9 +46,10 @@ priv fn Book.settle(mut book: Book, goal: u64, mut watch: Watch) {
                 book.finish(slot, result.clone())
                 watch.finished(book, stack, probe)
             }
-            .Err(.Wait { range, index }) => book.expect(range, index, mut stack),
-            .Err(.Loop(place)) => {
-                let open = book.slot(place) ?? slot
+            .Err(.Wait) => book.expect(probe.obstacle.get(), mut stack),
+            .Err(.Loop) => {
+                let obstacle = probe.obstacle.get()
+                let open = book.slot(obstacle.range.place(obstacle.index)) ?? slot
                 let start = stack.find_index({ frame => frame.running && frame.slot == open }) ?? top
                 if stack.view_of()[start + 1..].find_index({ frame => frame.running && !frame.certain }).is_some() {
                     book.abandon(mut stack, start + 1)
@@ -66,8 +67,8 @@ priv fn Book.evaluate(book: Book, slot: u64, probe: Probe) -> Result<Value, Faul
     let .Some(formula) = cell.formula else { return cell.result.clone() }
     let scope = Scope { book, formula, place: cell.place, probe }
     try { .Ok(scope.value(formula.root)?) } catch {
-        Stop.Wait { range, index } => fail .Wait { range, index },
-        Stop.Loop(place) => fail .Loop(place),
+        Stop.Wait => fail .Wait,
+        Stop.Loop => fail .Loop,
         fault => .Err(fault),
     }
 }
@@ -78,10 +79,10 @@ priv fn Book.finish(mut book: Book, slot: u64, move result: Result<Value, Fault>
     book.calculated += 1
 }
 
-priv fn Book.expect(book: Book, range: Range, from: u64, mut stack: Vec<Frame>) {
+priv fn Book.expect(book: Book, first: Obstacle, mut stack: Vec<Frame>) {
     let queued: Vec<Frame> = []
-    for index in from..range.block.len() {
-        let slot = book.slot(range.place(index)) ?? continue
+    for index in first.index..first.range.block.len() {
+        let slot = book.slot(first.range.place(index)) ?? continue
         match book.cells[slot].state {
             .Settled => (),
             .Stale => queued.push(Frame { slot, certain: queued.is_empty() }),

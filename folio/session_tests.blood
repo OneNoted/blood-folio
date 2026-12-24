@@ -9,11 +9,11 @@ test "One table is one edit, and undo restores all of it" {
     let s = Session.new(Book.from_text("A1 7\nA2 8\nB1 =SUM(A1:A2)\nC1 =4+3")?)?
     assert s.book.recalculate() == 2
     s.edit(.Paste { cell: "A1", table: "1\n2", reading: .Formulas })?
-    assert s.state().revision == 1 && s.book.recalculate() == 1 && s.book.number("B1")? == 3.0
+    assert s.history().revision == 1 && s.book.recalculate() == 1 && s.book.number("B1")? == 3.0
     s.undo()?
     assert s.book.number("B1")? == 15.0
     s.redo()?
-    assert s.state().revision == 3 && s.book.number("B1")? == 3.0
+    assert s.history().revision == 3 && s.book.number("B1")? == 3.0
 }
 
 test "Refused and empty edits keep what can be redone" {
@@ -22,9 +22,9 @@ test "Refused and empty edits keep what can be redone" {
     s.undo()?
     assert (try s.edit(.Paste { cell: "A1", table: "7\t=(", reading: .Formulas })) is .Err(.In { place: "B1", .. })
     s.enter("set A1 1")?
-    assert s.state().revision == 2 && s.state().redo == 1
+    assert s.history().revision == 2 && s.history().redo == 1
     s.enter("sheet Copy")?
-    assert s.state().redo == 0 && s.book.sheets.len() == 2
+    assert s.history().redo == 0 && s.book.sheets.len() == 2
     s.undo()?
     assert s.book.sheets.len() == 1 && s.book.number("A1")? == 1.0
     assert (try s.undo()) is .Err(.NothingToUndo)
@@ -37,7 +37,7 @@ test "Clearing the whole grid is quick, and the history drops its oldest entries
     s.undo()?
     assert s.book.number("A1")? == 100.0
     for i in 0..70u64 { s.enter("set B1 $i")? }
-    assert s.state().undo == 64
+    assert s.history().undo == 64
 }
 
 test "Requests arrive as JSON and answers leave as JSON" {
@@ -57,12 +57,12 @@ test "A proposed replacement shows the change, and replacing commits it once" {
     let search = "\"search\":{\"text\":\"north\",\"range\":\"A1:A2\"},\"with\":\"South\\tgate\\n2\""
     let proposal = ask(mut s, "{\"ask\":\"propose\",$search}")?
     assert proposal.contains("\"downstream\":1") && proposal.contains("South\\tgate\\n2")
-    assert s.state().revision == 0 && s.book.to_text()? == before
-    assert ask(mut s, "{\"ask\":\"replace\",$search}")?.contains("\"cells\":2") && s.state().undo == 1
+    assert s.history().revision == 0 && s.book.to_text()? == before
+    assert ask(mut s, "{\"ask\":\"replace\",$search}")?.contains("\"cells\":2") && s.history().undo == 1
     let found = ask(mut s, "{\"ask\":\"find\",\"skip\":0,\"search\":{\"text\":\"South\\tgate\\n2\",\"within\":\"value\"}}")?
     assert found.contains("\"cells\":3") && found.contains("\"occurrences\":4")
     s.undo()?
-    assert s.book.to_text()? == before && s.state().redo == 1
+    assert s.book.to_text()? == before && s.history().redo == 1
 }
 
 test "Questions never change the workbook or its history" {
@@ -73,7 +73,7 @@ test "Questions never change the workbook or its history" {
     assert ask(mut s, "{\"ask\":\"seek\",\"goal\":{\"target\":\"B1\",\"cell\":\"A1\",\"wanted\":12,\"low\":0,\"high\":8}}")?.contains("\"matched\":true")
     let sweep = "{\"ask\":\"sweep\",\"target\":\"B1\",\"down\":null,\"across\":{\"cell\":\"A1\",\"first\":0,\"last\":2,\"count\":3}}"
     assert ask(mut s, sweep)?.contains("\"rows\":[0.0,1.0,2.0]")
-    assert s.state().revision == 0 && s.book.number("A1")? == 3.0 && s.state().undo == 0
+    assert s.history().revision == 0 && s.book.number("A1")? == 3.0 && s.history().undo == 0
 }
 
 test "Files open as one edit that can be undone" {

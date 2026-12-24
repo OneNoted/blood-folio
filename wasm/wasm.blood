@@ -1,0 +1,82 @@
+namespace folio.wasm
+
+priv const REFUSED: i32 = -1
+
+struct Editor {
+    session: folio.Session
+    reply: Vec<u8> = []
+}
+
+enum Call {
+    Ask { request: str }
+    Open { kind: str, file: Vec<u8> }
+    Save { kind: str, range: str }
+}
+
+fn Editor.run(mut editor: Editor, call: Call) -> i32 {
+    try {
+        editor.reply = editor.answer(call)?
+        editor.reply.len().to_i32()
+    } catch {
+        std.json.Bad { at, expected, .. } => editor.refuse("the request is not understood: expected $expected at byte $at"),
+        error => editor.refuse(error.message()),
+    }
+}
+
+priv fn Editor.refuse(mut editor: Editor, message: str) -> i32 {
+    editor.reply = std.bytes.of_str(message)
+    REFUSED - message.len().to_i32()
+}
+
+priv fn Editor.answer(mut editor: Editor, call: Call) -> Vec<u8> fails { folio.Error, std.json.Bad } {
+    match call {
+        .Ask(request) => {
+            let decoded: folio.Request = std.json.decode(request)?
+            std.bytes.of_str(editor.session.answer(decoded)?)
+        }
+        .Open { kind, file } => {
+            editor.session.open(folio.Book.from_file(kind_named(kind)?, file)?)?
+            std.bytes.of_str(std.json.encode(editor.session.history()))
+        }
+        .Save { kind, range } => {
+            if kind == "csv" { return std.bytes.of_str(editor.session.book.to_csv(.Some(range.clone()))?) }
+            editor.session.book.to_file(kind_named(kind)?)?
+        }
+    }
+}
+
+priv fn kind_named(name: str) -> folio.FileKind fails { folio.Error } {
+    folio.FileKind.from_name(name) ?? fail .Expected { what: "folio, xlsx, ods, csv or tsv", got: name.clone() }
+}
+
+priv fn text_of(bytes: [u8]) -> str { std.text.from_utf8_lossy(bytes) }
+
+priv fn with_editor(handle: u64, call: Call) -> i32 {
+    std.hot.try_with_box_mut<Editor, i32>(handle) { mut editor => editor.run(call) } ?? REFUSED
+}
+
+@export("folio_new")
+pub fn new_editor() -> u64 { std.hot.box_new(Editor { session: folio.Session.blank() }) }
+
+@export("folio_close")
+pub fn close_editor(handle: u64) { let _ = std.hot.try_box_drop<Editor>(handle) }
+
+@export("folio_ask")
+pub fn ask(handle: u64, request: [u8]) -> i32 { with_editor(handle, .Ask(text_of(request))) }
+
+@export("folio_open")
+pub fn open(handle: u64, kind: [u8], file: [u8]) -> i32 {
+    with_editor(handle, .Open { kind: text_of(kind), file: file.to_vec() })
+}
+
+@export("folio_save")
+pub fn save(handle: u64, kind: [u8], range: [u8]) -> i32 {
+    with_editor(handle, .Save { kind: text_of(kind), range: text_of(range) })
+}
+
+@export("folio_reply")
+pub fn reply(handle: u64, mut out: [u8]) {
+    let editor = std.hot.try_box_take<Editor>(handle) ?? return
+    if out.len() == editor.reply.len() { let _ = out.copy_bytes(editor.reply) }
+    std.hot.box_put(handle, move editor)
+}

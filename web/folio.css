@@ -81,7 +81,7 @@ th .resize:hover { border-right: 3px solid var(--green) }
 td { cursor: cell }
 td span { display: block; overflow: hidden; white-space: pre; text-overflow: ellipsis; padding: 0 10px; height: 29px; line-height: 29px }
 td.number { text-align: right }
-td.boolean { text-align: center; font-size: 12px; font-weight: 650 }
+td.logical { text-align: center; font-size: 12px; font-weight: 650 }
 td.header { background: #17483d; color: white; font-weight: 640; border-color: #346457 }
 td.total { background: var(--mint); color: #17483d; font-weight: 675; border-color: #c3ded0 }
 td.note { background: #fff3d2; color: #704f0d; border-color: #eee3c5 }

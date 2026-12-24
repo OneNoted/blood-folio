@@ -1,9 +1,7 @@
 import {$,node} from "./grid.js"
-import {rpc} from "./client.js"
+import {ask} from "./client.js"
 
-const tsv = fields => fields.map(v => '"'+String(v).replaceAll('"','""')+'"').join("\t")
-
-export function findDialog(revision,sheet,selection) {
+export function findDialog(sheet,selection) {
   const box = $("search")
   const input = $("needle")
   const kind = $("search-in")
@@ -12,12 +10,14 @@ export function findDialog(revision,sheet,selection) {
   let pending = 0, offset = 0, proposal
   let response = null
 
-  function mode() {
-    return kind.value+($("case").checked ? "+case" : "")+($("whole").checked ? "+whole" : "")
-  }
-
-  function range() {
-    return {all:"",sheet,selection}[$("scope").value]
+  function search() {
+    return {
+      text:input.value,
+      within:kind.value,
+      match_case:$("case").checked,
+      whole_cell:$("whole-cell").checked,
+      range:{all:null,sheet,selection}[$("scope").value],
+    }
   }
 
   function reset() {
@@ -40,7 +40,7 @@ export function findDialog(revision,sheet,selection) {
     const id = pending
     status.textContent = "Searching…"
     try {
-      const result = await rpc("find",revision,mode(),tsv([input.value,range(),start]))
+      const result = await ask({ask:"find",search:search(),skip:start})
       if (id!==pending || !box.open) return
       offset = start
       status.textContent = result.occurrences+" matches · "+result.cells+" cells"
@@ -63,24 +63,24 @@ export function findDialog(revision,sheet,selection) {
 
   async function review() {
     const id = ++pending
-    const data = {mode:mode(),payload:tsv([input.value,range(),$("replacement").value])}
+    const data = {search:search(),with:$("replacement").value}
     status.textContent = "Checking replacements…"
     $("review").disabled = true
     try {
-      const {report} = await rpc("propose",revision,data.mode,data.payload)
+      const report = await ask({ask:"propose",...data})
       if (id!==pending || !box.open) return
-      status.textContent = report.changed+" cells would change · "+report.downstream+" downstream"
+      status.textContent = report.cells+" cells would change · "+report.downstream+" downstream"
       results.replaceChildren()
       for (const sample of report.examples) {
         const row = node("div","sample")
         row.append(node("strong","",sample.address),node("del","",sample.before),node("ins","",sample.after||"(empty text)"))
         results.append(row)
       }
-      if (report.changed>report.examples.length) results.append(node("p","","Showing the first five changes."))
+      if (report.cells>report.examples.length) results.append(node("p","","Showing the first five changes."))
       proposal = data
       $("review").disabled = false
-      $("replace-all").textContent = "Replace in "+report.changed+" cells"
-      $("replace-all").hidden = report.changed===0
+      $("replace-all").textContent = "Replace in "+report.cells+" cells"
+      $("replace-all").hidden = report.cells===0
       results.scrollTop = 0
     } catch (err) {
       if (id===pending) status.textContent = err.message

@@ -16,8 +16,8 @@ fn Call.value(c: Call, index: u64) -> Value fails { Fault, Stop } { c.scope.valu
 
 fn Call.outcome(c: Call, index: u64) -> Result<Value, Fault> fails { Fault, Stop } {
     try { .Ok(c.value(index)?) } catch {
-        Stop.Wait { range, index } => fail Stop.Wait { range, index },
-        Stop.Loop(place) => fail Stop.Loop(place),
+        Stop.Wait => fail Stop.Wait,
+        Stop.Loop => fail Stop.Loop,
         fault => if fault.is_fatal() { fail fault } else { .Err(fault) },
     }
 }
