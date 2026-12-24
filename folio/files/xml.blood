@@ -93,7 +93,7 @@ fn XmlReader.next(mut r: XmlReader) -> Event fails { Error } {
             }
             .EndTag => {
                 let name = tag_name(token, r.scanner.buffer())
-                if !(r.names.get_view(r.names.len() - 1) is .Some(open) && open == name) { fail broken("unexpected </$name>") }
+                if r.names.is_empty() || r.names[r.names.len() - 1] != name { fail broken("unexpected </$name>") }
                 return r.leave()?
             }
             .StartTag | .EmptyTag => {
