@@ -31,6 +31,10 @@ priv fn Book.content(book: Book) -> Markup fails { Error } {
     m.ods_styles(book)
     m.open("office:body", [])
     m.open("office:spreadsheet", [])
+    m.leaf("table:calculation-settings", [
+        ("table:case-sensitive", "false"), ("table:automatic-find-labels", "false"),
+        ("table:use-regular-expressions", "false"), ("table:use-wildcards", "true"),
+    ])
     m.ods_rules(book)
     let slots = book.in_order()
     let next: u64 = 0
