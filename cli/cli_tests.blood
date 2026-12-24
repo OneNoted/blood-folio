@@ -1,0 +1,77 @@
+namespace folio.cli
+
+const SHOP: str = "@name Price Rates!B1\n[Order]\nA1@header Copies\nB1 30\nA2 Total\nB2@money =B1*Price\n[Rates]\nA1 Each\nB1 3.5\n"
+
+priv struct Outcome { code: u8, out: str, err: str }
+
+priv fn call(words: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+    std.sys.Stdio.Capture.clear_stdout()
+    std.sys.Stdio.Capture.clear_stderr()
+    let code = run(words)
+    Outcome { code, out: std.sys.Stdio.Capture.stdout_text()?, err: std.sys.Stdio.Capture.stderr_text()? }
+}
+
+test "formulas and cells print as value, label or input" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("shop.folio", SHOP)?
+        assert call(["calc", "=ROUND(120*(0.4+0.12*2)+18,2)"])?.out == "94.8\n"
+        assert call(["calc", "-2^2"])?.out == "4\n"
+        assert call(["get", "shop.folio", "B1", "Order!B2", "Price"])?.out == "30\n105\n3.5\n"
+        assert call(["get", "shop.folio", "B2", "--show", "label"])?.out == "$$105.00\n"
+        assert call(["get", "shop.folio", "B2", "--show", "input"])?.out == "=B1*Price\n"
+        assert call(["csv", "shop.folio", "Rates!A1:B1"])?.out == "Each,3.5\r\n"
+    }
+}
+
+test "every file format converts into every other" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("shop.folio", SHOP)?
+        assert call(["convert", "shop.folio", "a.xlsx"])?.code == 0
+        assert call(["convert", "a.xlsx", "b.ods"])?.code == 0
+        assert call(["convert", "b.ods", "c.folio"])?.code == 0
+        assert std.sys.Fs.read_text("c.folio")? == SHOP.replace("Rates!B1", "Rates!$$B$$1").replace("[Rates]", "\n[Rates]")
+        assert call(["convert", "c.folio", "d.csv"])?.code == 0
+        assert std.sys.Fs.read_text("d.csv")? == "Copies,30\r\nTotal,105\r\n"
+    }
+}
+
+test "a script changes a copy and leaves the file it read alone" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("shop.folio", SHOP)?
+        std.sys.write_text("more.plan", "set B1 40\nget B2\n")?
+        assert call(["run", "shop.folio", "more.plan", "new.folio"])?.out == "140\n"
+        assert std.sys.Fs.read_text("shop.folio")? == SHOP && std.sys.Fs.read_text("new.folio")?.contains("B1 40")
+        std.sys.write_text("wrong.plan", "set B1 50\nexpect B2 1\n")?
+        let failed = call(["run", "shop.folio", "wrong.plan", "new.folio"])?
+        assert failed.code == 2 && failed.err == "folio: wrong.plan: line 2: B2: expected '1', got '175'\n"
+        assert std.sys.Fs.read_text("new.folio")?.contains("B1 40")
+    }
+}
+
+test "reports are text for people and JSON for programs" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("shop.folio", SHOP)?
+        assert call(["path", "shop.folio", "Price", "B2"])?.out == "Rates!B1 -> Order!B2\n"
+        assert call(["--json", "path", "shop.folio", "Price", "B2"])?.out == "[\"Rates!B1\",\"Order!B2\"]\n"
+        assert call(["impact", "shop.folio", "Price"])?.out == "Rates!B1 feeds 1 formulas, 1 of them directly\nOrder!B2\n"
+        assert call(["names", "shop.folio", "Price", "--json"])?.out == "[\"Order!B2\"]\n"
+        assert call(["seek", "shop.folio", "B2", "B1", "70", "0", "100"])?.out == "matched: Order!B1 = 20 gives Order!B2 = 70, off by 0\n"
+        assert call(["sweep", "shop.folio", "B2", "B1", "-10", "10", "3"])?.out == "Order!B1,Order!B2\r\n-10,-35\r\n0,0\r\n10,35\r\n"
+        assert call(["find", "shop.folio", "Total", "--match-case", "--json"])?.out.contains("\"address\":\"Order!A2\"")
+    }
+}
+
+test "mistakes name what is wrong and set the exit status" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("shop.folio", SHOP)?
+        std.sys.write_text("broken.folio", "A1 1\nA1 2\n")?
+        let missing = call(["csv", "none.folio"])?
+        assert missing.code == 1 && missing.err == "folio: none.folio: no such file or folder\n"
+        assert call(["csv", "broken.folio"])?.err == "folio: broken.folio: line 2: A1: expected each cell once\n"
+        assert call(["convert", "shop.folio", "shop.pdf"])?.code == 2
+        assert call(["get", "shop.folio"])?.err == "folio: name at least one cell, such as B2\n"
+        assert call(["get", "shop.folio", "Nowhere!B2"])?.err == "folio: there is no sheet 'Nowhere'\n"
+        assert call(["calc", "=1+"])?.err == "folio: expected a value at byte 3\n"
+        assert call(["fly"])?.code == 2
+    }
+}

@@ -1,0 +1,34 @@
+namespace folio.wasm
+
+priv fn blank() -> Editor { Editor { session: folio.Session.blank() } }
+
+priv fn said(mut editor: Editor, call: Call) -> (bool, str) {
+    let size = editor.run(call)
+    let text = text_of(editor.reply)
+    let length = if size < 0 { REFUSED - size } else { size }
+    if length.to_u64() != text.len() { return (false, "the size does not fit the reply") }
+    (size >= 0, text)
+}
+
+test "A page opens a file, edits it and saves it in another format" {
+    let editor = blank()
+    let (opened, history) = said(mut editor, .Open { kind: "csv", file: std.bytes.of_str("Copies,30\nTotal,=B1*2") })
+    assert opened && history == "{\"revision\":0,\"undo\":0,\"redo\":0}"
+    let (edited, _) = said(mut editor, .Ask("{\"ask\":\"edit\",\"edit\":{\"do\":\"set\",\"cell\":\"B2\",\"input\":\"=B1*2\"}}"))
+    assert edited && said(mut editor, .Save { kind: "csv", range: "A1:B2" }).1 == "Copies,30\r\nTotal,60\r\n"
+    assert editor.run(.Save { kind: "xlsx", range: "" }) > 0
+    let file = editor.reply.clone()
+    let copy = blank()
+    let (read, _) = said(mut copy, .Open { kind: "xlsx", file })
+    assert read && copy.session.book.source("B2")? == "=B1*2"
+}
+
+test "A refusal is a negative size with a message, and changes nothing" {
+    let editor = blank()
+    let (accepted, message) = said(mut editor, .Ask("{\"ask\":\"edit\",\"edit\":{\"do\":\"set\",\"cell\":\"B2\",\"input\":\"=1+\"}}"))
+    assert !accepted && message == "expected a value at byte 3"
+    let (understood, _) = said(mut editor, .Ask("{\"ask\":"))
+    assert !understood && editor.session.history().revision == 0
+    let (known, problem) = said(mut editor, .Open { kind: "doc", file: [] })
+    assert !known && problem == "expected folio, xlsx, ods, csv or tsv, got 'doc'"
+}
