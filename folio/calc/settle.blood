@@ -63,6 +63,7 @@ priv fn Book.settle(mut book: Book, goal: u64, mut costs: Vec<Cost>) {
     }
 }
 
+@derive(Copy)
 enum Halt { Wait(Obstacle), Loop(Obstacle) }
 
 fn Book.evaluate(book: Book, slot: u64, probe: Probe) -> Result<Value, Fault> fails { Halt } {
