@@ -54,6 +54,8 @@ test "reports are text for people and JSON for programs" {
         assert call(["path", "shop.folio", "Price", "B2"])?.out == "Rates!B1 -> Order!B2\n"
         assert call(["--json", "path", "shop.folio", "Price", "B2"])?.out == "[\"Rates!B1\",\"Order!B2\"]\n"
         assert call(["impact", "shop.folio", "Price"])?.out == "Rates!B1 feeds 1 formula, 1 of them directly\nOrder!B2\n"
+        assert call(["trace", "shop.folio", "C9"])?.out == "Order!C9 is empty\n"
+        assert call(["functions", "deposit"])?.out == "no function has 'deposit' in its name or purpose\n"
         assert call(["names", "shop.folio", "Price", "--json"])?.out == "[\"Order!B2\"]\n"
         assert call(["seek", "shop.folio", "B2", "B1", "70", "0", "100"])?.out == "matched: Order!B1 = 20 gives Order!B2 = 70, off by 0\n"
         assert call(["sweep", "shop.folio", "B2", "B1", "-10", "10", "3"])?.out == "Order!B1,Order!B2\r\n-10,-35\r\n0,0\r\n10,35\r\n"

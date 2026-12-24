@@ -367,8 +367,10 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
         }
         .Rules { file } => read_book(file)?.rules_text(),
         .Functions { topic } => {
-            let functions = folio.functions_about(topic ?? "")
+            let topic = topic ?? ""
+            let functions = folio.functions_about(topic)
             if json { return json_line(functions) }
+            if functions.is_empty() { return "no function has '$topic' in its name or purpose\n" }
             let text = ""
             for function in functions {
                 text.push("${function.name}(${function.arguments})\n  ${function.purpose}\n  ${function.example}\n")

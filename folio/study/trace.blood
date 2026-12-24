@@ -28,6 +28,7 @@ pub fn Book.trace(book: Book, reference: str) -> Trace fails { Error } {
 }
 
 pub fn Trace.to_text(trace: Trace) -> str {
+    if trace.formula.is_empty() { return "${trace.address} is empty\n" }
     let text = "${trace.address} ${trace.formula}\n"
     for step in trace.steps {
         text.push("${"  ".repeat(step.depth)}${step.address}  ${step.operation}  ${step.result}\n")
