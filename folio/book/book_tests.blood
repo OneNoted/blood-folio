@@ -75,3 +75,75 @@ test "Random edits leave the same results as loading the workbook afresh" {
         same
     }
 }
+
+priv const WORDS: [str; 12] = [
+    "Tide & <Harbour>", "  outer spaces  ", "two\nlines\r\nand\ttabs", "'quoted'", "=not a formula", "007", "TRUE", "#N/A", "_x000D_"
+    "Älg 🍵", "]]>", "a\\nb",
+]
+priv const STYLES: [str; 6] = ["header", "total.money", "note.percent", "input.date", "decimal", "datetime"]
+
+priv const FIRST: str = "[Sheet1]\nA1 3\n\n[Rates & tax]\nB2 4\n"
+
+priv fn random_place(mut t: std.Tape) -> str { "${column_name(t.pick(5) + 1)}${t.pick(6) + 1}" }
+
+priv fn random_edit(mut t: std.Tape) -> Edit {
+    let (cell, range) = (random_place(mut t), "${random_place(mut t)}:${random_place(mut t)}")
+    let line = t.pick(6) + 1
+    match t.pick(14) {
+        0 => .Set { cell, input: literal_input(WORDS[t.pick(12)]) },
+        1 => .Set { cell, input: "=IFERROR(SUM($range)/'Rates & tax'!$$B$$2,\"none\")" },
+        2 => .Set { cell, input: "=XLOOKUP($cell,$range,$range)&TEXTJOIN(\"/\",TRUE,$range)" },
+        3 => .Set { cell, input: "=-Total^2%<>IF('Rates & tax'!A1>=1,\"say \"\"hi\"\"\",{0})".replace("{0}", cell) },
+        4 => .Set { cell: "'Rates & tax'!$cell", input: number_text(t.pick(200_000).to_f64() / 100.0) },
+        5 => .Clear { range },
+        6 => .Style { range, style: STYLES[t.pick(6)].clone() },
+        7 => .Width { range, characters: t.pick(77) + 4 },
+        8 => .InsertRows { range: "$line:$line" },
+        9 => .DeleteRows { range: "$line:$line" },
+        10 => .Copy { from: range, cell },
+        11 => .Fill { from: cell, range },
+        12 => .Define { name: "Total", range },
+        _ => .Validate { range, rule: ["integer 0 9", "list a,B&c,d", "length 1 5", "decimal -1.5 2"][t.pick(4)].clone() },
+    }
+}
+
+priv fn random_history(mut t: std.Tape) -> Session {
+    let session = Session.new(Book.from_text(FIRST) ?? Book.new()) ?? Session.blank()
+    for _ in 0..t.pick(24) { let _ = try session.edit(random_edit(mut t)) }
+    session
+}
+
+test "Random workbooks come back unchanged from every file format" {
+    verify.property(seed: 11, trials: 80) { mut t =>
+        let book = random_history(mut t).book
+        t.show("workbook", book.to_text()?)
+        survives(mut book, .Folio) && survives(mut book, .Xlsx) && survives(mut book, .Ods)
+    }
+}
+
+priv fn survives(mut book: Book, kind: FileKind) -> bool {
+    try {
+        let copy = Book.from_file(kind, book.to_file(kind)?)?
+        copy.to_text()? == book.to_text()? && copy.to_csv(.Some("A1:E6"))? == book.to_csv(.Some("A1:E6"))?
+    } catch { error => cannot_export(error) }
+}
+
+priv fn cannot_export(error: Error) -> bool {
+    match error {
+        .Unsupported(_) | .UnknownName(_) => true,
+        .In { cause, .. } => cannot_export(cause.view()),
+        _ => false,
+    }
+}
+
+test "Undoing everything and redoing it arrives where it started" {
+    verify.property(seed: 5, trials: 80) { mut t =>
+        let session = random_history(mut t)
+        let last = session.book.to_text()?
+        let steps = session.history().undo
+        for _ in 0..steps { session.undo()? }
+        let first = session.book.to_text()?
+        for _ in 0..steps { session.redo()? }
+        first == FIRST && session.book.to_text()? == last
+    }
+}
