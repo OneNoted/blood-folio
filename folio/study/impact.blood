@@ -82,7 +82,7 @@ pub fn Book.dependents_of(mut book: Book, reference: str) -> Vec<str> fails { Er
 }
 
 pub fn Reach.to_text(reach: Reach) -> str {
-    let text = "${reach.source} feeds ${reach.total} formulas, ${reach.direct} of them directly\n"
+    let text = "${reach.source} feeds ${counted(reach.total, "formula")}, ${reach.direct} of them directly\n"
     if reach.feedback { text.push("${reach.source} also depends on itself\n") }
     for entry in reach.entries {
         text.push(if entry.distance == 1 { "${entry.address}\n" } else { "${entry.address}  after ${entry.distance} steps, through ${entry.via}\n" })

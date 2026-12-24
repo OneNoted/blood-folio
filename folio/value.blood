@@ -69,6 +69,11 @@ fn parse_number(text: str) -> Option<f64> {
     .Some(if percent { number / 100.0 } else { number })
 }
 
+pub fn counted(number: u64, thing: str) -> str {
+    let ending = if number == 1 { "" } else if thing.ends_with("ch") { "es" } else { "s" }
+    "$number $thing$ending"
+}
+
 priv fn literal_input(text: str) -> str {
     if !text.starts_with("=") && !text.starts_with("'") && Value.from_input(text) is .Ok(.Text(_)) { return text.clone() }
     "'$text"

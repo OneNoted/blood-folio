@@ -330,7 +330,7 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
         }
         .Preview { file, cell, input } => {
             let preview = read_book(file)?.preview(cell, input)?
-            if json { json_line(preview) } else { "${preview.label}\n${preview.downstream} formulas depend on it\n" }
+            if json { json_line(preview) } else { "${preview.label}\nfeeds ${folio.counted(preview.downstream, "formula")}\n" }
         }
         .Sweep { file, target, series } => {
             if series.len() != 4 && series.len() != 8 { fail .Usage("sweep needs CELL FIRST LAST COUNT once or twice") }

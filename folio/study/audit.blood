@@ -96,7 +96,7 @@ priv fn Fault.advice(fault: Fault) -> str {
 }
 
 pub fn Audit.to_text(audit: Audit) -> str {
-    let text = "${audit.checked} cells, ${audit.formulas} formulas, ${audit.errors} errors, ${audit.warnings} warnings\n"
+    let text = "${counted(audit.checked, "cell")}, ${counted(audit.formulas, "formula")}, ${counted(audit.errors, "error")}, ${counted(audit.warnings, "warning")}\n"
     for name in audit.broken_names { text.push("name $name: the cells behind it were deleted\n") }
     for issue in audit.issues {
         text.push("${issue.address}: ${issue.result}  ${issue.input}\n")

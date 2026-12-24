@@ -81,9 +81,9 @@ pub fn Profile.to_text(profile: Profile) -> str {
         .Cell { cell } => "$cell = ${profile.result ?? ""}",
         .Change { cell, .. } => "after a change of $cell to ${profile.result ?? ""}",
     }
-    text.push(": ${profile.formulas} formulas, ${profile.nodes} operations, ${profile.reads} cells read, ${profile.blanks} of them blank\n")
+    text.push(": ${counted(profile.formulas, "formula")}, ${counted(profile.nodes, "operation")}, ${counted(profile.reads, "cell")} read, ${profile.blanks} of them blank\n")
     for spot in profile.hotspots {
-        text.push("${spot.address}  ${spot.nodes} operations  ${spot.reads} reads  ${spot.input}  = ${spot.result}\n")
+        text.push("${spot.address}  ${counted(spot.nodes, "operation")}  ${counted(spot.reads, "read")}  ${spot.input}  = ${spot.result}\n")
     }
     text
 }

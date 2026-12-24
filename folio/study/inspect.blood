@@ -114,7 +114,7 @@ priv fn Fit.of(pairs: Pairs) -> Fit {
 }
 
 pub fn Summary.to_text(summary: Summary) -> str {
-    let text = "${summary.range}: ${summary.cells} cells, ${summary.formulas} formulas, ${summary.errors} errors\n"
+    let text = "${summary.range}: ${counted(summary.cells, "cell")}, ${counted(summary.formulas, "formula")}, ${counted(summary.errors, "error")}\n"
     if summary.numbers is .Some(n) {
         text.push("sum ${number_text(n.sum)}, average ${number_text(n.average)}, count ${n.count}\n")
         text.push("smallest ${number_text(n.smallest)}, lower quarter ${number_text(n.lower)}, median ${number_text(n.median)}, ")

@@ -191,18 +191,18 @@ pub fn Book.translate(mut book: Book, range: Option<str>, dictionary: Table, fol
 }
 
 pub fn Matches.to_text(matches: Matches) -> str {
-    let text = "${matches.occurrences} matches in ${matches.cells} cells\n"
+    let text = "${counted(matches.occurrences, "match")} in ${counted(matches.cells, "cell")}\n"
     for hit in matches.hits { text.push("${hit.address}  ${hit.excerpt}\n") }
     text
 }
 
 pub fn Replacement.to_text(replacement: Replacement) -> str {
-    let text = "${replacement.occurrences} replacements in ${replacement.cells} cells, ${replacement.downstream} formulas depend on them\n"
+    let text = "${counted(replacement.occurrences, "replacement")} in ${counted(replacement.cells, "cell")}, feeding ${counted(replacement.downstream, "formula")}\n"
     for example in replacement.examples { text.push("${example.address}  ${example.before}  ->  ${example.after}\n") }
     text
 }
 
 pub fn Mapping.to_text(mapping: Mapping) -> str {
     let unused = mapping.uses.count({ uses => uses == 0 })
-    "${mapping.matched} cells translated, ${mapping.unmatched} not in the dictionary, $unused dictionary rows unused\n"
+    "${counted(mapping.matched, "cell")} translated, ${mapping.unmatched} not in the dictionary, ${counted(unused, "dictionary row")} unused\n"
 }
