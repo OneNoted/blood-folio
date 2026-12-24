@@ -28,6 +28,7 @@ priv fn Shift.block(s: Shift, block: Block) -> Option<Block> {
 }
 
 priv fn Shift.area(s: Shift, area: Area) -> Option<Area> {
+    if area.spans(s.axis) { return .Some(area.clone()) }
     let stop = area.stop ?? area.start
     let (a, b) = (area.start.at.along(s.axis), stop.at.along(s.axis))
     let (low, high) = s.span(std.num.min(a, b), std.num.max(a, b))?

@@ -25,7 +25,7 @@ test "COUNTIF errors retain their causes" {
     assert shown("COUNTIF(A1:A3,0)")? == "#CYCLE!"
     assert shown("COUNTIF(Missing!A1:A2,0)")? == "#REF!"
     assert shown("COUNTIF(B1:B2,NA())")? == "#N/A"
-    assert shown("COUNTIF(B1:B100001,0)")? == "#LIMIT!"
+    assert shown("COUNTIF(B:B,0)")? == "0" && shown("COUNTIF(B:B,\"\")")? == "1048576" && shown("COUNTIFS(B:B,\"\",C:C,0)")? == "0"
 }
 
 test "Multiple criteria align data across sheets and update caches" {

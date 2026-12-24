@@ -64,6 +64,8 @@ def random_formulas(rng):
         lambda: f"FORECAST({number()},{line('E')},{line('A')})+SUMPRODUCT({line('A')},{line('C')})",
         lambda: f"SUMIF({line('C')},{test()},{line('B')})+COUNTIF({line('C')},{test()})",
         lambda: f"SUMIFS({line('B')},{line('C')},{test()},{line('A')},\">6\")+COUNTIFS({line('C')},{test()},{line('A')},\">6\")",
+        lambda: f"SUM(Data!{column()}:{column()})-SUMIF(Data!C:C,{test()},Data!B:B)+MATCH({rng.randrange(1, 34)},Data!$A:$A)",
+        lambda: f"COUNTIF(Data!D:D,{rng.choice(['\"\"', '\"<>\"', '\"åre\"', '\"*s*\"'])})+COUNTBLANK(Data!{rng.randrange(1, 9)}:{rng.randrange(9, 20)})+COUNT(1/0,Data!B:C)",
         lambda: f"MAXIFS({line('B')},{line('A')},\">{rng.randrange(20)}\")-MINIFS({line('B')},{line('A')},\">{rng.randrange(20)}\")",
         lambda: f"COUNTIF({line('D')},\"*{rng.choice('nsaq')}*\")",
         lambda: f"MATCH({rng.randrange(1, 40)},{line('A')})+INDEX(Data!A1:C{ROWS},{rng.randrange(1, 13)},{rng.randrange(1, 4)})",

@@ -11,6 +11,7 @@ pub struct Book {
     pub names: Vec<Name>
     cells: Vec<Cell> = []
     slots: Map<u64, u64> = Map.new<u64, u64>()
+    edge: Point = Point { column: 1, row: 1 }
     graph: Graph = Graph.new()
     calculated: u64 = 0
 }
@@ -98,6 +99,8 @@ fn Book.insert(mut book: Book, move cell: Cell) fails { Error } {
     if book.slots.contains(key) { fail .In { place: cell.place.at.name(), cause: Box.new(expected("each cell once", "")) } }
     if book.cells.len() >= MAX_CELLS { fail .Limit { what: "cells in a workbook", most: MAX_CELLS } }
     book.slots.insert(key, book.cells.len())
+    book.edge.column = std.num.max(book.edge.column, cell.place.at.column)
+    book.edge.row = std.num.max(book.edge.row, cell.place.at.row)
     book.cells.push(move cell)
     book.link(book.cells.len() - 1)
 }
@@ -138,6 +141,14 @@ fn Book.used(book: Book, tab: u64) -> Option<Block> {
         })
     }
     used
+}
+
+fn Book.trimmed(book: Book, range: Range) -> Range {
+    let block = range.block
+    if block.len() <= MAX_CELLS { return range }
+    let height = std.num.min(block.height(), book.edge.row)
+    let width = if block.width() * height <= MAX_CELLS { block.width() } else { std.num.min(block.width(), book.edge.column) }
+    Range { tab: range.tab, block: Block { right: block.left + width - 1, bottom: block.top + height - 1, ..block } }
 }
 
 fn Book.selection(book: Book, range: Option<str>) -> Option<Range> fails { Error } {

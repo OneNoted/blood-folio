@@ -129,6 +129,16 @@ fn Operator.holds(operator: Operator, order: Ordering) -> bool {
     }
 }
 
+fn Call.count_passing(c: Call) -> u64 fails { Fault, Stop } {
+    let count = c.passing(0, c.arguments.len())?.len()
+    let beyond = c.beyond(0)?
+    if beyond == 0 { return count }
+    for pair in 0..c.arguments.len() / 2 {
+        if !Criterion.from_value(c.value(2 * pair + 1)?).accepts(.Ok(.Blank))? { return count }
+    }
+    count + beyond
+}
+
 fn Call.passing(c: Call, from: u64, to: u64) -> Vec<u64> fails { Fault, Stop } {
     if (to - from) % 2 != 0 { fail Fault.Value }
     let block = c.range(from)?.block

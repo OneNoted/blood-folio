@@ -1,7 +1,8 @@
 namespace folio
 
 pub fn Book.to_csv(mut book: Book, range: Option<str>) -> str fails { Error } {
-    let .Some(selection) = book.selection(range)? else { return "" }
+    let .Some(chosen) = book.selection(range)? else { return "" }
+    let selection = book.trimmed(chosen)
     check_size(selection)?
     let out = std.bytes.Bytes.new()
     let options = csv.Options.rfc4180()

@@ -167,9 +167,16 @@ test "Texts are equal without regard to case in every alphabet" {
     assert b.text("C1")? == "9"
 }
 
+test "Whole columns and rows are read as far as the workbook goes" {
+    let b = Book.from_text("[Data]\nA1 1\nA2 2\nA3 7\nB1 x\nB2 y\nB3 x\n[Sums]\nA1 =SUM(Data!A:A)\nA2 =SUMIF(Data!B:B,\"x\",Data!A:A)\nA3 =VLOOKUP(7,Data!A:C,3,FALSE)\nA4 =COUNTBLANK(Data!$$A:$$A)\nA5 =SUM(Data!1:2)\nA6 =ROWS(Data!A:B)&\"/\"&COLUMNS(Data!3:3)\nA7 =INDEX(Data!A:A,3)\nA8 =AVERAGE(Data!A2:A1048576)\nA9 =SUM(A:A)")?
+    let results = [b.text("Sums!A$row")? for row in 1..=9u64]
+    assert results == ["10", "8", "0", "1048573", "3", "1048576/16384", "7", "4.5", "#CYCLE!"]
+    assert b.set("Data!A90000", "5")?.stale == 8 && b.text("Sums!A1")? == "15"
+}
+
 test "Resource limits pass through a long chain and stay cached" {
     let b = descending_book(90)?
-    let _ = b.set("End!A1", "=IFERROR(SUM(B1:B100001),7)")?
+    let _ = b.set("End!A1", "=IFERROR(SUM(B1:B100000,B1:B100000),7)")?
     assert b.text("A1")? == "#LIMIT!"
     assert b.calculated == 92 && b.recalculate() == 0
     let _ = b.set("End!A1", "=1/0")?

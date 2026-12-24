@@ -57,7 +57,7 @@ test "Modified return discounts costs and compounds receipts with distinct rates
     let growth: f64 = 1.02
     assert (b.number("B1")? - (growth.pow(1.0 / 3.0) - 1.0)).abs() < 0.000001
     assert shown("MIRR(2,5%,5%)")? == "#DIV/0!"
-    assert shown("NPV(1%,B1:B100001)")? == "#LIMIT!"
+    assert shown("NPV(1%,B1:B100000,B1:B100000)")? == "#LIMIT!"
 }
 
 test "IRR honors the initial estimate when several yields are possible" {

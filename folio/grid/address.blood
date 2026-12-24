@@ -48,7 +48,18 @@ fn Point.with(p: Point, axis: Axis, index: u64) -> Point {
 
 fn Axis.limit(axis: Axis) -> u64 { if axis is .Rows { ROWS } else { COLUMNS } }
 
+@derive(Copy)
+priv enum Corner {
+    Cell(Address)
+    Column { column: u64, fixed: bool }
+    Row { row: u64, fixed: bool }
+}
+
 pub fn Address.from_str(text: str) -> Address fails { Error } {
+    if Corner.from_str(text)? is .Cell(address) { address } else { fail .NotAReference(text.clone()) }
+}
+
+priv fn Corner.from_str(text: str) -> Corner fails { Error } {
     let at: u64 = 0
     let fixed_column = skip_dollar(text, mut at)
     let column: u64 = 0
@@ -63,8 +74,10 @@ pub fn Address.from_str(text: str) -> Address fails { Error } {
         at += 1
     }
     if column > COLUMNS || row > ROWS { fail .OffGrid(text.clone()) }
-    if at != text.len() || column == 0 || row == 0 { fail .NotAReference(text.clone()) }
-    Address { at: Point { column, row }, fixed_column, fixed_row }
+    if at != text.len() || (column == 0 && row == 0) || (fixed_row && (column == 0 || row == 0)) { fail .NotAReference(text.clone()) }
+    if row == 0 { return .Column { column, fixed: fixed_column } }
+    if column == 0 { return .Row { row, fixed: fixed_column } }
+    .Cell(Address { at: Point { column, row }, fixed_column, fixed_row })
 }
 
 priv fn skip_dollar(text: str, mut at: u64) -> bool {
@@ -73,10 +86,16 @@ priv fn skip_dollar(text: str, mut at: u64) -> bool {
     found
 }
 
-pub fn Address.to_str(a: Address) -> str {
-    let column = if a.fixed_column { "$$" } else { "" }
-    let row = if a.fixed_row { "$$" } else { "" }
-    "$column${column_name(a.at.column)}$row${a.at.row}"
+pub fn Address.to_str(a: Address) -> str { "${a.column_text()}${a.row_text()}" }
+
+priv fn Address.column_text(a: Address) -> str {
+    let mark = if a.fixed_column { "$$" } else { "" }
+    "$mark${column_name(a.at.column)}"
+}
+
+priv fn Address.row_text(a: Address) -> str {
+    let mark = if a.fixed_row { "$$" } else { "" }
+    "$mark${a.at.row}"
 }
 
 fn Address.moved(a: Address, rows: i64, columns: i64) -> Option<Address> {
@@ -100,9 +119,25 @@ pub fn Area.from_str(text: str) -> Area fails { Error } {
     if sheet is .Some(name) { check_sheet_name(name)? }
     let ends = text[mark..].clone().split(":")
     if ends.len() > 2 { fail .NotAReference(text.clone()) }
-    let start = Address.from_str(ends[0])?
-    let stop: Option<Address> = if ends.len() == 2 { .Some(Address.from_str(ends[1])?) } else { .None }
-    Area { sheet, start, stop }
+    if ends.len() == 1 { return Area { sheet, start: Address.from_str(ends[0])? } }
+    match (Corner.from_str(ends[0])?, Corner.from_str(ends[1])?) {
+        (.Cell(start), .Cell(stop)) => Area { sheet, start, stop: .Some(stop) },
+        (.Column { column: first, fixed: a }, .Column { column: last, fixed: b }) => Area {
+            sheet
+            start: Address { at: Point { column: first, row: 1 }, fixed_column: a, fixed_row: true }
+            stop: .Some(Address { at: Point { column: last, row: ROWS }, fixed_column: b, fixed_row: true })
+        },
+        (.Row { row: first, fixed: a }, .Row { row: last, fixed: b }) => Area {
+            sheet
+            start: Address { at: Point { column: 1, row: first }, fixed_column: true, fixed_row: a }
+            stop: .Some(Address { at: Point { column: COLUMNS, row: last }, fixed_column: true, fixed_row: b })
+        },
+        _ => fail .NotAReference(text.clone()),
+    }
+}
+
+fn Area.spans(a: Area, axis: Axis) -> bool {
+    a.stop is .Some(stop) && a.start.at.along(axis) == 1 && stop.at.along(axis) == axis.limit()
 }
 
 priv fn sheet_end(text: str) -> Option<u64> {
@@ -117,8 +152,17 @@ priv fn sheet_end(text: str) -> Option<u64> {
 fn Area.to_str(a: Area) -> str {
     let text = ""
     if a.sheet is .Some(name) { text.push(sheet_prefix(name)) }
-    text.push(a.start.to_str())
-    if a.stop is .Some(stop) { text.push(":${stop.to_str()}") }
+    let .Some(stop) = a.stop else {
+        text.push(a.start.to_str())
+        return text
+    }
+    if a.spans(.Rows) && a.start.fixed_row && stop.fixed_row {
+        text.push("${a.start.column_text()}:${stop.column_text()}")
+    } else if a.spans(.Columns) && a.start.fixed_column && stop.fixed_column {
+        text.push("${a.start.row_text()}:${stop.row_text()}")
+    } else {
+        text.push("${a.start.to_str()}:${stop.to_str()}")
+    }
     text
 }
 

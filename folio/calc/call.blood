@@ -51,9 +51,14 @@ fn Call.size(c: Call, index: u64, least: u64, default: u64) -> u64 fails { Fault
 fn Call.date(c: Call, index: u64) -> u64 fails { Fault, Stop } { date_of(c.value(index)?)? }
 
 fn Call.range(c: Call, index: u64) -> Range fails { Fault } {
-    let range = c.scope.range(c.arguments[index])?
+    let range = c.scope.book.trimmed(c.scope.range(c.arguments[index])?)
     if range.block.len() > MAX_READS { fail .Limit }
     range
+}
+
+fn Call.beyond(c: Call, index: u64) -> u64 fails { Fault } {
+    let range = c.scope.reference(c.arguments[index])? ?? return 0
+    range.block.len() - c.scope.book.trimmed(range).block.len()
 }
 
 fn Call.block(c: Call, index: u64) -> Block fails { Fault } { c.scope.range(c.arguments[index])?.block }
@@ -64,7 +69,8 @@ fn Call.each<E>(
     let reads: u64 = 0
     for id in c.arguments[from..to] {
         match c.scope.reference(id)? {
-            .Some(range) => {
+            .Some(given) => {
+                let range = c.scope.book.trimmed(given)
                 reads += range.block.len()
                 if reads > MAX_READS { fail Fault.Limit }
                 for index in 0..range.block.len() { visit(c.scope.peek(range, index)?, .Cell)? }

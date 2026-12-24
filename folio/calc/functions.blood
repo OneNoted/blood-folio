@@ -45,7 +45,7 @@ fn Call.run(c: Call, function: Function) -> Value fails { Fault, Stop } {
         .HLookup => c.table_entry(.Rows)?,
         .XLookup => c.looked_up()?,
 
-        .CountIf | .CountIfs => .Number(c.passing(0, given)?.len().to_f64()),
+        .CountIf | .CountIfs => .Number(c.count_passing()?.to_f64()),
         .SumIf => number_of(sum(c.chosen_if()?))?,
         .SumIfs => number_of(sum(c.chosen()?))?,
         .AverageIf => number_of(mean(c.chosen_if()?)?)?,
@@ -97,7 +97,7 @@ fn Call.run(c: Call, function: Function) -> Value fails { Fault, Stop } {
 
         .Count => number_of(c.tally({ item, origin => counts_as_number(item, origin) })?)?,
         .CountA => number_of(c.tally({ item, _ => !(item is .Ok(.Blank)) })?)?,
-        .CountBlank => number_of(c.tally({ item, _ => item is .Ok(value) && value.is_empty() })?)?,
+        .CountBlank => number_of(c.tally({ item, _ => item is .Ok(value) && value.is_empty() })? + c.beyond(0)?.to_f64())?,
         .Sum => number_of(sum(c.numbers(0, given)?))?,
         .Product => number_of(product(c.numbers(0, given)?))?,
         .Min => number_of(smallest(c.numbers(0, given)?))?,

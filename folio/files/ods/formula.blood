@@ -18,18 +18,13 @@ fn Area.to_ods(area: Area) -> str {
 fn Area.from_ods(text: str) -> Area fails { Error } {
     let ends = split_outside_quotes(text, ':')
     if ends.len() > 2 { fail .NotAReference(text.clone()) }
-    let area = ods_end(ends[0])?
+    let (sheet, cells) = ods_end(ends[0])?
     if ends.len() == 2 {
-        let last = ods_end(ends[1])?
-        let same = match (last.sheet, area.sheet) {
-            (.None, _) => true,
-            (.Some(a), .Some(b)) => a.eq_ignore_ascii_case(b),
-            _ => false,
-        }
-        if !same { fail .Unsupported("the range '$text' across several sheets") }
-        area.stop = .Some(last.start)
+        let (last_sheet, last) = ods_end(ends[1])?
+        if !last_sheet.is_empty() && !last_sheet.eq_ignore_ascii_case(sheet) { fail .Unsupported("the range '$text' across several sheets") }
+        cells = "$cells:$last"
     }
-    area
+    Area.from_str(if sheet.is_empty() { cells } else { "$sheet!$cells" })?
 }
 
 priv fn split_outside_quotes(text: str, separator: u8) -> Vec<str> {
@@ -44,12 +39,10 @@ priv fn split_outside_quotes(text: str, separator: u8) -> Vec<str> {
     parts
 }
 
-priv fn ods_end(text: str) -> Area fails { Error } {
+priv fn ods_end(text: str) -> (str, str) fails { Error } {
     let dot = text.rfind(".") ?? fail .NotAReference(text.clone())
-    let start = Address.from_str(text[dot + 1..].clone())?
-    let sheet = if text.starts_with("$$") { text[1..dot].clone() } else { text[..dot].clone() }
-    if sheet.is_empty() { return Area { start } }
-    Area.from_str("$sheet!${start.to_str()}")?
+    let from: u64 = if text.starts_with("$$") { 1 } else { 0 }
+    (text[from..std.num.max(dot, from)].clone(), text[dot + 1..].clone())
 }
 
 fn to_ods_formula(book: Book, cell: Cell, formula: Formula) -> str fails { Error } {

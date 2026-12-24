@@ -60,7 +60,8 @@ test "Joins flatten names and ranges in row-major order including blanks" {
     assert b.set("C2", "=NA()")?.stale == 3
     assert b.text("A3")? == "#N/A"
     assert shown("TEXTJOIN(\"\",TRUE,A1)")? == "#CYCLE!"
-    assert shown("TEXTJOIN(\"\",TRUE,B1:B100001)")? == "#LIMIT!"
+    assert shown("TEXTJOIN(\"\",TRUE,B1:B100000,B1:B100000)")? == "#LIMIT!"
+    assert shown("TEXTJOIN(\"-\",TRUE,B:B)")? == "" && shown("TEXTJOIN(\"-\",FALSE,B:B)")? == "#VALUE!"
 }
 
 test "FIND and SEARCH count scalar positions with optional starting offsets" {

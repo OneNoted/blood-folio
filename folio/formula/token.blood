@@ -50,7 +50,8 @@ fn Lexeme.after(source: str, from: u64) -> Lexeme fails { Error } {
         '%' => (.Percent, start + 1),
         '"' => (.Text, quote_end(source, start) ?? fail syntax("a closing quote", source.len())),
         '#' => (.Fault, fault_end(source, start)?),
-        _ if std.text.is_ascii_digit(first) || first == '.' => (.Number, number_end(source, start)?),
+        _ if std.text.is_ascii_digit(first) || first == '.' =>
+            if rows_end(source, start) is .Some(end) { (.Word, end) } else { (.Number, number_end(source, start)?) },
         _ if is_word_byte(first) || first == '\'' => (.Word, reference_end(source, start)?),
         _ => operator_at(source, start)?,
     }
@@ -89,6 +90,13 @@ priv fn digits_end(source: str, start: u64) -> u64 {
     let end = start
     while end < source.len() && std.text.is_ascii_digit(source.byte(end)) { end += 1 }
     end
+}
+
+priv fn rows_end(source: str, start: u64) -> Option<u64> {
+    let colon = digits_end(source, start)
+    if colon == start || colon == source.len() || source.byte(colon) != ':' { return .None }
+    let end = word_end(source, colon + 1)
+    if end > colon + 1 { .Some(end) } else { .None }
 }
 
 priv fn number_end(source: str, start: u64) -> u64 fails { Error } {

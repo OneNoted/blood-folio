@@ -158,7 +158,7 @@ fn Book.restyle(mut book: Book, text: str, words: str) fails { Error } {
 }
 
 priv fn check_size(range: Range) fails { Error } {
-    if range.block.len() > MAX_CELLS { fail .Limit { what: "cells in one change", most: MAX_CELLS } }
+    if range.block.len() > MAX_CELLS { fail .Limit { what: "cells at once", most: MAX_CELLS } }
 }
 
 pub fn Book.copy_to(mut book: Book, from: str, to: str) -> Impact fails { Error } {

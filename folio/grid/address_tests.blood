@@ -21,11 +21,21 @@ test "Moving a reference keeps its sheet and its fixed axes" {
     assert moved("A1", 0, -1)?.is_none()
 }
 
+test "Whole columns and rows keep their short form" {
+    for text in ["A:A", "$$B:D", "3:3", "$$2:9", "'All jobs'!C:$$C", "A1:B1048576"] { assert Area.from_str(text)?.to_str() == text }
+    assert Area.from_str("A$$1:B$$1048576")?.to_str() == "A:B"
+    assert moved("B:C", 5, 1)? == .Some("C:D") && moved("4:5", 2, 7)? == .Some("6:7") && moved("A:A", 0, -1)?.is_none()
+    assert shifted("insert-rows 'All jobs'!2:4", "'All jobs'!A:A")? == "'All jobs'!A:A"
+    assert shifted("delete-rows 'All jobs'!2:4", "'All jobs'!A:A")? == "'All jobs'!A:A"
+    assert shifted("insert-cols 'All jobs'!A:A", "'All jobs'!A:B")? == "'All jobs'!B:C"
+    assert shifted("delete-cols 'All jobs'!A:B", "'All jobs'!A:B")? == "#REF!"
+}
+
 test "Broken addresses and addresses beyond the grid are refused" {
-    for text in ["", "A", "!B2", "A0", "1A", "A1:B2:C3", "'open!A1", "A1:"] {
+    for text in ["", "A", "7", "!B2", "A0", "1A", "A1:B2:C3", "'open!A1", "A1:", "A:3", "A:B2", "A$$:B$$", "0:1"] {
         assert (try Area.from_str(text)) is .Err(.NotAReference(_))
     }
-    for text in ["XFE1", "A1048577"] { assert (try Area.from_str(text)) is .Err(.OffGrid(_)) }
+    for text in ["XFE1", "A1048577", "A:XFE", "1:1048577"] { assert (try Area.from_str(text)) is .Err(.OffGrid(_)) }
 }
 
 priv fn shifted(line: str, area: str) -> str fails { Error } {

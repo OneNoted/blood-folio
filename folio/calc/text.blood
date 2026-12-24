@@ -89,6 +89,9 @@ priv fn text_of_code(code: f64) -> str fails { Fault } {
 }
 
 fn Call.joined(c: Call, from: u64, delimiter: str, skip_empty: bool) -> str fails { Fault, Stop } {
+    for index in from..c.arguments.len() {
+        if !skip_empty && !delimiter.is_empty() && c.beyond(index)? > 0 { fail Fault.Value }
+    }
     let text = ""
     let started = false
     c.each<Fault>(from, c.arguments.len()) { item, _ =>
