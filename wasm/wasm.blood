@@ -2,6 +2,14 @@ namespace folio.wasm
 
 priv const REFUSED: i32 = -1
 
+@derive(std.Json)
+struct Opened {
+    revision: u64
+    undo: u64
+    redo: u64
+    losses: Vec<str>
+}
+
 struct Editor {
     session: folio.Session
     reply: Vec<u8> = []
@@ -35,8 +43,15 @@ priv fn Editor.answer(mut editor: Editor, call: Call) -> Vec<u8> fails { folio.E
             std.bytes.of_str(editor.session.answer(decoded)?)
         }
         .Open { kind, file } => {
-            editor.session.open(folio.Book.from_file(kind_named(kind)?, file)?)?
-            std.bytes.of_str(std.json.encode(editor.session.history()))
+            let (book, losses) = folio.Book.salvage(kind_named(kind)?, file)?
+            editor.session.open(move book)?
+            let history = editor.session.history()
+            std.bytes.of_str(std.json.encode(Opened {
+                revision: history.revision
+                undo: history.undo
+                redo: history.redo
+                losses: [loss.to_text() for loss in losses]
+            }))
         }
         .Save { kind, range } => {
             if kind == "csv" { return std.bytes.of_str(editor.session.book.to_csv(.Some(range.clone()))?) }

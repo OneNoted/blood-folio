@@ -1,13 +1,13 @@
 namespace folio
 
-pub fn Book.from_ods(bytes: [u8]) -> Book fails { Error } {
+fn Book.take_ods(bytes: [u8], mut intake: Intake) -> Book fails { Error } {
     let package = Package.open(bytes)?
     if package.part("mimetype")?.trim() != ODS_TYPE { fail .Unsupported("a package that is not an OpenDocument spreadsheet") }
     let shared = if package.has("styles.xml") { package.part("styles.xml")? } else { "" }
-    read_ods(package.part("content.xml")?, shared)?
+    read_ods(package.part("content.xml")?, shared, mut intake)?
 }
 
-fn read_ods(content: str, shared: str) -> Book fails { Error } {
+fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error } {
     let styles = OdsStyles {}
     if !shared.is_empty() {
         let reader = XmlReader.new(shared)
@@ -22,26 +22,37 @@ fn read_ods(content: str, shared: str) -> Book fails { Error } {
                 let name = reader.word("table:name")?
                 book.add_sheet(name)?
                 let table = OdsTable { tab: book.sheets.len() - 1 }
-                table.read(mut book, mut reader, styles, mut budget) catch { cause => fail cause.within(name) }
+                table.read(mut book, mut reader, styles, mut budget, mut intake) catch { cause => fail cause.within(name) }
             }
             "table:content-validation" => {
                 let name = reader.word("table:name")?
                 if styles.rules.contains(name) { fail damaged("content.xml", "two rules are called '$name'") }
-                styles.rules.insert(name, Check.from_ods(reader.word("table:condition")?)?)
+                let condition = reader.word("table:condition")?
+                let check = try Check.from_ods(condition)
+                if check is .Err(cause) && !condition.is_empty() { intake.lose("", .LeftOut, cause.clone())? }
+                styles.rules.insert(name, check.ok())
             }
             "table:named-range" => {
                 let name = reader.word("table:name")?
-                let area = Area.from_ods(reader.word("table:cell-range-address")?)?
-                if !area.is_anchored() { fail .Unsupported("the name '$name' for a range that moves") }
-                book.add_name(book.new_name(name, area.to_str())?)?
+                let target = reader.word("table:cell-range-address")?
+                let attempt = try book.define_from_ods(name, target)
+                if attempt is .Err(cause) { intake.lose("", .LeftOut, cause.clone())? }
             }
-            "table:named-expression" => fail .Unsupported("a name for an expression"),
+            "table:named-expression" => {
+                intake.lose("", .LeftOut, .Unsupported("the name '${reader.word("table:name")?}' for an expression"))?
+            }
             "table:null-date" => if reader.word("table:date-value")? != "1899-12-30" { fail .Unsupported("dates counted from another day") },
             _ => styles.read(mut reader, element)?,
         }
     }
     if book.sheets.is_empty() { fail damaged("content.xml", "no sheets") }
     book
+}
+
+priv fn Book.define_from_ods(mut book: Book, name: str, target: str) fails { Error } {
+    let area = Area.from_ods(target)?
+    if !area.is_anchored() { fail .Unsupported("the name '$name' for a range that moves") }
+    book.add_name(book.new_name(name, area.to_str())?)?
 }
 
 fn XmlReader.next_start(mut r: XmlReader) -> Option<str> fails { Error } {
@@ -72,7 +83,9 @@ priv fn XmlReader.count(r: XmlReader, name: str, limit: u64) -> u64 fails { Erro
     count
 }
 
-priv fn OdsTable.read(mut t: OdsTable, mut book: Book, mut reader: XmlReader, styles: OdsStyles, mut budget: u64) fails { Error } {
+priv fn OdsTable.read(
+    mut t: OdsTable, mut book: Book, mut reader: XmlReader, styles: OdsStyles, mut budget: u64, mut intake: Intake,
+) fails { Error } {
     loop {
         match reader.next()? {
             .End("table:table") => return,
@@ -82,10 +95,17 @@ priv fn OdsTable.read(mut t: OdsTable, mut book: Book, mut reader: XmlReader, st
                 let repeat = reader.count("table:number-rows-repeated", ROWS)?
                 if t.row + repeat - 1 > ROWS { fail .OffGrid("row ${t.row + repeat - 1}") }
                 t.row_style = reader.word("table:default-cell-style-name")?
-                t.read_row(mut book, mut reader, styles, repeat, mut budget)?
+                t.read_row(mut book, mut reader, styles, repeat, mut budget, mut intake)?
                 t.row += repeat
             }
-            .Start("table:table") | .Start("table:named-expressions") | .Start("table:table-source") => fail .Unsupported("a table with its own names or tables"),
+            .Start("table:table") => fail .Unsupported("a table inside a table"),
+            .Start("table:named-range") | .Start("table:named-expression") => {
+                let name = reader.word("table:name")?
+                if is_excel_name(name) { continue }
+                intake.lose(book.sheets[t.tab].name, .LeftOut, .Unsupported("the name '$name', which belongs to one sheet"))?
+            }
+            .Start("table:table-source") => intake.lose(book.sheets[t.tab].name, .LeftOut, .Unsupported("a link to another workbook"))?,
+            .Start("table:shapes") => intake.mention(book.sheets[t.tab].name, "charts and pictures"),
             _ => (),
         }
     }
@@ -111,7 +131,7 @@ priv fn OdsTable.default_style(t: OdsTable, column: u64) -> str {
 }
 
 priv fn OdsTable.read_row(
-    mut t: OdsTable, mut book: Book, mut reader: XmlReader, styles: OdsStyles, repeat: u64, mut budget: u64,
+    mut t: OdsTable, mut book: Book, mut reader: XmlReader, styles: OdsStyles, repeat: u64, mut budget: u64, mut intake: Intake,
 ) fails { Error } {
     let runs: Vec<RuleRun> = []
     let column: u64 = 1
@@ -119,6 +139,7 @@ priv fn OdsTable.read_row(
         match reader.next()? {
             .End("table:table-row") | .Done => break,
             .Start("table:table-cell") => (),
+            .Start("table:covered-table-cell") if intake.mode is .Salvage => (),
             .Start(_) => fail .Unsupported("merged cells"),
             _ => continue,
         }
@@ -127,7 +148,7 @@ priv fn OdsTable.read_row(
         let rule = reader.word("table:content-validation-name")?
         let style = reader.word("table:style-name")?
         let at = Point { column, row: t.row }
-        let cell = read_ods_cell(mut reader, Place { tab: t.tab, at }) catch { cause => fail cause.within(at.name()) }
+        let cell = book.read_ods_cell(mut reader, Place { tab: t.tab, at }, mut intake) catch { cause => fail cause.within(at.name()) }
         let single_ruled = !rule.is_empty() && count == 1 && repeat == 1
         let named = !style.is_empty()
         if named { cell.style = styles.dress(cell.style, style) }
@@ -172,43 +193,60 @@ priv fn OdsTable.join_rules(mut t: OdsTable, mut sheet: Sheet, styles: OdsStyles
             if t.rule_names[i] == run.name && other.bottom + 1 == block.top && other.left == block.left && other.right == block.right { above = .Some(i) }
         }
         if above is .Some(i) { sheet.rules[i].block.bottom = block.bottom; continue }
-        let check = styles.rules.get_cloned(run.name) ?? fail damaged("content.xml", "the rule '${run.name}' does not exist")
+        let known = styles.rules.get_cloned(run.name) ?? fail damaged("content.xml", "the rule '${run.name}' does not exist")
+        let check = known ?? continue
         sheet.add_rule(Rule { block, check })?
         t.rule_names.push(run.name.clone())
     }
 }
 
-fn read_ods_cell(mut reader: XmlReader, place: Place) -> Cell fails { Error } {
-    for direction in ["rows", "columns"] {
-        let spans = reader.count("table:number-$direction-spanned", ROWS)? > 1
-        if spans || reader.attribute("table:number-matrix-$direction-spanned")?.is_some() { fail .Unsupported("merged cells and matrix formulas") }
-    }
+fn Book.read_ods_cell(book: Book, mut reader: XmlReader, place: Place, mut intake: Intake) -> Cell fails { Error } {
+    let merged = reader.count("table:number-rows-spanned", ROWS)? * reader.count("table:number-columns-spanned", COLUMNS)? > 1
+    if merged && intake.mode is .Refuse { fail .Unsupported("merged cells") }
+    if merged { intake.mention(book.place_name(place), "merging of cells") }
     let kind = reader.word("office:value-type")?
-    let formula = reader.attribute("table:formula")?
-    let value = reader.word("office:value")?
-    let date = reader.word("office:date-value")?
-    let input: Option<str> = match kind {
-        _ if formula.is_some() => .Some(from_ods_formula(formula ?? "")?),
-        "float" | "percentage" | "currency" => .Some(read_number(value)?),
-        "date" => .Some(number_text(parse_moment(date) ?? fail expected("a local date", date))),
-        "time" => .Some(number_text(parse_duration(reader.word("office:time-value")?)?)),
-        "boolean" => .Some(read_flag(reader.word("office:boolean-value")?)?),
-        "string" | "" | "void" => reader.attribute("office:string-value")?.map({ move text => literal_input(text) }),
-        _ => fail .Unsupported("a cell of the kind '$kind'"),
-    }
+    let has_time = reader.word("office:date-value")?.contains("T")
     let currency = reader.word("office:currency")?
     let format: Format = match kind {
         "percentage" => .Percent,
         "currency" if currency == "USD" => .Money,
-        "date" => if date.contains("T") { .Datetime } else { .Date },
+        "date" => if has_time { .Datetime } else { .Date },
         "time" => .Time,
         _ => .General,
     }
+    let formula = reader.ods_formula()?
+    let typed = try reader.ods_value(kind)
     let text = reader.paragraphs()?
-    let blank = text.is_empty() && kind != "string"
-    let cell = Cell.parse(place, input ?? if blank { "" } else { literal_input(text) })?
+    let shown = if text.is_empty() && kind != "string" { "" } else { literal_input(text) }
+    let cell = match formula {
+        .Some(formula) => intake.cell(book, place, formula, (typed.ok() ?? .None) ?? shown)?,
+        .None => Cell.parse(place, match typed {
+            .Ok(value) => value.clone() ?? shown,
+            .Err(cause) => fail cause.clone(),
+        })?,
+    }
     cell.style.format = format
     cell
+}
+
+priv fn XmlReader.ods_formula(r: XmlReader) -> Option<Result<str, Error>> fails { Error } {
+    let source = r.attribute("table:formula")? ?? return .None
+    let is_matrix = r.attribute("table:number-matrix-columns-spanned")?.is_some()
+    .Some(if is_matrix { .Err(.Unsupported("an array formula")) } else { try from_ods_formula(source) })
+}
+
+priv fn XmlReader.ods_value(r: XmlReader, kind: str) -> Option<str> fails { Error } {
+    match kind {
+        "float" | "percentage" | "currency" => .Some(read_number(r.word("office:value")?)?),
+        "date" => {
+            let date = r.word("office:date-value")?
+            .Some(number_text(parse_moment(date) ?? fail expected("a local date", date)))
+        }
+        "time" => .Some(number_text(parse_duration(r.word("office:time-value")?)?)),
+        "boolean" => .Some(read_flag(r.word("office:boolean-value")?)?),
+        "string" | "" | "void" => r.attribute("office:string-value")?.map({ move text => literal_input(text) }),
+        _ => fail .Unsupported("a cell of the kind '$kind'"),
+    }
 }
 
 priv fn XmlReader.paragraphs(mut r: XmlReader) -> str fails { Error } {

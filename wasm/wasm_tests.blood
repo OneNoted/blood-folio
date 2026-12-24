@@ -13,7 +13,7 @@ priv fn said(mut editor: Editor, call: Call) -> (bool, str) {
 test "A page opens a file, edits it and saves it in another format" {
     let editor = blank()
     let (opened, history) = said(mut editor, .Open { kind: "csv", file: std.bytes.of_str("Copies,30\nTotal,=B1*2") })
-    assert opened && history == "{\"revision\":0,\"undo\":0,\"redo\":0}"
+    assert opened && history == "{\"revision\":0,\"undo\":0,\"redo\":0,\"losses\":[]}"
     let (edited, _) = said(mut editor, .Ask("{\"ask\":\"edit\",\"edit\":{\"do\":\"set\",\"cell\":\"B2\",\"input\":\"=B1*2\"}}"))
     assert edited && said(mut editor, .Save { kind: "csv", range: "A1:B2" }).1 == "Copies,30\r\nTotal,60\r\n"
     assert editor.run(.Save { kind: "xlsx", range: "" }) > 0

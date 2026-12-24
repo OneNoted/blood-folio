@@ -26,10 +26,20 @@ priv fn read_text(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
     read_file(path)?.into_str() ?? fail Fault.NotText(path.clone())
 }
 
-priv fn read_book(path: str) -> folio.Book needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
+priv fn read_book(path: str, partial: bool) -> folio.Book needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
     let kind = folio.FileKind.of_path(path) ?? .Folio
     let bytes = read_file(path)?
-    folio.Book.from_file(kind, bytes) catch { error => fail Fault.In { file: path.clone(), error } }
+    if partial {
+        let (book, losses) = folio.Book.salvage(kind, bytes) catch { error => fail Fault.In { file: path.clone(), error } }
+        for loss in losses { std.sys.Stdio.eprintln("folio: $path: ${loss.to_text()}") }
+        return book
+    }
+    folio.Book.from_file(kind, bytes) catch {
+        error => {
+            let is_partly_readable = (try folio.Book.salvage(kind, bytes)).is_ok()
+            fail if is_partly_readable { Fault.Refused { file: path.clone(), error } } else { Fault.In { file: path.clone(), error } }
+        }
+    }
 }
 
 priv fn read_table(path: str) -> folio.Table needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {

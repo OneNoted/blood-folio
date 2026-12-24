@@ -1,0 +1,81 @@
+namespace folio
+
+priv fn packed(parts: [(str, str)]) -> Vec<u8> fails { Error } {
+    let package = Package.new()
+    for (path, text) in parts { package.add_stored(path, text)? }
+    package.to_bytes()
+}
+
+priv fn excel_file(names: str, sheet: str) -> Vec<u8> fails { Error } {
+    packed([
+        ("xl/_rels/workbook.xml.rels", "<Relationships>${link_entry("a", "worksheet", "s.xml")}${link_entry("b", "externalLink", "e.xml")}</Relationships>")
+        ("xl/workbook.xml", "<workbook><sheets><sheet name='Data' r:id='a'/></sheets><definedNames>$names</definedNames></workbook>")
+        ("xl/s.xml", "<worksheet>$sheet</worksheet>")
+    ])?
+}
+
+priv fn calc_file(before: str, rows: str, after: str) -> Vec<u8> fails { Error } {
+    packed([
+        ("mimetype", ODS_TYPE.clone())
+        ("content.xml", "<office:document-content>$before<table:table table:name=\"Data\">$rows</table:table>$after</office:document-content>")
+    ])?
+}
+
+test "An Excel file with parts beyond Folio opens with the last results and a list" {
+    let names = "<definedName name='Rate'>0.25</definedName><definedName name='Base'>Data!$$A$$1</definedName>"
+    let cells = "<row><c><v>4</v></c><c><f>A1*2</f><v>8</v></c><c><f>TODAY()</f><v>46000</v></c><c><f>SUM(Table1[Price])</f><v>12</v></c></row>"
+    let more = "<row><c t='str'><f t='array' ref='A2'>UPPER(A1)</f><v>FOUR</v></c><c><f>Rate*A1</f><v>1</v></c><c><f>Base+1</f><v>5</v></c><c t='e'><v>#SPILL!</v></c></row>"
+    let rest = "<mergeCells><mergeCell ref='A1:B1'/></mergeCells><dataValidations><dataValidation type='custom' sqref='A1'><formula1>A1&gt;0</formula1></dataValidation><dataValidation sqref='B1'/></dataValidations><drawing/>"
+    let file = excel_file(names, "<sheetData>$cells$more</sheetData>$rest")?
+    let (book, losses) = Book.salvage(.Xlsx, file)?
+    assert book.to_text()? == "@name Base Data!$$A$$1\n[Data]\nA1 4\nB1 =A1*2\nC1 46000\nD1 12\nA2 FOUR\nB2 1\nC2 =Base+1\nD2 #SPILL!\n"
+    let lines = [loss.to_text() for loss in losses]
+    for line in [
+        "a link to another workbook: left out", "the name 'Rate' for something other than one fixed range: left out"
+        "the function TODAY(): 1 cell keeps its last result (Data!C1)", "a formula Folio cannot read: 1 cell keeps its last result (Data!D1)"
+        "an array formula: 1 cell keeps its last result (Data!A2)", "there is no workbook name 'Rate': 1 cell keeps its last result (Data!B2)"
+        "the error value '#SPILL!': 1 cell keeps its last result (Data!D2)", "merging of cells: left out (Data!A1:B1)"
+        "a rule of the kind 'custom': left out (Data!A1)", "charts and pictures: left out (Data)"
+    ] { assert lines.contains(line) }
+    assert lines.len() == 10 && (try Book.from_file(.Xlsx, file)) is .Err(.Unsupported("a link to another workbook"))
+}
+
+test "An OpenDocument file with parts beyond Folio opens with the last results and a list" {
+    let rules = "<table:content-validation table:name=\"v\" table:condition=\"of:is-true-formula([.A1]&gt;0)\"/><table:content-validation table:name=\"any\"/>"
+    let first = "<table:table-cell table:number-columns-spanned=\"2\" office:value-type=\"float\" office:value=\"4\" table:content-validation-name=\"v\"/><table:covered-table-cell table:content-validation-name=\"any\"/><table:table-cell table:formula=\"of:=Base+1\" office:value-type=\"float\" office:value=\"5\"/>"
+    let second = "<table:table-cell table:formula=\"of:=SIN([.A1])\" office:value-type=\"float\" office:value=\"-0.75\"/><table:table-cell table:formula=\"of:=[.A1]&amp;Rate\" office:value-type=\"string\"><text:p>4 r</text:p></table:table-cell>"
+    let names = "<table:named-expressions><table:named-range table:name=\"Base\" table:cell-range-address=\"$$Data.$$A$$1\"/><table:named-expression table:name=\"Rate\" table:expression=\"of:=0.25\"/></table:named-expressions>"
+    let file = calc_file(rules, "<table:table-row>$first</table:table-row><table:table-row>$second</table:table-row>", names)?
+    let (book, losses) = Book.salvage(.Ods, file)?
+    assert book.to_text()? == "@name Base Data!$$A$$1\n[Data]\nA1 4\nC1 =Base+1\nA2 -0.75\nB2 4 r\n"
+    assert [loss.to_text() for loss in losses] == [
+        "the rule 'of:is-true-formula([.A1]>0)': left out", "merging of cells: left out (Data!A1)"
+        "the function SIN(): 1 cell keeps its last result (Data!A2)", "the name 'Rate' for an expression: left out"
+        "there is no workbook name 'Rate': 1 cell keeps its last result (Data!B2)"
+    ]
+    assert (try Book.from_file(.Ods, file)) is .Err(.Unsupported(_))
+}
+
+test "A loss is counted once for all its cells and names the first few" {
+    let cells = ""
+    for i in 1..=7u64 { cells.push("<row><c><f>NOW()</f><v>$i</v></c></row>") }
+    let (book, losses) = Book.salvage(.Xlsx, excel_file("", "<sheetData>$cells</sheetData>")?)?
+    assert book.source("A7")? == "7" && losses.len() == 2
+    assert losses[1].to_text() == "the function NOW(): 7 cells keep their last result (Data!A1, Data!A2, Data!A3, Data!A4, Data!A5, …)"
+}
+
+test "A file without surprises opens the same way both times" {
+    let b = Book.from_text("@name Rate Data!B1\n[Data]\nA1 =SUM(B:B)*Rate\nB1 3\nB2@date 46000")?
+    for kind in [FileKind.Xlsx, .Ods] {
+        let file = b.to_file(kind)?
+        let (book, losses) = Book.salvage(kind, file)?
+        assert losses.is_empty() && book.to_text()? == Book.from_file(kind, file)?.to_text()?
+    }
+}
+
+test "A damaged file is refused in both ways" {
+    for sheet in ["<sheetData><row><c></row></sheetData>", "</worksheet></worksheet>", "<sheetData>&nope;</sheetData>", ""] {
+        assert (try Book.salvage(.Xlsx, excel_file("", sheet)?)).is_err()
+    }
+    assert (try Book.salvage(.Xlsx, packed([("xl/_rels/workbook.xml.rels", "</a>")])?)) is .Err(.Damaged { .. })
+}

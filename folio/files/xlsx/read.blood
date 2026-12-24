@@ -6,21 +6,21 @@ struct Links {
     styles: Option<str> = .None
 }
 
-pub fn Book.from_xlsx(bytes: [u8]) -> Book fails { Error } {
+fn Book.take_xlsx(bytes: [u8], mut intake: Intake) -> Book fails { Error } {
     let package = Package.open(bytes)?
-    let links = read_links(package.part("xl/_rels/workbook.xml.rels")?)?
+    let links = read_links(package.part("xl/_rels/workbook.xml.rels")?, mut intake)?
     let book = Book { sheets: [], names: [] }
-    let paths = book.read_workbook(package.part("xl/workbook.xml")?, links)?
+    let paths = book.read_workbook(package.part("xl/workbook.xml")?, links, mut intake)?
     let sources = SheetSources {
         strings: if links.strings is .Some(path) { read_strings(package.part(path)?)? } else { [] }
         styles: if links.styles is .Some(path) { read_stylesheet(package.part(path)?)? } else { [] }
     }
     let budget: u64 = MAX_BYTES
-    for tab in 0..paths.len() { book.read_sheet(tab, package.part(paths[tab])?, sources, mut budget)? }
+    for tab in 0..paths.len() { book.read_sheet(tab, package.part(paths[tab])?, sources, mut budget, mut intake)? }
     book
 }
 
-fn read_links(text: str) -> Links fails { Error } {
+fn read_links(text: str, mut intake: Intake) -> Links fails { Error } {
     let part = "xl/_rels/workbook.xml.rels"
     let reader = XmlReader.new(text)
     let links = Links {}
@@ -34,7 +34,8 @@ fn read_links(text: str) -> Links fails { Error } {
         if seen.len() > 1024 { fail damaged(part, "more than 1024 links") }
         let kind = reader.word("Type")?
         if reader.attribute("TargetMode")? is .Some(mode) && mode != "Internal" || kind.ends_with("/externalLink") {
-            fail .Unsupported("a link to another workbook")
+            intake.lose("", .LeftOut, .Unsupported("a link to another workbook"))?
+            continue
         }
         let target = reader.word("Target")?
         if kind.ends_with("/worksheet") { links.sheets.insert(id, part_path(target)?) }
@@ -50,7 +51,7 @@ priv fn part_path(target: str) -> str fails { Error } {
     path
 }
 
-fn Book.read_workbook(mut book: Book, text: str, links: Links) -> Vec<str> fails { Error } {
+fn Book.read_workbook(mut book: Book, text: str, links: Links, mut intake: Intake) -> Vec<str> fails { Error } {
     let reader = XmlReader.new(text)
     let paths: Vec<str> = []
     loop {
@@ -64,12 +65,15 @@ fn Book.read_workbook(mut book: Book, text: str, links: Links) -> Vec<str> fails
             }
             "/workbook/sheets/sheet" => {
                 let id = reader.word("r:id")?
-                let path = links.sheets.get_cloned(id) ?? fail damaged("xl/workbook.xml", "no part for the sheet '$id'")
+                let path = links.sheets.get_cloned(id) ?? {
+                    intake.lose(reader.word("name")?, .LeftOut, damaged("xl/workbook.xml", "no part for the sheet '$id'"))?
+                    continue
+                }
                 if paths.contains(path) { fail damaged("xl/workbook.xml", "two sheets share $path") }
                 book.add_sheet(from_office(reader.word("name")?)?)?
                 paths.push(path)
             }
-            "/workbook/definedNames/definedName" => book.read_defined_name(mut reader)?,
+            "/workbook/definedNames/definedName" => book.read_defined_name(mut reader, mut intake)?,
             _ => (),
         }
     }
@@ -77,11 +81,21 @@ fn Book.read_workbook(mut book: Book, text: str, links: Links) -> Vec<str> fails
     paths
 }
 
-priv fn Book.read_defined_name(mut book: Book, mut reader: XmlReader) fails { Error } {
+priv fn Book.read_defined_name(mut book: Book, mut reader: XmlReader, mut intake: Intake) fails { Error } {
     let name = reader.word("name")?
     let is_local = reader.attribute("localSheetId")?.is_some()
     let target = reader.rest_of_text()?.trim()
-    if name.ascii_upper_str().starts_with("_XLNM.") { return }
+    if is_excel_name(name) { return }
+    let attempt = try book.define_from_excel(name, target, is_local)
+    if attempt is .Err(cause) { intake.lose("", .LeftOut, cause.clone())? }
+}
+
+priv fn is_excel_name(name: str) -> bool {
+    let upper = name.ascii_upper_str()
+    upper.starts_with("_XLNM.") || upper.starts_with("EXCEL_BUILTIN_")
+}
+
+priv fn Book.define_from_excel(mut book: Book, name: str, target: str, is_local: bool) fails { Error } {
     if is_local { fail .Unsupported("the name '$name', which belongs to one sheet") }
     let is_range = target == Fault.Reference.name() || (Area.from_str(target) ?? Area { start: Address { at: Point { column: 1, row: 1 } } }).is_anchored()
     if !is_range { fail .Unsupported("the name '$name' for something other than one fixed range") }
@@ -128,10 +142,13 @@ priv fn SharedFormula.at(shared: SharedFormula, at: Point) -> str fails { Error 
     shared.formula.moved(shared.source, rows, at.column.to_i64() - shared.origin.column.to_i64())
 }
 
-fn Book.read_sheet(mut book: Book, tab: u64, text: str, sources: SheetSources, mut budget: u64) fails { Error } {
+fn Book.read_sheet(
+    mut book: Book, tab: u64, text: str, sources: SheetSources, mut budget: u64, mut intake: Intake,
+) fails { Error } {
     let reader = XmlReader.new(text)
     let shared: Map<str, SharedFormula> = Map.new()
     let has_data = false
+    let last = Point { column: 0, row: 0 }
     loop {
         let event = reader.next()?
         if event is .Done { break }
@@ -139,10 +156,15 @@ fn Book.read_sheet(mut book: Book, tab: u64, text: str, sources: SheetSources, m
         match reader.path {
             "/worksheet/sheetData" => has_data = true,
             "/worksheet/cols/col" => book.sheets[tab].read_column(reader)?,
+            "/worksheet/sheetData/row" => {
+                let row = reader.word("r")?
+                last = Point { column: 0, row: if row.is_empty() { last.row + 1 } else { whole_from(row)? } }
+            }
             "/worksheet/sheetData/row/c" => {
-                let at = Address.from_str(reader.word("r")?)?.at
-                let place = Place { tab, at }
-                let cell = try { read_excel_cell(mut reader, place, sources, mut shared)? } catch {
+                let name = reader.word("r")?
+                last = Address.from_str(if name.is_empty() { Point { column: last.column + 1, ..last }.name() } else { name })?.at
+                let place = Place { tab, at: last }
+                let cell = try { book.read_excel_cell(mut reader, place, sources, mut shared, mut intake)? } catch {
                     cause => fail cause.within(book.place_name(place))
                 }
                 if !cell.is_kept() { continue }
@@ -150,7 +172,14 @@ fn Book.read_sheet(mut book: Book, tab: u64, text: str, sources: SheetSources, m
                 budget -= cell.input.len()
                 book.insert(move cell)?
             }
-            "/worksheet/dataValidations/dataValidation" => book.sheets[tab].read_validation(mut reader)?,
+            "/worksheet/dataValidations/dataValidation" => book.sheets[tab].read_validation(mut reader, mut intake)?,
+            "/worksheet/extLst/ext/x14:dataValidations/x14:dataValidation" =>
+                intake.lose(book.sheets[tab].name, .LeftOut, .Unsupported("a list of choices taken from cells"))?,
+            "/worksheet/mergeCells/mergeCell" => {
+                let area = "${sheet_prefix(book.sheets[tab].name)}${reader.word("ref")?}"
+                intake.mention(area, "merging of cells")
+            }
+            "/worksheet/drawing" => intake.mention(book.sheets[tab].name, "charts and pictures"),
             _ => (),
         }
     }
@@ -167,53 +196,70 @@ priv fn Sheet.read_column(mut sheet: Sheet, reader: XmlReader) fails { Error } {
     if sheet.widths.len() + last - first < 256 { sheet.set_width(first, last, width.round().to_u64())? }
 }
 
-priv fn read_excel_cell(
-    mut reader: XmlReader, place: Place, sources: SheetSources, mut shared: Map<str, SharedFormula>,
+priv struct ExcelFormula {
+    mode: str
+    group: str
+    bounds: str
+    body: str
+}
+
+priv fn Book.read_excel_cell(
+    book: Book, mut reader: XmlReader, place: Place, sources: SheetSources, mut shared: Map<str, SharedFormula>, mut intake: Intake,
 ) -> Cell fails { Error } {
     let kind = reader.word("t")?
     let style = sources.style(reader.word("s")?)?
     let value = ""
     let inline = ""
-    let formula: Option<str> = .None
+    let formula: Option<ExcelFormula> = .None
     loop {
         match reader.next()? {
             .End("c") | .Done => break,
             .Start("v") => value = reader.rest_of_text()?,
             .Start("f") => {
                 if formula.is_some() { fail damaged("cell", "two formulas") }
-                formula = .Some(read_excel_formula(mut reader, place, mut shared)?)
+                formula = .Some(ExcelFormula {
+                    mode: reader.word("t")?
+                    group: reader.word("si")?
+                    bounds: reader.word("ref")?
+                    body: reader.rest_of_text()?.trim()
+                })
             }
             .Text(part) if reader.path.ends_with("/is/t") || reader.path.ends_with("/is/r/t") => inline.push(from_office(part)?),
             _ => (),
         }
     }
-    let input = formula ?? sources.input(kind, value, inline)?
-    let cell = Cell.parse(place, input)?
+    let stored = try sources.input(kind, value, inline)
+    let cell = match formula {
+        .Some(found) => {
+            let source = try found.input(place, mut shared)
+            intake.cell(book, place, source, stored.ok() ?? literal_input(value))?
+        }
+        .None => intake.cell(book, place, stored, literal_input(value))?,
+    }
     cell.style = style
     if kind == "d" && style.format is .General { cell.style.format = if value.contains("T") { .Datetime } else { .Date } }
     cell
 }
 
-priv fn read_excel_formula(mut reader: XmlReader, place: Place, mut shared: Map<str, SharedFormula>) -> str fails { Error } {
-    let mode = reader.word("t")?
-    let group = reader.word("si")?
-    let bounds = reader.word("ref")?
-    let body = from_excel_formula(reader.rest_of_text()?.trim())?
-    match mode {
+priv fn ExcelFormula.input(given: ExcelFormula, place: Place, mut shared: Map<str, SharedFormula>) -> str fails { Error } {
+    let body = from_excel_formula(given.body)?
+    match given.mode {
         "" | "normal" => if body.is_empty() { fail damaged("cell", "an empty formula") } else { "=$body" },
         "shared" => {
             if !body.is_empty() {
                 let source = "=$body"
                 let formula = Formula.from_str(source)?
-                shared.insert(group, SharedFormula { origin: place.at, block: Area.from_str(bounds)?.block(), source: source.clone(), formula })
+                let block = Area.from_str(given.bounds)?.block()
+                shared.insert(given.group.clone(), SharedFormula { origin: place.at, block, source: source.clone(), formula })
                 return source
             }
-            match shared.get_view(group) {
+            match shared.get_view(given.group) {
                 .Some(known) => known.at(place.at)?,
-                .None => fail damaged("cell", "it shares a formula that does not exist"),
+                .None => fail syntax("the formula that this cell shares", 0),
             }
         }
-        _ => fail .Unsupported("a formula of the kind '$mode'"),
+        "array" => fail .Unsupported("an array formula"),
+        _ => fail .Unsupported("a formula of the kind '${given.mode}'"),
     }
 }
 
@@ -253,7 +299,7 @@ fn read_number(text: str) -> str fails { Error } {
     if number.is_finite() { text.clone() } else { fail expected("a finite number", text) }
 }
 
-priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader) fails { Error } {
+priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader, mut intake: Intake) fails { Error } {
     let kind = reader.word("type")?
     let operator = reader.word("operator")?
     let ranges = reader.word("sqref")?
@@ -266,8 +312,17 @@ priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader) fails { E
             _ => (),
         }
     }
+    if kind == "" || kind == "none" { return }
+    let attempt = try {
+        let check = check_from_excel(kind, operator, bounds)?
+        for range in ranges.split_whitespace() { sheet.add_rule(Rule { block: Area.from_str(range)?.block(), check: check.clone() })? }
+    }
+    if attempt is .Err(cause) { intake.lose("${sheet_prefix(sheet.name)}$ranges", .LeftOut, cause.clone())? }
+}
+
+fn check_from_excel(kind: str, operator: str, bounds: (str, str)) -> Check fails { Error } {
     if operator != "" && operator != "between" { fail .Unsupported("a rule of the kind '$operator'") }
-    let check = match kind {
+    match kind {
         "list" => {
             let (choices, extra) = bounds
             if choices.len() < 2 || !choices.starts_with("\"") || !choices.ends_with("\"") || !(extra == "" || extra == "0") {
@@ -280,9 +335,6 @@ priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader) fails { E
         "date" => read_bounds(.Date, bounds)?,
         "textLength" => read_bounds(.Length, bounds)?,
         _ => fail .Unsupported("a rule of the kind '$kind'"),
-    }
-    for range in ranges.split_whitespace() {
-        sheet.add_rule(Rule { block: Area.from_str(range)?.block(), check: check.clone() })?
     }
 }
 

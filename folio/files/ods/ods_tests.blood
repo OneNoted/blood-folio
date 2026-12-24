@@ -26,7 +26,8 @@ test "Spaces, tabs, dates and times are written the way ODF wants them" {
 }
 
 priv fn book_of_document(parts: str) -> Book fails { Error } {
-    read_ods("<office:document-content>$parts</office:document-content>", "")?
+    let intake = refusing()
+    read_ods("<office:document-content>$parts</office:document-content>", "", mut intake)?
 }
 
 priv fn book_of_table(before: str, rows: str) -> Book fails { Error } {
@@ -36,7 +37,8 @@ priv fn book_of_table(before: str, rows: str) -> Book fails { Error } {
 priv fn cell_of(xml: str) -> Cell fails { Error } {
     let reader = XmlReader.new(xml)
     let _ = reader.next()?
-    read_ods_cell(mut reader, Place { tab: 0, at: Point { column: 1, row: 1 } })?
+    let intake = refusing()
+    Book.new().read_ods_cell(mut reader, Place { tab: 0, at: Point { column: 1, row: 1 } }, mut intake)?
 }
 
 test "Sparse cells, names and live formulas survive a round trip" {

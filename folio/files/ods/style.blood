@@ -77,7 +77,7 @@ struct OdsStyles {
     format_names: Map<str, str> = Map.new<str, str>()
     formats: Map<str, Format> = Map.new<str, Format>()
     widths: Map<str, u64> = Map.new<str, u64>()
-    rules: Map<str, Check> = Map.new<str, Check>()
+    rules: Map<str, Option<Check>> = Map.new<str, Option<Check>>()
     count: u64 = 0
 }
 

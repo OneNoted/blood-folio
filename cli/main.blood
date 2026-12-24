@@ -7,6 +7,8 @@ priv const VERSION: str = "folio 0.20.0"
 priv struct App {
     @cli.Command(help: "Print reports as JSON")
     json: bool
+    @cli.Command(help: "Open a file although Folio cannot hold all of it, and list what is missing")
+    partial: bool
     command: Command
 }
 
@@ -216,6 +218,7 @@ enum Fault {
     Usage(str)
     NotText(str)
     In { file: str, error: folio.Error }
+    Refused { file: str, error: folio.Error }
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { run(std.os.args()) }
@@ -231,6 +234,7 @@ fn run(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         Fault.Usage(text) => complain(text, 2),
         Fault.NotText(path) => complain("$path is not UTF-8 text", 2),
         Fault.In { file, error } => complain("$file: ${error.message()}", 2),
+        Fault.Refused { file, error } => complain("$file: ${error.message()}\n  --partial opens it all the same and lists what is missing", 2),
         error => complain(error.message(), 2),
     }
 }
@@ -255,7 +259,7 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
         .Calc { formula } => "${folio.result_text(folio.calculate(formula)?)}\n",
         .Get { file, cells, show } => {
             if cells.is_empty() { fail .Usage("name at least one cell, such as B2") }
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let text = ""
             for cell in cells {
                 text.push(match show {
@@ -268,69 +272,69 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
             text
         }
         .Csv { file, range } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             book.to_csv(range)?
         }
         .Convert { file, output } => {
-            write_book(read_book(file)?, output)?
+            write_book(read_book(file, app.partial)?, output)?
             ""
         }
         .Run { file, script, output } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let commands = read_text(script)?
             let text = book.run(commands) catch { error => fail Fault.In { file: script.clone(), error } }
             if output is .Some(path) { write_book(move book, path)? }
             text
         }
         .Paste { file, cell, table, output, reading } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let _ = book.paste(cell, read_table(table)?, reading)?
             write_book(move book, output)?
             ""
         }
         .Find { file, search, skip } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let found = book.find(search.to_engine(), skip)?
             if json { json_line(found) } else { found.to_text() }
         }
         .Replace { file, search, with, output } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let report = book.replace(search.to_engine(), with)?
             write_book(move book, output)?
             if json { json_line(report) } else { report.to_text() }
         }
         .Translate { file, dictionary, output, range, matching } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let report = book.translate(range, read_table(dictionary)?, matching)?
             write_book(move book, output)?
             if json { json_line(report) } else { report.to_text() }
         }
         .Inspect { file, range } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let summary = book.inspect(range)?
             if json { json_line(summary) } else { summary.to_text() }
         }
         .Audit { file, skip } => {
-            let audit = read_book(file)?.audit(skip)
+            let audit = read_book(file, app.partial)?.audit(skip)
             if json { json_line(audit) } else { audit.to_text() }
         }
         .Trace { file, cell } => {
-            let trace = read_book(file)?.trace(cell)?
+            let trace = read_book(file, app.partial)?.trace(cell)?
             if json { json_line(trace) } else { trace.to_text() }
         }
         .Impact { file, cell, skip } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let reach = book.reach(cell, skip)?
             if json { json_line(reach) } else { reach.to_text() }
         }
         .Path { file, from, to } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let path = book.path(from, to)?
             if json { return json_line(path) }
             if path.is_empty() { "$to does not depend on $from\n" } else { "${std.text.join(path, " -> ")}\n" }
         }
         .Preview { file, cell, input } => {
-            let preview = read_book(file)?.preview(cell, input)?
+            let preview = read_book(file, app.partial)?.preview(cell, input)?
             if json { json_line(preview) } else { "${preview.label}\nfeeds ${folio.counted(preview.downstream, "formula")}\n" }
         }
         .Sweep { file, target, series } => {
@@ -338,7 +342,7 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
             let across = folio.Series.from_words(series.view_of()[..4])?
             let down: Option<folio.Series> = .None
             if series.len() == 8 { down = .Some(folio.Series.from_words(series.view_of()[4..])?) }
-            let table = read_book(file)?.sweep(target, across, down)?
+            let table = read_book(file, app.partial)?.sweep(target, across, down)?
             if json { json_line(table) } else { table.to_csv() }
         }
         .Seek { file, target, cell, goal, low, high, whole } => {
@@ -346,7 +350,7 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
                 target: target.clone(), cell: cell.clone()
                 wanted: number(goal)?, low: number(low)?, high: number(high)?, whole
             }
-            let solution = read_book(file)?.seek(wanted)?
+            let solution = read_book(file, app.partial)?.seek(wanted)?
             if json { json_line(solution) } else { solution.to_text() }
         }
         .Profile { file, cell, input } => {
@@ -355,17 +359,17 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
                 (.Some(cell), .None) => .Cell { cell: cell.clone() },
                 _ => .Workbook,
             }
-            let profile = read_book(file)?.profile(work)?
+            let profile = read_book(file, app.partial)?.profile(work)?
             if json { json_line(profile) } else { profile.to_text() }
         }
         .Names { file, name } => {
-            let book = read_book(file)?
+            let book = read_book(file, app.partial)?
             let .Some(wanted) = name else { return if json { json_line(book.name_views()) } else { book.run("names")? } }
             let users = book.run("uses $wanted")?
             if json { return json_line([line.clone() for line in users.lines()]) }
             if users.is_empty() { "no formula uses $wanted\n" } else { users }
         }
-        .Rules { file } => read_book(file)?.rules_text(),
+        .Rules { file } => read_book(file, app.partial)?.rules_text(),
         .Functions { topic } => {
             let topic = topic ?? ""
             let functions = folio.functions_about(topic)

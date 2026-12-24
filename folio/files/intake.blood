@@ -1,0 +1,112 @@
+namespace folio
+
+priv const SHOWN_PLACES: u64 = 5
+
+pub struct Loss {
+    pub what: str
+    pub fate: Fate
+    pub count: u64 = 0
+    pub places: Vec<str> = []
+}
+
+@derive(Copy, Eq)
+pub enum Fate { LastResult, LeftOut }
+
+@derive(Copy, Eq)
+enum Strictness { Refuse, Salvage }
+
+struct Intake {
+    mode: Strictness
+    losses: Vec<Loss> = []
+    results: Map<u64, str> = Map.new<u64, str>()
+}
+
+pub fn Book.from_file(kind: FileKind, bytes: [u8]) -> Book fails { Error } {
+    let intake = Intake { mode: .Refuse }
+    Book.taken_in(kind, bytes, mut intake)?
+}
+
+pub fn Book.salvage(kind: FileKind, bytes: [u8]) -> (Book, Vec<Loss>) fails { Error } {
+    let intake = Intake { mode: .Salvage }
+    let book = Book.taken_in(kind, bytes, mut intake)?
+    book.keep_last_results(mut intake)?
+    (book, intake.losses)
+}
+
+priv fn Book.keep_last_results(mut book: Book, mut intake: Intake) fails { Error } {
+    let kept: Vec<Cell> = []
+    for cell in book.cells {
+        let .Some(formula) = cell.formula else { continue }
+        let result = intake.results.get_cloned(cell.place.key()) ?? continue
+        let check = try book.check_portable(cell, formula)
+        if check is .Err(cause) {
+            intake.lose(book.place_name(cell.place), .LastResult, cause.clone())?
+            kept.push(Cell.parse(cell.place, result)?)
+        }
+    }
+    let _ = book.replace_cells(move kept)?
+}
+
+priv fn Book.taken_in(kind: FileKind, bytes: [u8], mut intake: Intake) -> Book fails { Error } {
+    match kind {
+        .Xlsx => Book.take_xlsx(bytes, mut intake)?,
+        .Ods => Book.take_ods(bytes, mut intake)?,
+        .Folio => Book.from_text(text_from(bytes)?)?,
+        .Csv => Book.from_table(Table.from_text(text_from(bytes)?, ',')?, .Auto)?,
+        .Tsv => Book.from_table(Table.from_text(text_from(bytes)?, '\t')?, .Auto)?,
+    }
+}
+
+priv fn text_from(bytes: [u8]) -> str fails { Error } { std.bytes.to_str(bytes) ?? fail damaged("", "not UTF-8 text") }
+
+fn Intake.lose(mut intake: Intake, place: str, fate: Fate, move cause: Error) fails { Error } {
+    if intake.mode is .Refuse { fail cause }
+    let what = match cause {
+        .Syntax { .. } => "a formula Folio cannot read",
+        .NotAReference(_) | .OffGrid(_) | .BadSheetName(_) if fate is .LastResult => "a formula Folio cannot read",
+        .Unsupported(thing) => thing.clone(),
+        other => other.message(),
+    }
+    intake.count(place, fate, what)
+}
+
+fn Intake.cell(mut intake: Intake, book: Book, place: Place, formula: Result<str, Error>, last: str) -> Cell fails { Error } {
+    let attempt = try {
+        let input = match formula {
+            .Ok(input) => input.clone(),
+            .Err(cause) => fail cause.clone(),
+        }
+        Cell.parse(place, input)?
+    }
+    match move attempt {
+        .Ok(cell) => {
+            if intake.mode is .Salvage && cell.formula.is_some() { intake.results.insert(place.key(), last.clone()) }
+            cell
+        }
+        .Err(cause) => {
+            intake.lose(book.place_name(place), .LastResult, cause)?
+            Cell.parse(place, last)?
+        }
+    }
+}
+
+fn Intake.mention(mut intake: Intake, place: str, what: str) { if intake.mode is .Salvage { intake.count(place, .LeftOut, what) } }
+
+priv fn Intake.count(mut intake: Intake, place: str, fate: Fate, what: str) {
+    let index = intake.losses.find_index({ loss => loss.fate == fate && loss.what == what }) ?? {
+        intake.losses.push(Loss { what: what.clone(), fate })
+        intake.losses.len() - 1
+    }
+    intake.losses[index].count += 1
+    if !place.is_empty() && intake.losses[index].places.len() < SHOWN_PLACES { intake.losses[index].places.push(place.clone()) }
+}
+
+pub fn Loss.to_text(loss: Loss) -> str {
+    let fate = match loss.fate {
+        .LastResult => if loss.count == 1 { "1 cell keeps its last result" } else { "${loss.count} cells keep their last result" },
+        .LeftOut => if loss.count == 1 { "left out" } else { "left out ${loss.count} times" },
+    }
+    if loss.places.is_empty() { return "${loss.what}: $fate" }
+    let more = if loss.count > loss.places.len() { ", …" } else { "" }
+    "${loss.what}: $fate (${std.text.join(loss.places, ", ")}$more)"
+}

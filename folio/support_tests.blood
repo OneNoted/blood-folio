@@ -9,6 +9,12 @@ fn Book.number(mut book: Book, reference: str) -> f64 fails { Error } {
 
 fn Book.kind(mut book: Book, reference: str) -> Kind fails { Error } { Kind.of(book.value(reference)?) }
 
+fn Book.from_xlsx(bytes: [u8]) -> Book fails { Error } { Book.from_file(.Xlsx, bytes)? }
+
+fn Book.from_ods(bytes: [u8]) -> Book fails { Error } { Book.from_file(.Ods, bytes)? }
+
+priv fn refusing() -> Intake { Intake { mode: .Refuse } }
+
 fn Session.enter(mut session: Session, line: str) fails { Error } {
     let (command, rest) = split_word(line)
     session.edit(Edit.from_line(command, rest)? ?? fail expected("an edit", line))?

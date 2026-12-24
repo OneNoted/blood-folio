@@ -44,6 +44,17 @@ test "every file format converts into every other" {
     }
 }
 
+test "a workbook from Excel is refused with a way in, and opens with a list of what is missing" {
+    provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
+        let refused = call(["get", "examples/workshops.xlsx", "F9"])?
+        assert refused.code == 2 && refused.out.is_empty()
+        assert refused.err.contains("a list of choices taken from cells") && refused.err.contains("--partial")
+        let opened = call(["--partial", "get", "examples/workshops.xlsx", "F9", "F10"])?
+        assert opened.code == 0 && opened.out == "2350\n780\n"
+        assert opened.err.contains("examples/workshops.xlsx: the function SUBTOTAL(): 1 cell keeps its last result (Workshops!F9)\n")
+    }
+}
+
 test "a script changes a copy and leaves the file it read alone" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.write_text("shop.folio", SHOP)?

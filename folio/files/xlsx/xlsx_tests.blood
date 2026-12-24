@@ -51,16 +51,18 @@ priv fn links_with(entries: str) -> str { "<Relationships>$entries</Relationship
 priv fn link_entry(id: str, kind: str, target: str) -> str { "<Relationship Id='$id' Type='$LINK_SPACE/$kind' Target='$target'/>" }
 
 test "Sheets follow the order of the workbook and the IDs of its links" {
-    let links = read_links(links_with("${link_entry("rId7", "worksheet", "/xl/s/one")}${link_entry("rId2", "worksheet", "s/two")}${link_entry("rId3", "sharedStrings", "strings")}"))?
+    let intake = refusing()
+    let links = read_links(links_with("${link_entry("rId7", "worksheet", "/xl/s/one")}${link_entry("rId2", "worksheet", "s/two")}${link_entry("rId3", "sharedStrings", "strings")}"), mut intake)?
     let b = Book { sheets: [], names: [] }
-    let paths = b.read_workbook("<workbook><sheets><sheet name='B&amp;B' r:id='rId2'/><sheet name='Q' r:id='rId7'/></sheets></workbook>", links)?
+    let paths = b.read_workbook("<workbook><sheets><sheet name='B&amp;B' r:id='rId2'/><sheet name='Q' r:id='rId7'/></sheets></workbook>", links, mut intake)?
     assert links.strings == .Some("xl/strings") && paths == ["xl/s/two", "xl/s/one"] && b.sheets[0].name == "B&B"
 }
 
 test "Repeated links and links that lead outside are refused" {
+    let intake = refusing()
     let link = link_entry("a", "worksheet", "s")
     for entries in ["$link$link", link_entry("a", "worksheet", "../s"), link_entry("a", "worksheet", "file:/s"), "<Relationship Id='a' TargetMode='External'/>"] {
-        assert (try read_links(links_with(entries))).is_err()
+        assert (try read_links(links_with(entries), mut intake)).is_err()
     }
 }
 
@@ -72,7 +74,8 @@ test "Shared strings join their runs and leave out phonetic help" {
 priv fn book_of_sheet(xml: str) -> Book fails { Error } {
     let b = Book.new()
     let budget: u64 = MAX_BYTES
-    b.read_sheet(0, xml, SheetSources { strings: ["007", "TRUE"], styles: [] }, mut budget)?
+    let intake = refusing()
+    b.read_sheet(0, xml, SheetSources { strings: ["007", "TRUE"], styles: [] }, mut budget, mut intake)?
     b
 }
 
@@ -109,7 +112,8 @@ priv fn book_with_name(definition: str) -> Book fails { Error } {
     let links = Links {}
     links.sheets.insert("i", "xl/test.xml")
     let b = Book { sheets: [], names: [] }
-    let _ = b.read_workbook("<workbook><sheets><sheet name='Data' r:id='i'/></sheets><definedNames>$definition</definedNames></workbook>", links)?
+    let intake = refusing()
+    let _ = b.read_workbook("<workbook><sheets><sheet name='Data' r:id='i'/></sheets><definedNames>$definition</definedNames></workbook>", links, mut intake)?
     b
 }
 
