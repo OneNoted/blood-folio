@@ -64,7 +64,7 @@ priv fn substituted(text: str, old: str, new: str, occurrence: u64) -> str fails
 
 priv fn repeated(text: str, count: u64) -> str fails { Fault } {
     if text.len() * count > MAX_TEXT { fail .Value }
-    if text.is_empty() { "" } else { std.text.repeat(text, count) }
+    std.text.repeat(text, count)
 }
 
 priv fn plain_number(value: Value) -> f64 fails { Fault } {
