@@ -73,7 +73,8 @@ priv fn Book.note(book: Book, node: Node) -> Option<str> {
         .Range(Area { sheet: .Some(name), .. }) if book.find_sheet(name).is_none() => .Some("There is no sheet '$name'"),
         .Name(name) => match book.name(name) {
             .None => .Some("There is no name '$name'"),
-            .Some(known) => if known.target.is_none() { .Some("The cells behind '${known.name}' were deleted") } else { .None },
+            .Some(known) if known.target.is_none() => .Some("The cells behind '${known.name}' were deleted"),
+            .Some(_) => .None,
         },
         .Fault(.Reference) => .Some("A cell this formula used was deleted"),
         .UnknownCall(name) => .Some("Folio has no function $name()"),
