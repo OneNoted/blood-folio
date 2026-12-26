@@ -13,8 +13,8 @@ pub fn Book.to_file(mut book: Book, kind: FileKind) -> Vec<u8> fails { Error } {
     match kind {
         .Xlsx => book.to_xlsx()?,
         .Ods => book.to_ods()?,
-        .Folio => std.bytes.of_str(book.to_text()?),
-        .Csv => std.bytes.of_str(book.to_table(.None, ',')?),
-        .Tsv => std.bytes.of_str(book.to_table(.None, '\t')?),
+        .Folio => std.text.into_bytes(book.to_text()?).into_vec(),
+        .Csv => std.text.into_bytes(book.to_table(.None, ',')?).into_vec(),
+        .Tsv => std.text.into_bytes(book.to_table(.None, '\t')?).into_vec(),
     }
 }

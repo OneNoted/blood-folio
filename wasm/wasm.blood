@@ -40,21 +40,21 @@ priv fn Editor.answer(mut editor: Editor, call: Call) -> Vec<u8> fails { folio.E
     match call {
         .Ask(request) => {
             let decoded: folio.Request = std.json.decode(request)?
-            std.bytes.of_str(editor.session.answer(decoded)?)
+            std.text.into_bytes(editor.session.answer(decoded)?).into_vec()
         }
         .Open { kind, file } => {
             let (book, losses) = folio.Book.salvage(kind_named(kind)?, file)?
             editor.session.open(move book)?
             let history = editor.session.history()
-            std.bytes.of_str(std.json.encode(Opened {
+            std.text.into_bytes(std.json.encode(Opened {
                 revision: history.revision
                 undo: history.undo
                 redo: history.redo
                 losses: [loss.to_text() for loss in losses]
-            }))
+            })).into_vec()
         }
         .Save { kind, range } => {
-            if kind == "csv" { return std.bytes.of_str(editor.session.book.to_csv(.Some(range.clone()))?) }
+            if kind == "csv" { return std.text.into_bytes(editor.session.book.to_csv(.Some(range.clone()))?).into_vec() }
             editor.session.book.to_file(kind_named(kind)?)?
         }
     }
