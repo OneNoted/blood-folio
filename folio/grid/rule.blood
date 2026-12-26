@@ -91,12 +91,7 @@ fn Check.accepts(check: Check, result: Result<Value, Fault>) -> bool {
 
 priv fn within(number: f64, low: f64, high: f64) -> bool { number >= low && number <= high }
 
-priv fn has_control(text: str) -> bool {
-    for i in 0..text.len() {
-        if text.byte(i) < ' ' { return true }
-    }
-    false
-}
+priv fn has_control(text: str) -> bool { std.slice.any<u8>(text) { byte => byte < ' ' } }
 
 priv fn utf16_len(text: str) -> u64 {
     let units: u64 = 0

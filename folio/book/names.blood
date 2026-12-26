@@ -24,12 +24,7 @@ priv fn is_r1c1(upper: str) -> bool {
     parts.len() == 2 && is_all_digits(parts[0]) && is_all_digits(parts[1])
 }
 
-priv fn is_all_digits(text: str) -> bool {
-    for i in 0..text.len() {
-        if !std.text.is_ascii_digit(text.byte(i)) { return false }
-    }
-    true
-}
+priv fn is_all_digits(text: str) -> bool { std.slice.all<u8>(text) { byte => std.text.is_ascii_digit(byte) } }
 
 fn Name.target_text(name: Name) -> str {
     match name.target {

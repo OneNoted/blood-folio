@@ -108,10 +108,7 @@ fn moment_label(moment: f64, format: Format) -> str fails { Fault } {
 }
 
 priv fn digits(text: str) -> u64 fails { Fault } {
-    if !text.is_ascii() { fail .Value }
-    for i in 0..text.len() {
-        if !std.text.is_ascii_digit(text.byte(i)) { fail .Value }
-    }
+    if !is_all_digits(text) { fail .Value }
     std.num.parse_u64(text) ?? fail .Value
 }
 
