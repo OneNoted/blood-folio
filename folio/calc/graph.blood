@@ -103,7 +103,7 @@ fn Book.readers(mut book: Book, place: Place) -> Vec<u64> {
     for level in 0..LEVELS {
         if graph.links[level] == 0 { continue }
         let .Some(links) = graph.tiles.get_view(tile(place, level)) else { continue }
-        for link in links.view_of() {
+        for link in links {
             if link.range.contains(place) && book.cells[link.slot].version == link.version { readers.push(link.slot) }
         }
     }
