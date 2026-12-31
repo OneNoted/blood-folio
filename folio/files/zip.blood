@@ -6,6 +6,7 @@ priv const LIMITS: zip.Options = zip.Options {
     max_entry_bytes: 16_777_216
     max_inflate_bytes: 16_777_216
     max_inflated_bytes: 67_108_864
+    validate_paths: false
 }
 
 struct Package { archive: zip.Archive }
