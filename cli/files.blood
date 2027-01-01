@@ -27,11 +27,10 @@ priv fn read_text(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
 }
 
 priv fn read_book(path: str, partial: bool) -> folio.Book needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
-    let kind: folio.FileKind = if path == "-" {
-        .Folio
-    } else {
-        folio.FileKind.of_path(path) ?? fail Fault.Usage("$path: unknown ending, expected .folio, .xlsx, .ods, .csv or .tsv")
-    }
+    let name = path[(path.rfind("/") ?? 0)..]
+    let kind = folio.FileKind.of_path(path) ?? if name.contains(".") {
+        fail Fault.Usage("$path: unknown ending, expected .folio, .xlsx, .ods, .csv or .tsv")
+    } else { folio.FileKind.Folio }
     let bytes = read_file(path)?
     if partial {
         let (book, losses) = folio.Book.salvage(kind, bytes) catch { error => fail Fault.In { file: path.clone(), error } }
