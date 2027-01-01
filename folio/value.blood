@@ -145,7 +145,14 @@ fn Value.rank(v: Value) -> u64 {
 }
 
 priv fn compare_numbers(a: f64, b: f64) -> Ordering {
-    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+    let left = rounded_number(a)
+    let right = rounded_number(b)
+    if left < right { .Less } else if left > right { .Greater } else { .Equal }
+}
+
+priv fn rounded_number(number: f64) -> f64 {
+    if number == 0.0 { return 0.0 }
+    std.num.parse_f64(std.text.fmt_f64_sci(number, 14)) ?? number
 }
 
 priv fn text_parts(text: str) -> (str, str) {
