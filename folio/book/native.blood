@@ -74,7 +74,7 @@ pub fn Book.to_text(book: Book) -> str fails { Error } {
             .Visible => (),
         }
         for width in sheet.widths { text.push("@width ${column_name(width.column)} ${width.characters}\n") }
-        for rule in sheet.rules { text.push("@validate ${rule.block.name()} ${rule.check.to_str()}\n") }
+        for rule in sheet.rules { text.push("@validate ${rule.block.name()} ${rule.check.to_native()}\n") }
         while next < slots.len() && book.cells[slots[next]].place.tab == tab {
             let cell = book.cells[slots[next]]
             text.push(cell.to_line(book.takes_dates(cell.place)))

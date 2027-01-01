@@ -134,6 +134,24 @@ test "OpenDocument rules Folio cannot check follow renamed sheets and inserted r
     assert copy.sheets[0].rules[0].check is .Unchecked(.Ods { condition: "of:cell-content-is-in-list([$$Options.$$A$$2:.$$A$$3])" })
 }
 
+test "Rules Folio cannot check survive the text format" {
+    let b = Book.from_text("[Records]\nA1 1\n[Lists]\nA1 Red")?
+    b.sheets[0].rules.push(Rule {
+        block: Block { left: 2, top: 1, right: 2, bottom: 4 }
+        check: .Unchecked(.Excel { kind: "list", operator: "", first: "Lists!$$A$$1:$$A$$9", second: "" })
+        settings: RuleSettings {}
+    })
+    b.sheets[1].rules.push(Rule {
+        block: Block { left: 2, top: 1, right: 2, bottom: 4 }
+        check: .Unchecked(.Ods { condition: "of:cell-content-is-in-list([$$Lists.$$A$$1:.$$A$$9])" })
+        settings: RuleSettings {}
+    })
+    let copy = Book.from_text(b.to_text()?)?
+    assert copy.to_text()? == b.to_text()?
+    assert copy.sheets[0].rules[0].check is .Unchecked(.Excel { kind: "list", first: "Lists!$$A$$1:$$A$$9", .. })
+    assert copy.sheets[1].rules[0].check is .Unchecked(.Ods { condition: "of:cell-content-is-in-list([$$Lists.$$A$$1:.$$A$$9])" })
+}
+
 test "An insertion cannot silently cut off a rule" {
     let b = Book.from_text("@validate A1:A1048576 integer 0 1")?
     assert (try b.run("insert-rows A9")) is .Err(.In { .. })
