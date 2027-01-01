@@ -177,6 +177,16 @@ test "A list of choices ignores a repeated choice in a file" {
     assert (try Book.from_text("@validate A1:A2 list Ground,First,First")) is .Err(.In { place: "line 1", .. })
 }
 
+test "A list of choices ignores spaces around its entries in a file" {
+    let b = book_with_rule("type='list' sqref='A1'", "<formula1>\"Yes, No, Maybe\"</formula1>")?
+    assert b.run("rules")? == "Sheet1!A1 list Yes,No,Maybe\n"
+    for choices in ["\"Yes,,No\"", "\"Yes, ,No\""] {
+        let refusal = try book_with_rule("type='list' sqref='A1'", "<formula1>$choices</formula1>")
+        assert refusal is .Err(error) && error.message() == "Sheet1!A1: expected choices separated by commas, without quotes or spaces around them"
+    }
+    assert (try Book.from_text("@validate A1 list Yes, No")) is .Err(.In { place: "line 1", .. })
+}
+
 test "Every style has its own record in the stylesheet" {
     let source = "A1@header Hello\nB1@input: \"\"\nA2@total.money =12+1"
     let records = xlsx_part(source, "xl/styles.xml")?
