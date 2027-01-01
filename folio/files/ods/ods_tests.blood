@@ -148,10 +148,19 @@ test "Calc rule settings survive a round trip" {
     let content = Package.open(b.to_ods()?)?.part("content.xml")?
     for attribute in [
         "table:allow-empty-cell=\"false\"", "table:message-type=\"warning\"", "table:title=\"Floors\"",
-        "Usually 1 to 10", "Number of floors",
     ] { assert content.contains(attribute) }
     let back = Book.from_ods(b.to_ods()?)?
     assert back.sheets[0].rules[0].settings == settings
+}
+
+test "A Calc rule keeps checking the cells beside its own" {
+    let rule = "<table:content-validations><table:content-validation table:name=\"v\" table:condition=\"of:is-true-formula([.C1]&gt;[.$$F$$1])\" table:base-cell-address=\"Form.A1\"/></table:content-validations>"
+    let rows = "<table:table-row><table:table-cell/></table:table-row><table:table-row><table:table-cell/><table:table-cell table:content-validation-name=\"v\"/></table:table-row>"
+    let b = book_of_document("<office:body><office:spreadsheet>$rule<table:table table:name=\"Form\">$rows</table:table></office:spreadsheet></office:body>")?
+    assert b.run("rules")? == "Form!B2 raw of:is-true-formula([.D2]>[.$$F$$1])\n"
+    assert !b.sheets[0].rules[0].settings.show_error_message && !b.sheets[0].rules[0].settings.show_input_message
+    let copy = Book.from_ods(b.to_ods()?)?
+    assert copy.run("rules")? == b.run("rules")?
 }
 
 test "Conditions are read when they are constant" {

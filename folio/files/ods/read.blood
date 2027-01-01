@@ -52,19 +52,20 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                 if styles.rules.contains(name) { fail damaged("content.xml", "two rules are called '$name'") }
                 let condition = reader.word("table:condition")?
                 let allow_blank = ods_flag(reader.word("table:allow-empty-cell")?, true)?
-                let settings = RuleSettings { allow_blank }
+                let settings = RuleSettings { allow_blank, show_error_message: false }
+                let base = (try Area.from_ods(reader.word("table:base-cell-address")?)).ok()
                 loop {
                     match reader.next()? {
                         .End("table:content-validation") | .Done => break,
                         .Start("table:error-message") => {
-                            settings.show_error_message = ods_flag(reader.word("table:display")?, true)?
+                            settings.show_error_message = ods_flag(reader.word("table:display")?, false)?
                             settings.error_title = reader.word("table:title")?
                             let message_type = reader.word("table:message-type")?
                             if !message_type.is_empty() { settings.error_style = ErrorStyle.from_text(message_type)? }
                             settings.error = reader.paragraphs(mut intake, "content.xml")?
                         }
                         .Start("table:help-message") => {
-                            settings.show_input_message = ods_flag(reader.word("table:display")?, true)?
+                            settings.show_input_message = ods_flag(reader.word("table:display")?, false)?
                             settings.prompt_title = reader.word("table:title")?
                             settings.prompt = reader.paragraphs(mut intake, "content.xml")?
                         }
@@ -75,13 +76,13 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                     match try Check.from_ods(condition) {
                         .Ok(check) => {
                             if settings.error == "Expected ${check.to_str()}" { settings.error = "" }
-                            .Some(RuleSource { check, settings })
+                            .Some(RuleSource { check, settings, base })
                         }
                         .Err(cause) => match cause {
                             .Unsupported(_) => {
                                 let check = Check.Unchecked(.Ods { condition: condition.clone() })
                                 if settings.error == "Expected ${check.to_str()}" { settings.error = "" }
-                                .Some(RuleSource { check, settings })
+                                .Some(RuleSource { check, settings, base })
                             }
                             other => {
                                 let _ = intake.lose(.None, .LeftOut, other)?
@@ -291,7 +292,8 @@ priv fn OdsTable.join_rules(mut t: OdsTable, mut sheet: Sheet, styles: OdsStyles
         if above is .Some(i) { sheet.rules[i].block.bottom = block.bottom; continue }
         let known = styles.rules.get_cloned(run.name) ?? fail damaged("content.xml", "the rule '${run.name}' does not exist")
         let .Some(source) = known else { continue }
-        sheet.add_rule(Rule { block, check: source.check, settings: source.settings })?
+        let base = if source.base is .Some(area) { area.block().start() } else { block.start() }
+        sheet.add_rule(Rule { block, check: source.check.for_cells(base, block.start())?, settings: source.settings })?
         t.rule_names.push(run.name.clone())
     }
 }
