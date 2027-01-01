@@ -109,7 +109,7 @@ fn Criterion.accepts(criterion: Criterion, item: Result<Value, Fault>) -> bool f
         .NotEqual => !criterion.equals(item)?,
         operator => match (item, criterion.target) {
             (.Ok(.Number(a)), .Number(b)) => operator.holds(compare_numbers(a, b)),
-            (.Ok(.Text(a)), .Text(b)) => operator.holds(a.upper().cmp(b)),
+            (.Ok(.Text(a)), .Text(b)) => operator.holds(compare_text(a, b)),
             (.Ok(.Logical(a)), .Logical(b)) => operator.holds(if a == b { .Equal } else if b { .Less } else { .Greater }),
             _ => false,
         },

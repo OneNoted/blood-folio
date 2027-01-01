@@ -75,6 +75,13 @@ test "IF, CHOOSE and INDEX return a range to the calling function" {
     assert b.to_csv(.Some("F1:F6"))? == "20\r\n300\r\n30\r\n33\r\n22\r\n10\r\n"
 }
 
+test "An error inside IF, CHOOSE or INDEX stays one argument" {
+    assert shown("COUNT(IF(1/0,1,2))")? == "0" && shown("COUNTA(IF(1/0,1,2))")? == "1" && shown("COUNTA(CHOOSE(9,1,2))")? == "1"
+    assert shown("SUM(IF(1/0,1,2))")? == "#DIV/0!" && shown("COUNTIF(A2:A3,\"<\"&\"T\")")? == "0"
+    let b = Book.from_text("A1 Șimleu\nB1 =COUNTIF(A1,\"<T\")\nA2 =0.1+0.2\nB2 =COUNTIF(A2,0.3)")?
+    assert b.number("B1")? == 1.0 && b.number("B2")? == 1.0
+}
+
 test "Ranges chosen by IF, CHOOSE and INDEX remain dependencies" {
     let b = Book.from_text("A1 1\nA2 2\nB1 10\nB2 20\nC1 1\nD1 =SUM(IF(C1=1,A1:A2,B1:B2))\nD2 =SUM(CHOOSE(C1,B1:B2,A1:A2))\nD3 =SUM(INDEX(A1:B2,0,2))")?
     assert b.to_csv(.Some("D1:D3"))? == "3\r\n30\r\n30\r\n"

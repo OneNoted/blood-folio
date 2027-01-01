@@ -137,6 +137,8 @@ test "SUMPRODUCT evaluates comparisons and arithmetic across ranges" {
     assert b.number("C1")? == 30.0 && b.number("C2")? == 60.0
     assert b.number("C3")? == 1.0 && b.number("C4")? == 30.0
     assert shown("SUMPRODUCT((B1:B3>0)*B1:B2)")? == "#VALUE!"
+    let whole = Book.from_text("A1 1\nA2 2\nB1 10\nB2 20\nC1 =SUMPRODUCT(--(A:A=0))\nC2 =SUMPRODUCT((A:A=2)*B:B)\nC3 =SUMPRODUCT(1/A:A)")?
+    assert whole.to_csv(.Some("C1:C3"))? == "1048574\r\n20\r\n#DIV/0!\r\n"
 }
 
 test "Rounding follows the decimal digits a person sees" {
