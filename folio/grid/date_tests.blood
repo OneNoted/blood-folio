@@ -34,3 +34,18 @@ test "Labels round to the second and refuse impossible moments" {
     assert parse_moment("2024-02-29T18:30:45")? == 45_351.0 + 66_645.0 / 86_400.0
     assert (try parse_moment("2024-02-29T13:00:00Z")) is .Err(.Value)
 }
+
+test "Clocks accept one-digit hours but keep two-digit fields" {
+    let seconds: u64 = 7 * 3600 + 5 * 60
+    assert parse_clock("7:05")? == seconds
+    assert parse_clock("7:05:00")? == seconds
+    assert parse_clock("07:05")? == seconds
+    assert solved("TIMEVALUE(\"7:05\")")? == seconds.to_f64() / 86_400.0
+    assert parse_moment("2024-02-29T7:05")? == 45_351.0 + seconds.to_f64() / 86_400.0
+    for text in ["7:5", "007:05", "7:05:0", "7:05:", ":05", "24:00", "12:60", "12:00:60", "12"] {
+        assert (try parse_clock(text)) is .Err(.Value)
+    }
+    let b = Book.from_text("A1@time: \"\"")?
+    let _ = b.set("A1", "7:05")?
+    assert b.label("A1")? == "07:05:00"
+}
