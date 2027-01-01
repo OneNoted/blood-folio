@@ -7,6 +7,15 @@ priv fn xlsx_part(source: str, path: str) -> str fails { Error } {
 
 priv fn first_sheet(source: str) -> str fails { Error } { xlsx_part(source, "xl/worksheets/sheet1.xml")? }
 
+test "Excel parts open with a byte order mark" {
+    let package = Package.new()
+    package.add_stored("xl/_rels/workbook.xml.rels", "\u{FEFF}<Relationships xmlns='$PACKAGE_SPACE/relationships'><Relationship Id='a' Type='$LINK_SPACE/worksheet' Target='s.xml'/></Relationships>")?
+    package.add_stored("xl/workbook.xml", "\u{FEFF}<workbook xmlns='$SHEET_SPACE' xmlns:r='$LINK_SPACE'><sheets><sheet name='Data' r:id='a'/></sheets></workbook>")?
+    package.add_stored("xl/s.xml", "\u{FEFF}<worksheet xmlns='$SHEET_SPACE'><sheetData><row><c r='A1'><v>4</v></c></row></sheetData></worksheet>")?
+    let book = Book.from_file(.Xlsx, package.to_bytes())?
+    assert book.number("A1")? == 4.0
+}
+
 test "A package has one part for each sheet, in order, and is the same every time" {
     let source = "[É & Q]\nA1 =Last!B2\n[Empty]\n[Last]\nB2 67"
     let b = Book.from_text(source)?

@@ -62,7 +62,7 @@ enum Event { Start(str), End(str), Text(str), Done }
 
 fn XmlReader.new(text: str) -> XmlReader {
     let scanner = xml.Scanner.new()
-    scanner.push(text)
+    scanner.push(if text.starts_with("\u{FEFF}") { text[3..] } else { text })
     scanner.finish()
     XmlReader { scanner }
 }
