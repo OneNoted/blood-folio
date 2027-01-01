@@ -71,6 +71,21 @@ test "An audit separates errors from references in unused branches" {
     assert audit.issues[4].result == "#CYCLE!" && audit.issues[5].notes == ["The error was typed in"]
 }
 
+test "Audit warns about numbers stored as text in summed ranges" {
+    let b = Book.from_text("[S]\nA1 '5\nA2 7\nA3 =SUM(A1:A2)\nB1 '1,234\nB2 '1,5\nB3 ' 12 \nB4 '12a\nB5 '1-800\nB6 3\nC1 =AVERAGE(B1:B6)\nD1 =MIN(B1:B6)\nE1 =MAX(B1:B6)\nF1 =SUMIF(B1:B6,\">0\")\nG1 =SUMIF(B1:B6,\">0\",B1:B6)\nH1 =SUMIF(B4:B5,\">0\",B4:B5)\nI1 =COUNT(B1:B6)\nJ1 '8\nJ2 =COUNT(J1)\nK1 '9\nK2 =SUMIF(K1:K1,\">0\",M1:M1)\nL1 '10\nL2 =SUMIF(L1:L1,\">0\",L1:L1)")?
+    let audit = b.audit(0)
+    assert audit.errors == 0 && audit.warnings == 5 && audit.issues.len() == 5
+    assert audit.issues[0].address == "S!A1" && audit.issues[0].input == "'5" && audit.issues[0].result == "5"
+    assert audit.issues[0].notes == ["This number is stored as text: SUM in S!A3 leaves it out"]
+    assert audit.issues[1].address == "S!B1" && audit.issues[1].notes.len() == 5
+    assert audit.issues[1].notes.contains("This number is stored as text: AVERAGE in S!C1 leaves it out")
+    assert audit.issues[1].notes.contains("This number is stored as text: MIN in S!D1 leaves it out")
+    assert audit.issues[1].notes.contains("This number is stored as text: MAX in S!E1 leaves it out")
+    assert audit.issues[1].notes.contains("This number is stored as text: SUMIF in S!F1 leaves it out")
+    assert audit.issues[1].notes.contains("This number is stored as text: SUMIF in S!G1 leaves it out")
+    assert audit.issues[2].address == "S!L1" && audit.issues[2].notes == ["This number is stored as text: SUMIF in S!L2 leaves it out"]
+}
+
 test "Audit pages do not depend on what was calculated before" {
     let b = Book.from_text("A1 =IF(FALSE,#REF!,TRUE)")?
     let _ = b.fill("A1", "A1:A61")?
