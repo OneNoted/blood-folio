@@ -29,6 +29,13 @@ test "Syntax errors say what was expected and where" {
     }
 }
 
+test "Function names with points parse as calls" {
+    let formula = Formula.from_str("=STDEV.S(A1:A2)")?
+    assert formula.node(formula.root) is .UnknownCall("STDEV.S")
+    assert (try Formula.from_str("=STDEV.S")) is .Err(.Syntax { at: 1, .. })
+    assert (try Formula.from_str("=T.DIST.2T(1,2)")) is .Ok(_)
+}
+
 test "Nesting and size have limits" {
     let deep = "${"(".repeat(64)}1${")".repeat(64)}"
     assert Formula.from_str(deep)?.nodes.len() == 1

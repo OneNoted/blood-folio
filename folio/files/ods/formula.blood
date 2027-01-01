@@ -104,7 +104,7 @@ priv fn from_ods_word(word: str, next: Lexeme) -> str fails { Error } {
     let upper = word.ascii_upper_str()
     if next.token is .Open {
         let name = if upper.starts_with(MICROSOFT) { upper[MICROSOFT.len()..].clone() } else { upper }
-        if Function.from_name(name).is_none() { fail .Unsupported("the function $name()") }
+        if Function.from_name(name).is_none() && !name.contains(".") { fail .Unsupported("the function $name()") }
         return name
     }
     if (try Area.from_str(word)).is_ok() { fail .Unsupported("the reference '$word' without brackets") }

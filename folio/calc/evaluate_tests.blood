@@ -31,6 +31,7 @@ test "Invalid values remain local spreadsheet errors" {
     assert shown("=\"X\"+2")? == "#VALUE!"
     assert shown("=1e400")? == "#NUM!"
     assert shown("=OTHER(7)")? == "#NAME?"
+    assert shown("=STDEV.S(1,2)")? == "#NAME?"
     assert shown("=IFERROR(1/0,42)")? == "42"
 }
 
