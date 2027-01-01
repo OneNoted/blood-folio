@@ -49,10 +49,16 @@ fn Markup.element(mut m: Markup, name: str, attributes: [(str, str)], text: str)
     m.close(name)
 }
 
+priv const X14_SPACE: str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+
+struct Namespace { prefix: str, canonical: Option<str> }
+
 struct XmlReader {
     scanner: xml.Scanner
     tag: Option<xml.Token> = .None
     names: Vec<str> = []
+    namespaces: Vec<Namespace> = []
+    scopes: Vec<u64> = []
     path: str = ""
     started: bool = false
     closes: bool = false
@@ -92,14 +98,15 @@ fn XmlReader.next(mut r: XmlReader) -> Event fails { Error } {
                 return .Text(if token.kind is .Text { decoded(raw)? } else { raw })
             }
             .EndTag => {
-                let name = tag_name(token, r.scanner.buffer())
+                let name = r.tag_name(token)
                 if r.names.is_empty() || r.names[r.names.len() - 1] != name { fail broken("unexpected </$name>") }
                 return r.leave()?
             }
             .StartTag | .EmptyTag => {
-                let name = tag_name(token, r.scanner.buffer())
                 if r.names.is_empty() && r.started { fail broken("more than one root element") }
                 if r.names.len() == 64 { fail broken("more than 64 nested elements") }
+                r.bind(token)?
+                let name = r.tag_name(token)
                 r.started = true
                 r.closes = token.kind is .EmptyTag
                 r.tag = .Some(token)
@@ -111,10 +118,79 @@ fn XmlReader.next(mut r: XmlReader) -> Event fails { Error } {
     }
 }
 
-priv fn tag_name(token: xml.Token, buffer: [u8]) -> str { std.text.from_utf8_lossy(token.qualified(buffer)) }
+priv fn XmlReader.tag_name(r: XmlReader, token: xml.Token) -> str {
+    let buffer = r.scanner.buffer()
+    element_name(token.prefix(buffer), token.local(buffer), r.namespaces)
+}
+
+priv fn XmlReader.bind(mut r: XmlReader, token: xml.Token) fails { Error } {
+    let added: Vec<Namespace> = []
+    let buffer = r.scanner.buffer()
+    let it = token.attrs(buffer)
+    while it.next(buffer) is .Some(attribute) {
+        let declared: Option<str> = if std.bytes.eq(attribute.qualified(buffer), "xmlns") {
+            .Some("")
+        } else if std.bytes.eq(attribute.prefix(buffer), "xmlns") {
+            .Some(std.text.from_utf8_lossy(attribute.local(buffer)))
+        } else {
+            .None
+        }
+        let .Some(prefix) = declared else { continue }
+        let uri = decoded(std.text.from_utf8_lossy(attribute.raw_value(buffer)))?
+        added.push(Namespace { prefix, canonical: canonical_prefix(uri) })
+    }
+    let count = added.len()
+    r.namespaces.append_move(move added)
+    r.scopes.push(count)
+}
+
+priv fn find_namespace(bindings: [Namespace], prefix: str) -> Option<str> {
+    let i = bindings.len()
+    while i > 0 {
+        i -= 1
+        if bindings[i].prefix == prefix { return bindings[i].canonical.clone() }
+    }
+    .None
+}
+
+priv fn element_name(prefix: [u8], local: [u8], bindings: [Namespace]) -> str {
+    let local_text = std.text.from_utf8_lossy(local)
+    let prefix_text = if prefix.is_empty() { "" } else { std.text.from_utf8_lossy(prefix) }
+    match find_namespace(bindings, prefix_text) {
+        .Some(chosen) => if chosen.is_empty() { local_text } else { "$chosen:$local_text" },
+        .None => if prefix.is_empty() { local_text } else { "$prefix_text:$local_text" },
+    }
+}
+
+priv fn attribute_name(prefix: [u8], local: [u8], bindings: [Namespace]) -> str {
+    let local_text = std.text.from_utf8_lossy(local)
+    if prefix.is_empty() { return local_text }
+    let prefix_text = std.text.from_utf8_lossy(prefix)
+    match find_namespace(bindings, prefix_text) {
+        .Some(chosen) => if chosen.is_empty() { local_text } else { "$chosen:$local_text" },
+        .None => "$prefix_text:$local_text",
+    }
+}
+
+priv fn canonical_prefix(uri: str) -> Option<str> {
+    if uri == SHEET_SPACE || uri == "$PACKAGE_SPACE/relationships" { return .Some("") }
+    if uri == LINK_SPACE { return .Some("r") }
+    if uri == X14_SPACE { return .Some("x14") }
+    if uri == "$ODF:office:1.0" { return .Some("office") }
+    if uri == "$ODF:table:1.0" { return .Some("table") }
+    if uri == "$ODF:text:1.0" { return .Some("text") }
+    if uri == "$ODF:style:1.0" { return .Some("style") }
+    if uri == "$ODF:datastyle:1.0" { return .Some("number") }
+    if uri == "$ODF:of:1.2" { return .Some("of") }
+    if uri == "$ODF:xsl-fo-compatible:1.0" { return .Some("fo") }
+    if uri == "$ODF:manifest:1.0" { return .Some("manifest") }
+    .None
+}
 
 priv fn XmlReader.leave(mut r: XmlReader) -> Event fails { Error } {
     let name = r.names.try_pop() ?? fail broken("unexpected closing tag")
+    let count = r.scopes.try_pop() ?? 0
+    r.namespaces.truncate(r.namespaces.len() - count)
     r.path = r.path[..r.path.len() - name.len() - 1].clone()
     .End(name)
 }
@@ -122,8 +198,12 @@ priv fn XmlReader.leave(mut r: XmlReader) -> Event fails { Error } {
 fn XmlReader.attribute(r: XmlReader, name: str) -> Option<str> fails { Error } {
     let .Some(tag) = r.tag else { return .None }
     let buffer = r.scanner.buffer()
-    let .Some(attribute) = tag.attr_qualified(buffer, name) else { return .None }
-    .Some(decoded(std.text.from_utf8_lossy(attribute.raw_value(buffer)))?)
+    let it = tag.attrs(buffer)
+    while it.next(buffer) is .Some(attribute) {
+        let key = attribute_name(attribute.prefix(buffer), attribute.local(buffer), r.namespaces)
+        if key == name { return .Some(decoded(std.text.from_utf8_lossy(attribute.raw_value(buffer)))?) }
+    }
+    .None
 }
 
 fn XmlReader.word(r: XmlReader, name: str) -> str fails { Error } { r.attribute(name)? ?? "" }

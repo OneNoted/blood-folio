@@ -15,6 +15,13 @@ test "XML skips a byte order mark" {
     assert r.next()? is .End("a") && r.next()? is .End("s") && r.next()? is .Done
 }
 
+test "XML reads names by namespace instead of prefix" {
+    let r = XmlReader.new("<x:workbook xmlns:x='$SHEET_SPACE' xmlns:rel='$LINK_SPACE'><x:sheet rel:id='a'/></x:workbook>")
+    assert r.next()? is .Start("workbook") && r.path == "/workbook"
+    assert r.next()? is .Start("sheet") && r.word("r:id")? == "a" && r.path == "/workbook/sheet"
+    assert r.next()? is .End("sheet") && r.next()? is .End("workbook") && r.next()? is .Done
+}
+
 priv fn read_all(text: str) fails { Error } {
     let reader = XmlReader.new(text)
     while !(reader.next()? is .Done) {}

@@ -16,6 +16,24 @@ test "Excel parts open with a byte order mark" {
     assert book.number("A1")? == 4.0
 }
 
+test "Excel parts open with namespaces under any prefix" {
+    let package = Package.new()
+    package.add_stored("xl/_rels/workbook.xml.rels", "<p:Relationships xmlns:p='$PACKAGE_SPACE/relationships'><p:Relationship Id='a' Type='$LINK_SPACE/worksheet' Target='s.xml'/><p:Relationship Id='c' Type='$LINK_SPACE/sharedStrings' Target='strings.xml'/><p:Relationship Id='b' Type='$LINK_SPACE/styles' Target='styles.xml'/></p:Relationships>")?
+    package.add_stored("xl/workbook.xml", "<x:workbook xmlns:x='$SHEET_SPACE' xmlns:rel='$LINK_SPACE'><x:sheets><x:sheet name='Data' rel:id='a'/></x:sheets></x:workbook>")?
+    package.add_stored("xl/strings.xml", "<x:sst xmlns:x='$SHEET_SPACE'><x:si><x:t>Hi</x:t></x:si></x:sst>")?
+    package.add_stored("xl/styles.xml", "<s:styleSheet xmlns:s='$SHEET_SPACE'><s:cellXfs><s:xf numFmtId='4'/></s:cellXfs></s:styleSheet>")?
+    package.add_stored("xl/s.xml", "<x:worksheet xmlns:x='$SHEET_SPACE'><x:sheetData><x:row><x:c r='A1' t='s'><x:v>0</x:v></x:c><x:c r='B1'><x:f>1+2</x:f><x:v>3</x:v></x:c></x:row></x:sheetData></x:worksheet>")?
+    let book = Book.from_file(.Xlsx, package.to_bytes())?
+    assert book.text("A1")? == "Hi" && book.number("B1")? == 3.0
+
+    let plain = Package.new()
+    plain.add_stored("xl/_rels/workbook.xml.rels", "<Relationships xmlns='$PACKAGE_SPACE/relationships'><Relationship Id='a' Type='$LINK_SPACE/worksheet' Target='s.xml'/></Relationships>")?
+    plain.add_stored("xl/workbook.xml", "<workbook xmlns='$SHEET_SPACE' xmlns:rel='$LINK_SPACE'><sheets><sheet name='Data' rel:id='a'/></sheets></workbook>")?
+    plain.add_stored("xl/s.xml", "<worksheet xmlns='$SHEET_SPACE'><sheetData><row><c r='A1'><v>7</v></c></row></sheetData></worksheet>")?
+    let plain_book = Book.from_file(.Xlsx, plain.to_bytes())?
+    assert plain_book.number("A1")? == 7.0
+}
+
 test "A package has one part for each sheet, in order, and is the same every time" {
     let source = "[É & Q]\nA1 =Last!B2\n[Empty]\n[Last]\nB2 67"
     let b = Book.from_text(source)?
