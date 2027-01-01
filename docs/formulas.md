@@ -100,4 +100,4 @@ IFERROR hides all but the last two. [Checking a workbook](checking.md) shows how
 
 ## Limits
 
-A formula can have 64 levels of brackets and 1,024 parts, and a text 32,768 bytes. Numbers are 64-bit floating point. A cell without a format shows 15 digits, so `=0.1+0.2` shows 0.3, while `folio get` prints all of them. A whole column is read as far down as the workbook goes. There are no array formulas.
+A formula can have 64 levels of brackets and 1,024 parts, and a text 32,768 bytes. Numbers are 64-bit floating point. A cell without a format shows 15 digits, and comparisons use those 15 digits, so `=0.1+0.2` shows 0.3 and `=0.1+0.2=0.3` is TRUE, while `folio get` prints all of them. A whole column is read as far down as the workbook goes. There are no array formulas.

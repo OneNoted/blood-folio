@@ -161,6 +161,19 @@ test "Small numbers keep their zeros and large ones get an exponent" {
     assert shown("1.5/10^10")? == "1.5E-10" && shown("10^15")? == "1000000000000000" && shown("-10^16")? == "1E+16"
 }
 
+test "Comparisons round numbers to the digits a cell shows" {
+    let b = Book.from_text("A1 10.1\nA2 20.2\nA3 =A1+A2\nB1 =IF(A3=30.3,\"match\",\"differs\")\nB2 =A3<30.3\nB3 =A3>30.3\nB4 =A3<=30.3\nB5 =A3>=30.3\nB6 =A3<>30.3")?
+    assert b.text("B1")? == "match"
+    assert b.text("B2")? == "FALSE" && b.text("B3")? == "FALSE"
+    assert b.text("B4")? == "TRUE" && b.text("B5")? == "TRUE" && b.text("B6")? == "FALSE"
+    assert shown("=0.1+0.2=0.3")? == "TRUE" && shown("=0.1+0.2<0.3")? == "FALSE"
+    let c = Book.from_text("A1 0.1\nA2 =0.1+0.2\nA3 0.3\nB1 =MATCH(0.3,A1:A3)\nB2 =MATCH(0.1+0.2,A1:A3,0)")?
+    assert c.number("B1")? == 3.0 && c.number("B2")? == 2.0
+    let d = Book.from_text("A1 0.3\nB1 first\nA2 =0.1+0.2\nB2 second\nA3 0.1\nB3 third")?
+    d.sort("A1:B3", "A")?
+    assert [d.text("B$row")? for row in 1..=3u64] == ["third", "first", "second"]
+}
+
 test "Texts are equal without regard to case in every alphabet" {
     assert shown("=\"Åre\"=\"åRE\"")? == "TRUE" && shown("=\"é\"<\"Ê\"")? == "TRUE" && shown("=\"ß\"=\"ss\"")? == "FALSE"
     let b = Book.from_text("A1 Göteborg\nB1 4\nA2 ÅRE\nB2 9\nC1 =VLOOKUP(\"åre\",A1:B2,2,FALSE)")?
