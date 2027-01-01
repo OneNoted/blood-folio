@@ -96,7 +96,7 @@ priv fn Book.sheet_part(book: Book, tab: u64) -> Markup fails { Error } {
     }
     if row > 0 { m.close("row") }
     m.close("sheetData")
-    m.excel_rules(sheet.rules)
+    m.excel_rules(sheet.rules)?
     m.close("worksheet")
     m
 }
@@ -134,30 +134,83 @@ priv fn Measure.excel_name(measure: Measure) -> str {
 
 priv fn flag_text(flag: bool) -> str { if flag { "1" } else { "0" } }
 
-priv fn Markup.excel_rules(mut m: Markup, rules: [Rule]) {
+priv fn validation_attributes(kind: str, operator: str, settings: RuleSettings, sqref: str) -> Vec<(str, str)> {
+    let attributes: Vec<(str, str)> = [
+        ("type", kind.clone()), ("operator", operator.clone())
+        ("showErrorMessage", flag_text(settings.show_error_message))
+        ("showInputMessage", flag_text(settings.show_input_message))
+        ("allowBlank", flag_text(settings.allow_blank))
+        ("showDropDown", flag_text(settings.hide_dropdown))
+        ("errorStyle", settings.error_style.as_text())
+        ("errorTitle", settings.error_title.clone())
+        ("error", settings.error.clone())
+        ("promptTitle", settings.prompt_title.clone())
+        ("prompt", settings.prompt.clone())
+    ]
+    if !sqref.is_empty() { attributes.push(("sqref", sqref.clone())) }
+    attributes
+}
+
+priv fn Markup.excel_rules(mut m: Markup, rules: [Rule]) fails { Error } {
     if rules.is_empty() { return }
-    m.open("dataValidations", [("count", "${rules.len()}")])
+    let ordinary: u64 = 0
+    let extended: u64 = 0
     for rule in rules {
-        let (kind, operator, formulas): (str, str, Vec<str>) = match rule.check {
-            .List(choices) => ("list", "", ["\"${std.text.join(choices, ",")}\""]),
-            .Between { measure, low, high } => (measure.excel_name(), "between", [number_text(low), number_text(high)]),
+        match rule.check {
+            .Unchecked(.Excel14 { .. }) => extended += 1,
+            _ => ordinary += 1,
         }
-        let settings = rule.settings
-        m.open("dataValidation", [
-            ("type", kind), ("operator", operator)
-            ("showErrorMessage", flag_text(settings.show_error_message))
-            ("showInputMessage", flag_text(settings.show_input_message))
-            ("allowBlank", flag_text(settings.allow_blank))
-            ("showDropDown", flag_text(settings.hide_dropdown))
-            ("errorStyle", settings.error_style.as_text())
-            ("errorTitle", settings.error_title.clone())
-            ("error", settings.error.clone())
-            ("promptTitle", settings.prompt_title.clone())
-            ("prompt", settings.prompt.clone())
-            ("sqref", rule.block.name()),
-        ])
-        for i in 0..formulas.len() { m.element("formula${i + 1}", [], formulas[i]) }
-        m.close("dataValidation")
     }
-    m.close("dataValidations")
+    if ordinary > 0 {
+        m.open("dataValidations", [("count", "$ordinary")])
+        for rule in rules {
+            if rule.check is .Unchecked(.Excel14 { .. }) { continue }
+            let (kind, operator, formulas): (str, str, Vec<str>) = match rule.check {
+                .List(choices) => ("list", "", ["\"${std.text.join(choices, ",")}\""])
+                .Between { measure, low, high } => (measure.excel_name(), "between", [number_text(low), number_text(high)])
+                .Unchecked(raw) => match raw {
+                    .Excel { kind, operator, first, second } => {
+                        let formulas: Vec<str> = []
+                        if !first.is_empty() { formulas.push(first.clone()) }
+                        if !second.is_empty() { formulas.push(second.clone()) }
+                        (kind.clone(), operator.clone(), formulas)
+                    }
+                    .Ods { .. } => fail .Unsupported("a rule from an OpenDocument file that Folio cannot check"),
+                    .Excel14 { .. } => continue,
+                },
+            }
+            m.open("dataValidation", validation_attributes(kind, operator, rule.settings, rule.block.name()))
+            for i in 0..formulas.len() { m.element("formula${i + 1}", [], formulas[i]) }
+            m.close("dataValidation")
+        }
+        m.close("dataValidations")
+    }
+    if extended > 0 {
+        m.open("extLst", [])
+        m.open("ext", [("uri", "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}"), ("xmlns:x14", "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main")])
+        m.open("x14:dataValidations", [("count", "$extended"), ("xmlns:xm", "http://schemas.microsoft.com/office/excel/2006/main")])
+        for rule in rules {
+            match rule.check {
+                .Unchecked(.Excel14 { kind, operator, first, second }) => {
+                    m.open("x14:dataValidation", validation_attributes(kind, operator, rule.settings, ""))
+                    if !first.is_empty() {
+                        m.open("x14:formula1", [])
+                        m.element("xm:f", [], first)
+                        m.close("x14:formula1")
+                    }
+                    if !second.is_empty() {
+                        m.open("x14:formula2", [])
+                        m.element("xm:f", [], second)
+                        m.close("x14:formula2")
+                    }
+                    m.element("xm:sqref", [], rule.block.name())
+                    m.close("x14:dataValidation")
+                }
+                _ => (),
+            }
+        }
+        m.close("x14:dataValidations")
+        m.close("ext")
+        m.close("extLst")
+    }
 }

@@ -35,7 +35,7 @@ priv fn Book.content(book: Book) -> Markup fails { Error } {
         ("table:case-sensitive", "false"), ("table:automatic-find-labels", "false"),
         ("table:use-regular-expressions", "false"), ("table:use-wildcards", "true"),
     ])
-    m.ods_rules(book)
+    m.ods_rules(book)?
     let slots = book.in_order()
     let next: u64 = 0
     for tab in 0..book.sheets.len() {
@@ -61,7 +61,7 @@ priv fn Book.content(book: Book) -> Markup fails { Error } {
     m
 }
 
-priv fn Markup.ods_rules(mut m: Markup, book: Book) {
+priv fn Markup.ods_rules(mut m: Markup, book: Book) fails { Error } {
     if !book.sheets.any({ sheet => !sheet.rules.is_empty() }) { return }
     m.open("table:content-validations", [])
     for tab in 0..book.sheets.len() {
@@ -71,7 +71,7 @@ priv fn Markup.ods_rules(mut m: Markup, book: Book) {
             let settings = rule.settings
             let origin = Area { sheet: .Some(sheet.name.clone()), start: Address { at: rule.block.start() } }
             m.open("table:content-validation", [
-                ("table:name", rule_name(tab, i)), ("table:condition", rule.check.to_ods()),
+                ("table:name", rule_name(tab, i)), ("table:condition", rule.check.to_ods()?),
                 ("table:allow-empty-cell", ods_flag_text(settings.allow_blank)),
                 ("table:base-cell-address", origin.to_ods()), ("table:display-list", if rule.check is .List(_) { "unsorted" } else { "" }),
             ])

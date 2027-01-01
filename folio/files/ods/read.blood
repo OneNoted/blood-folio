@@ -53,8 +53,6 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                 let condition = reader.word("table:condition")?
                 let allow_blank = ods_flag(reader.word("table:allow-empty-cell")?, true)?
                 let settings = RuleSettings { allow_blank }
-                let check = try Check.from_ods(condition)
-                if check is .Err(cause) && !condition.is_empty() { intake.lose(.None, .LeftOut, cause.clone())? }
                 loop {
                     match reader.next()? {
                         .End("table:content-validation") | .Done => break,
@@ -63,19 +61,25 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                             settings.error_title = reader.word("table:title")?
                             let message_type = reader.word("table:message-type")?
                             if !message_type.is_empty() { settings.error_style = ErrorStyle.from_text(message_type)? }
-                            settings.error = reader.paragraphs()?
+                            settings.error = reader.paragraphs(mut intake, "content.xml")?
                         }
                         .Start("table:help-message") => {
                             settings.show_input_message = ods_flag(reader.word("table:display")?, true)?
                             settings.prompt_title = reader.word("table:title")?
-                            settings.prompt = reader.paragraphs()?
+                            settings.prompt = reader.paragraphs(mut intake, "content.xml")?
                         }
                         _ => (),
                     }
                 }
-                let source: Option<RuleSource> = match check {
-                    .Ok(check) => .Some(RuleSource { check, settings })
-                    .Err(_) => .None,
+                let source: Option<RuleSource> = if condition.is_empty() { .None } else {
+                    let check = match try Check.from_ods(condition) {
+                        .Ok(check) => check
+                        .Err(cause) => match cause {
+                            .Unsupported(_) => Check.Unchecked(.Ods { condition: condition.clone() })
+                            other => fail other,
+                        }
+                    }
+                    .Some(RuleSource { check, settings })
                 }
                 styles.rules.insert(name, source)
             }
