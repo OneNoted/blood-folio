@@ -47,7 +47,7 @@ test "An OpenDocument file with parts beyond Folio opens with the last results a
     let names = "<table:named-expressions><table:named-range table:name=\"Base\" table:cell-range-address=\"$$Data.$$A$$1\"/><table:named-expression table:name=\"Rate\" table:expression=\"of:=0.25\"/></table:named-expressions>"
     let file = calc_file(rules, "<table:table-row>$first</table:table-row><table:table-row>$second</table:table-row>", names)?
     let (book, losses) = Book.salvage(.Ods, file)?
-    assert book.to_text()? == "@name Base Data!$$A$$1\n[Data]\n@validate A1 raw {\"format\":\"ods\",\"condition\":\"of:is-true-formula([.A1]>0)\"}\nA1 4\nC1 =Base+1\nA2 -0.75\nB2 4 r\n"
+    assert book.to_text()? == "@name Base Data!$$A$$1\n[Data]\n@validate A1 raw {\"format\":\"ods\",\"condition\":\"of:is-true-formula([.A1]>0)\"}\t{\"show_error_message\":false}\nA1 4\nC1 =Base+1\nA2 -0.75\nB2 4 r\n"
     assert [loss.to_text() for loss in losses] == [
         "merging of cells: left out (Data!A1)"
         "the function SIN(): 1 cell keeps its last result (Data!A2)", "the name 'Rate' for an expression: left out"

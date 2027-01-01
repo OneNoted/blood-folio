@@ -80,6 +80,7 @@ priv fn Markup.ods_units(mut m: Markup, units: [str], separator: str) {
 struct RuleSource {
     check: Check
     settings: RuleSettings
+    base: Option<Area>
 }
 
 struct OdsStyles {

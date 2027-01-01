@@ -51,6 +51,8 @@ fn Markup.element(mut m: Markup, name: str, attributes: [(str, str)], text: str)
 
 priv const X14_SPACE: str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
 
+priv const XM_SPACE: str = "http://schemas.microsoft.com/office/excel/2006/main"
+
 struct Namespace { prefix: str, canonical: Option<str> }
 
 struct XmlReader {
@@ -176,6 +178,7 @@ priv fn canonical_prefix(uri: str) -> Option<str> {
     if uri == SHEET_SPACE || uri == "$PACKAGE_SPACE/relationships" { return .Some("") }
     if uri == LINK_SPACE { return .Some("r") }
     if uri == X14_SPACE { return .Some("x14") }
+    if uri == XM_SPACE { return .Some("xm") }
     if uri == "$ODF:office:1.0" { return .Some("office") }
     if uri == "$ODF:table:1.0" { return .Some("table") }
     if uri == "$ODF:text:1.0" { return .Some("text") }

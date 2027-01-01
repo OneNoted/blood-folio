@@ -368,10 +368,10 @@ priv fn validation_head(reader: XmlReader) -> ValidationHead fails { Error } {
         show_error_message: reader.attribute("showErrorMessage")?
         hide_dropdown: reader.attribute("showDropDown")?
         error_style: reader.attribute("errorStyle")?
-        error_title: reader.word("errorTitle")?
-        error: reader.word("error")?
-        prompt_title: reader.word("promptTitle")?
-        prompt: reader.word("prompt")?
+        error_title: from_office(reader.word("errorTitle")?)?
+        error: from_office(reader.word("error")?)?
+        prompt_title: from_office(reader.word("promptTitle")?)?
+        prompt: from_office(reader.word("prompt")?)?
     }
 }
 
@@ -414,7 +414,7 @@ priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader, mut intak
                 other => fail other,
             }
         }
-        for range in ranges.split_whitespace() { sheet.add_rule(Rule { block: Area.from_str(range)?.block(), check: check.clone(), settings: settings.clone() })? }
+        sheet.add_rules(ranges, check, settings)?
     }
     if attempt is .Err(cause) { intake.lose(.Some("${sheet_prefix(sheet.name)}$ranges"), .LeftOut, cause.clone())? }
 }
@@ -437,9 +437,22 @@ priv fn Sheet.read_x14_validation(mut sheet: Sheet, mut reader: XmlReader, mut i
     let attempt = try {
         let settings = head.settings()?
         let check = Check.Unchecked(.Excel14 { kind: head.kind.clone(), operator: head.operator.clone(), first: first.clone(), second: second.clone() })
-        for range in ranges.split_whitespace() { sheet.add_rule(Rule { block: Area.from_str(range)?.block(), check: check.clone(), settings: settings.clone() })? }
+        sheet.add_rules(ranges, check, settings)?
     }
     if attempt is .Err(cause) { intake.lose(.Some("${sheet_prefix(sheet.name)}$ranges"), .LeftOut, cause.clone())? }
+}
+
+priv fn Sheet.add_rules(mut sheet: Sheet, ranges: str, check: Check, settings: RuleSettings) fails { Error } {
+    let blocks: Vec<Block> = []
+    let corner = Point { column: COLUMNS, row: ROWS }
+    for range in ranges.split_whitespace() {
+        let block = Area.from_str(range)?.block()
+        corner = Point { column: std.num.min(corner.column, block.left), row: std.num.min(corner.row, block.top) }
+        blocks.push(block)
+    }
+    let rules: Vec<Rule> = []
+    for block in blocks { rules.push(Rule { block, check: check.for_cells(corner, block.start())?, settings: settings.clone() }) }
+    for rule in move rules { sheet.add_rule(rule)? }
 }
 
 priv fn validation_flag(value: Option<str>, fallback: bool) -> bool fails { Error } {

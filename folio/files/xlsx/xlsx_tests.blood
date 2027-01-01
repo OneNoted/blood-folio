@@ -215,6 +215,25 @@ test "Excel 2010 rules Folio cannot check stay in the extension list" {
     assert out.contains("x14:dataValidations count=\"1\"") && out.contains("<xm:f>Lists!$$A$$1:$$A$$9</xm:f>") && out.contains("<xm:sqref>A1:A5</xm:sqref>")
     let copy = Book.from_xlsx(b.to_xlsx()?)?
     assert copy.run("rules")? == b.run("rules")? && copy.sheets[0].rules[0].settings == settings
+    let renamed = xml.replace("xmlns:xm=", "xmlns:e=").replace("<xm:", "<e:").replace("</xm:", "</e:")
+    let other = book_of_sheet(renamed)?
+    assert other.run("rules")? == b.run("rules")?
+}
+
+test "A rule over several ranges keeps checking the cells beside each of them" {
+    let b = book_with_rule("type='custom' sqref='A1 A3:A4 C1'", "<formula1>AND(A1&gt;0,$$F$$1&gt;A1)</formula1>")?
+    assert b.run("rules")? == "Sheet1!A1 raw custom AND(A1>0,$$F$$1>A1)\nSheet1!C1 raw custom AND(C1>0,$$F$$1>C1)\nSheet1!A3:A4 raw custom AND(A3>0,$$F$$1>A3)\n"
+    let corner = book_with_rule("type='custom' sqref='B1 A2'", "<formula1>A1&gt;0</formula1>")?
+    assert corner.run("rules")? == "Sheet1!B1 raw custom B1>0\nSheet1!A2 raw custom A2>0\n"
+}
+
+test "Messages of a rule keep line breaks and text that looks like an escape" {
+    let b = book_with_rule("type='whole' sqref='A1' error='One_x000a_Two' prompt='a_x005F_x000D_b'", "<formula1>1</formula1><formula2>2</formula2>")?
+    assert b.sheets[0].rules[0].settings.error == "One\nTwo" && b.sheets[0].rules[0].settings.prompt == "a_x000D_b"
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.sheets[0].rules[0].settings == b.sheets[0].rules[0].settings
+    let calc = Book.from_ods(b.to_ods()?)?
+    assert calc.sheets[0].rules[0].settings.error == "One\nTwo" && calc.sheets[0].rules[0].settings.prompt == "a_x000D_b"
 }
 
 test "Excel rule settings survive a round trip" {

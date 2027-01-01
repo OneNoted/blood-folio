@@ -134,7 +134,7 @@ priv fn Measure.excel_name(measure: Measure) -> str {
 
 priv fn flag_text(flag: bool) -> str { if flag { "1" } else { "0" } }
 
-priv fn validation_attributes(kind: str, operator: str, settings: RuleSettings, sqref: str) -> Vec<(str, str)> {
+priv fn validation_attributes(kind: str, operator: str, settings: RuleSettings, sqref: str) -> Vec<(str, str)> fails { Error } {
     let attributes: Vec<(str, str)> = [
         ("type", kind.clone()), ("operator", operator.clone())
         ("showErrorMessage", flag_text(settings.show_error_message))
@@ -142,10 +142,10 @@ priv fn validation_attributes(kind: str, operator: str, settings: RuleSettings, 
         ("allowBlank", flag_text(settings.allow_blank))
         ("showDropDown", flag_text(settings.hide_dropdown))
         ("errorStyle", settings.error_style.as_text())
-        ("errorTitle", settings.error_title.clone())
-        ("error", settings.error.clone())
-        ("promptTitle", settings.prompt_title.clone())
-        ("prompt", settings.prompt.clone())
+        ("errorTitle", to_office(settings.error_title)?)
+        ("error", to_office(settings.error)?)
+        ("promptTitle", to_office(settings.prompt_title)?)
+        ("prompt", to_office(settings.prompt)?)
     ]
     if !sqref.is_empty() { attributes.push(("sqref", sqref.clone())) }
     attributes
@@ -179,7 +179,7 @@ priv fn Markup.excel_rules(mut m: Markup, rules: [Rule]) fails { Error } {
                     .Excel14 { .. } => continue,
                 },
             }
-            m.open("dataValidation", validation_attributes(kind, operator, rule.settings, rule.block.name()))
+            m.open("dataValidation", validation_attributes(kind, operator, rule.settings, rule.block.name())?)
             for i in 0..formulas.len() { m.element("formula${i + 1}", [], formulas[i]) }
             m.close("dataValidation")
         }
@@ -192,7 +192,7 @@ priv fn Markup.excel_rules(mut m: Markup, rules: [Rule]) fails { Error } {
         for rule in rules {
             match rule.check {
                 .Unchecked(.Excel14 { kind, operator, first, second }) => {
-                    m.open("x14:dataValidation", validation_attributes(kind, operator, rule.settings, ""))
+                    m.open("x14:dataValidation", validation_attributes(kind, operator, rule.settings, "")?)
                     if !first.is_empty() {
                         m.open("x14:formula1", [])
                         m.element("xm:f", [], first)

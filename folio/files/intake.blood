@@ -73,10 +73,8 @@ priv fn text_from(bytes: [u8]) -> str fails { Error } { std.bytes.to_str(bytes) 
 
 fn Intake.lose(mut intake: Intake, place: Option<str>, fate: Fate, move cause: Error) fails { Error } {
     if intake.mode is .Refuse {
-        match place.clone() {
-            .Some(at) => fail cause.within(at),
-            .None => fail cause,
-        }
+        if fate is .LeftOut && place is .Some(at) { fail cause.within(at) }
+        fail cause
     }
     let what = match cause {
         .Syntax { .. } => "a formula Folio cannot read",
