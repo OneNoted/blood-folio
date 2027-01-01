@@ -144,7 +144,7 @@
   <table class="formats">
     <thead><tr><th scope="col">File</th><th scope="col">What comes through</th><th scope="col">What stays behind</th></tr></thead>
     <tbody>
-      <tr><th scope="row">.xlsx, .ods</th><td>Values, live formulas, named ranges, number and date formats, column widths, and rules for inputs</td><td>Charts, comments, macros, merging of cells, drop-down lists filled from cells, and colours other than Folio's own</td></tr>
+      <tr><th scope="row">.xlsx, .ods</th><td>Values, live formulas, named ranges, number and date formats, column widths, and rules for inputs, including rules Folio does not check</td><td>Charts, comments, macros, merging of cells, and colours other than Folio's own</td></tr>
       <tr><th scope="row">.csv, .tsv</th><td>Numbers, percentages and text. 007 stays text, and so does a cell that starts with =</td><td>On saving, formulas become their results</td></tr>
       <tr><th scope="row">.folio</th><td>Everything. It is a text file, one cell on a line, so it can be read, compared and kept in Git</td><td>Nothing</td></tr>
     </tbody>

@@ -222,6 +222,20 @@ fn XmlReader.rest_of_text(mut r: XmlReader) -> str fails { Error } {
     }
 }
 
+fn XmlReader.text_inside(mut r: XmlReader) -> str fails { Error } {
+    let text = ""
+    let depth = r.names.len()
+    loop {
+        match r.next()? {
+            .Text(part) => text.push(part),
+            .End(_) if r.names.len() < depth => return text,
+            .Done => return text,
+            _ => (),
+        }
+        if text.len() > MAX_BYTES { fail .Limit { what: "bytes in one element", most: MAX_BYTES } }
+    }
+}
+
 priv fn decoded(raw: str) -> str fails { Error } {
     let at = raw.find("&") ?? return raw.clone()
     while at < raw.len() {

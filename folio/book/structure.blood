@@ -43,6 +43,15 @@ fn Book.reshape(mut book: Book, text: str, axis: Axis, insert: bool) fails { Err
     let shift = Shift { axis, insert, first, count: range.block.stop().along(axis) - first + 1 }
     let next = Book { sheets: book.sheets.clone(), names: book.names.clone() }
     next.sheets[range.tab] = shift.sheet(book.sheets[range.tab])?
+    for tab in 0..next.sheets.len() {
+        for i in 0..next.sheets[tab].rules.len() {
+            let check = next.sheets[tab].rules[i].check.clone()
+            next.sheets[tab].rules[i].check = check.rewritten { area =>
+                let moves = (try book.range_of(area, tab)) is .Ok(target) && target.tab == range.tab
+                if moves { .Some(shift.area(area)) } else { .None }
+            }
+        }
+    }
     for name in mut next.names {
         let .Some(area) = name.target else { continue }
         if book.range_of(area, 0)?.tab == range.tab { name.target = shift.area(area) }
@@ -106,6 +115,14 @@ fn Book.rename_sheet(mut book: Book, sheet: str, name: str) fails { Error } {
     if !std.text.eq_fold(sheet, name) { book.check_new_sheet(name)? } else { check_sheet_name(name)? }
     let next = Book { sheets: book.sheets.clone(), names: book.names.clone() }
     next.sheets[tab].name = name.clone()
+    for tab in 0..next.sheets.len() {
+        for i in 0..next.sheets[tab].rules.len() {
+            let check = next.sheets[tab].rules[i].check.clone()
+            next.sheets[tab].rules[i].check = check.rewritten { area =>
+                if is_same_sheet(area, sheet) { .Some(.Some(Area { sheet: .Some(name.clone()), ..area.clone() })) } else { .None }
+            }
+        }
+    }
     for target in mut next.names {
         let .Some(area) = target.target else { continue }
         if is_same_sheet(area, sheet) { target.target = .Some(Area { sheet: .Some(name.clone()), ..area.clone() }) }
@@ -142,6 +159,14 @@ fn Book.remove_sheet(mut book: Book, sheet: str) fails { Error } {
     if book.sheets.len() == 1 { fail .LastSheet }
     let next = Book { sheets: book.sheets.clone(), names: book.names.clone() }
     let _ = next.sheets.try_remove(tab)
+    for tab in 0..next.sheets.len() {
+        for i in 0..next.sheets[tab].rules.len() {
+            let check = next.sheets[tab].rules[i].check.clone()
+            next.sheets[tab].rules[i].check = check.rewritten { area =>
+                if is_same_sheet(area, sheet) { .Some(.None) } else { .None }
+            }
+        }
+    }
     for name in mut next.names {
         if name.target is .Some(area) && is_same_sheet(area, sheet) { name.target = .None }
     }

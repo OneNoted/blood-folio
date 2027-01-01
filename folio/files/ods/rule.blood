@@ -12,10 +12,11 @@ priv fn Measure.ods_test(measure: Measure) -> str {
     "of:cell-content-is-$name() and cell-content-is-between("
 }
 
-fn Check.to_ods(check: Check) -> str {
+fn Check.to_ods(check: Check) -> str fails { Error } {
     match check {
         .List(choices) => "$LIST_START${std.text.join(["\"$choice\"" for choice in choices], ";")})",
         .Between { measure, low, high } => "${measure.ods_test()}${number_text(low)},${number_text(high)})",
+        .Unchecked(raw) => raw.to_ods()?,
     }
 }
 

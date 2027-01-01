@@ -86,4 +86,4 @@ validate D2:D20 integer 1 500
 validate E2:E20 decimal 0.1 100
 ```
 
-An edit that breaks a rule is refused as a whole. Blank cells are allowed. A rule does not look at values that are already there: `folio audit` finds those.
+An edit that breaks a rule is refused as a whole. Blank cells are allowed. A rule does not look at values that are already there: `folio audit` finds those. Rules Folio does not check, such as a list filled from cells or a rule with one bound, are kept in files and written back, and `rules` shows them starting with `raw`.

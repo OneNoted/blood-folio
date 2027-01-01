@@ -162,13 +162,15 @@ priv fn book_with_rule(attributes: str, bounds: str) -> Book fails { Error } {
     book_of_sheet("<worksheet><sheetData/><dataValidations><dataValidation $attributes>$bounds</dataValidation></dataValidations></worksheet>")?
 }
 
-test "Lists of choices are read as Excel and Calc write them, but not from cells" {
+test "Lists of choices are read as Excel and Calc write them, and rules from cells stay" {
     let b = book_with_rule("type='list' sqref='A1 B2:B7'", "<formula1>\"Red,Blue\"</formula1>")?
     assert b.sheets[0].rules.len() == 2
     let calc = book_with_rule("operator='between' sqref='B2:B20' type='list'", "<formula1>&quot;Gallery,Library,Café &amp; shop&quot;</formula1><formula2>0</formula2>")?
     assert calc.run("rules")? == "Sheet1!B2:B20 list Gallery,Library,Café & shop\n"
-    assert (try book_with_rule("type='list' sqref='A1'", "<formula1>'Names'!A1:A4</formula1>")) is .Err(.In { place: "Sheet1!A1", .. })
-    assert (try book_with_rule("type='list' sqref='A1'", "<formula1>\"A,B\"</formula1><formula2>Other!A1</formula2>")) is .Err(.In { place: "Sheet1!A1", .. })
+    let from_cells = book_with_rule("type='list' sqref='A1'", "<formula1>'Names'!A1:A4</formula1>")?
+    assert from_cells.run("rules")? == "Sheet1!A1 raw list 'Names'!A1:A4\n"
+    let extra = book_with_rule("type='list' sqref='A1'", "<formula1>\"A,B\"</formula1><formula2>Other!A1</formula2>")?
+    assert extra.run("rules")?.starts_with("Sheet1!A1 raw list ") && extra.sheets[0].rules.len() == 1
 }
 
 test "A list of choices ignores a repeated choice in a file" {
@@ -185,6 +187,31 @@ test "A list of choices ignores spaces around its entries in a file" {
         assert refusal is .Err(error) && error.message() == "Sheet1!A1: expected choices separated by commas, without quotes or spaces around them"
     }
     assert (try Book.from_text("@validate A1 list Yes, No")) is .Err(.In { place: "line 1", .. })
+}
+
+test "Rules Folio cannot check stay in xlsx and are not enforced" {
+    let from_cells = book_with_rule("type='list' sqref='A1:A5'", "<formula1>Lists!$$A$$1:$$A$$9</formula1>")?
+    assert from_cells.run("rules")? == "Sheet1!A1:A5 raw list Lists!$$A$$1:$$A$$9\n"
+    let saved = Book.from_xlsx(from_cells.to_xlsx()?)?
+    assert saved.run("rules")? == from_cells.run("rules")?
+    let xml = Package.open(from_cells.to_xlsx()?)?.part("xl/worksheets/sheet1.xml")?
+    assert xml.contains("type=\"list\"") && xml.contains("<formula1>Lists!$$A$$1:$$A$$9</formula1>")
+    let bound = book_with_rule("type='whole' operator='greaterThanOrEqual' sqref='D2:D9'", "<formula1>0</formula1>")?
+    assert bound.run("rules")? == "Sheet1!D2:D9 raw whole greaterThanOrEqual 0\n"
+    let copy = Book.from_xlsx(bound.to_xlsx()?)?
+    assert copy.run("rules")? == bound.run("rules")?
+    let _ = copy.set("D2", "-1")?
+    assert copy.number("D2")? == -1.0 && copy.audit(0).warnings == 0
+}
+
+test "Excel 2010 rules Folio cannot check stay in the extension list" {
+    let xml = "<worksheet><sheetData/><extLst><ext uri='{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}' xmlns:x14='http://schemas.microsoft.com/office/spreadsheetml/2009/9/main'><x14:dataValidations count='1' xmlns:xm='http://schemas.microsoft.com/office/excel/2006/main'><x14:dataValidation type='list' allowBlank='1' showInputMessage='1' showErrorMessage='1'><x14:formula1><xm:f>Lists!$$A$$1:$$A$$9</xm:f></x14:formula1><xm:sqref>A1:A5</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>"
+    let b = book_of_sheet(xml)?
+    assert b.run("rules")? == "Sheet1!A1:A5 raw list Lists!$$A$$1:$$A$$9\n"
+    let out = Package.open(b.to_xlsx()?)?.part("xl/worksheets/sheet1.xml")?
+    assert out.contains("x14:dataValidations count=\"1\"") && out.contains("<xm:f>Lists!$$A$$1:$$A$$9</xm:f>") && out.contains("<xm:sqref>A1:A5</xm:sqref>")
+    let copy = Book.from_xlsx(b.to_xlsx()?)?
+    assert copy.run("rules")? == b.run("rules")? && copy.sheets[0].rules[0].settings.allow_blank
 }
 
 test "Excel rule settings survive a round trip" {
