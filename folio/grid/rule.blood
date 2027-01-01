@@ -5,6 +5,39 @@ priv const LONGEST_CHOICES: u64 = 255
 pub struct Rule {
     pub block: Block
     pub check: Check
+    pub settings: RuleSettings = RuleSettings {}
+}
+
+@derive(Copy, Eq)
+pub enum ErrorStyle { Stop, Warning, Information }
+
+pub struct RuleSettings {
+    pub allow_blank: bool = true
+    pub show_input_message: bool = false
+    pub show_error_message: bool = true
+    pub hide_dropdown: bool = false
+    pub error_style: ErrorStyle = .Stop
+    pub error_title: str = ""
+    pub error: str = ""
+    pub prompt_title: str = ""
+    pub prompt: str = ""
+}
+
+fn ErrorStyle.from_text(text: str) -> ErrorStyle fails { Error } {
+    match text {
+        "stop" => .Stop,
+        "warning" => .Warning,
+        "information" => .Information,
+        _ => fail expected("stop, warning or information", text),
+    }
+}
+
+fn ErrorStyle.as_text(style: ErrorStyle) -> str {
+    match style {
+        .Stop => "stop",
+        .Warning => "warning",
+        .Information => "information",
+    }
 }
 
 pub enum Check {

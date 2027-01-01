@@ -68,14 +68,26 @@ priv fn Markup.ods_rules(mut m: Markup, book: Book) {
         let sheet = book.sheets[tab]
         for i in 0..sheet.rules.len() {
             let rule = sheet.rules[i]
+            let settings = rule.settings
             let origin = Area { sheet: .Some(sheet.name.clone()), start: Address { at: rule.block.start() } }
             m.open("table:content-validation", [
-                ("table:name", rule_name(tab, i)), ("table:condition", rule.check.to_ods()), ("table:allow-empty-cell", "true"),
+                ("table:name", rule_name(tab, i)), ("table:condition", rule.check.to_ods()),
+                ("table:allow-empty-cell", ods_flag_text(settings.allow_blank)),
                 ("table:base-cell-address", origin.to_ods()), ("table:display-list", if rule.check is .List(_) { "unsorted" } else { "" }),
             ])
-            m.open("table:error-message", [("table:display", "true"), ("table:message-type", "stop")])
-            m.element("text:p", [], "Expected ${rule.check.to_str()}")
+            m.open("table:error-message", [
+                ("table:display", ods_flag_text(settings.show_error_message)), ("table:title", settings.error_title.clone()),
+                ("table:message-type", settings.error_style.as_text()),
+            ])
+            m.element("text:p", [], if settings.error.is_empty() { "Expected ${rule.check.to_str()}" } else { settings.error.clone() })
             m.close("table:error-message")
+            if settings.show_input_message || !settings.prompt.is_empty() || !settings.prompt_title.is_empty() {
+                m.open("table:help-message", [
+                    ("table:display", ods_flag_text(settings.show_input_message)), ("table:title", settings.prompt_title.clone()),
+                ])
+                m.element("text:p", [], settings.prompt)
+                m.close("table:help-message")
+            }
             m.close("table:content-validation")
         }
     }
@@ -83,6 +95,8 @@ priv fn Markup.ods_rules(mut m: Markup, book: Book) {
 }
 
 priv fn rule_name(tab: u64, index: u64) -> str { "v$tab-$index" }
+
+priv fn ods_flag_text(flag: bool) -> str { if flag { "true" } else { "false" } }
 
 priv struct Band {
     end: u64

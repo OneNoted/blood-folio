@@ -349,6 +349,15 @@ priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader, mut intak
     let kind = reader.word("type")?
     let operator = reader.word("operator")?
     let ranges = reader.word("sqref")?
+    let allow_blank = reader.attribute("allowBlank")?
+    let show_input_message = reader.attribute("showInputMessage")?
+    let show_error_message = reader.attribute("showErrorMessage")?
+    let hide_dropdown = reader.attribute("showDropDown")?
+    let error_style = reader.attribute("errorStyle")?
+    let error_title = reader.word("errorTitle")?
+    let error = reader.word("error")?
+    let prompt_title = reader.word("promptTitle")?
+    let prompt = reader.word("prompt")?
     let bounds = ("", "")
     loop {
         match reader.next()? {
@@ -361,9 +370,34 @@ priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader, mut intak
     if kind == "" || kind == "none" { return }
     let attempt = try {
         let check = check_from_excel(kind, operator, bounds)?
-        for range in ranges.split_whitespace() { sheet.add_rule(Rule { block: Area.from_str(range)?.block(), check: check.clone() })? }
+        let settings = RuleSettings {
+            allow_blank: validation_flag(allow_blank, false)?
+            show_input_message: validation_flag(show_input_message, false)?
+            show_error_message: validation_flag(show_error_message, false)?
+            hide_dropdown: validation_flag(hide_dropdown, false)?
+            error_style: match error_style {
+                .Some(text) => ErrorStyle.from_text(text)?
+                .None => .Stop
+            }
+            error_title
+            error
+            prompt_title
+            prompt
+        }
+        for range in ranges.split_whitespace() { sheet.add_rule(Rule { block: Area.from_str(range)?.block(), check: check.clone(), settings: settings.clone() })? }
     }
     if attempt is .Err(cause) { intake.lose(.Some("${sheet_prefix(sheet.name)}$ranges"), .LeftOut, cause.clone())? }
+}
+
+priv fn validation_flag(value: Option<str>, fallback: bool) -> bool fails { Error } {
+    match value {
+        .None => fallback,
+        .Some(text) => match text {
+            "1" | "true" => true,
+            "0" | "false" => false,
+            _ => fail expected("true or false", text),
+        },
+    }
 }
 
 fn check_from_excel(kind: str, operator: str, bounds: (str, str)) -> Check fails { Error } {

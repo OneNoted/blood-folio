@@ -51,9 +51,33 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                 let name = reader.word("table:name")?
                 if styles.rules.contains(name) { fail damaged("content.xml", "two rules are called '$name'") }
                 let condition = reader.word("table:condition")?
+                let allow_blank = ods_flag(reader.word("table:allow-empty-cell")?, true)?
+                let settings = RuleSettings { allow_blank }
                 let check = try Check.from_ods(condition)
                 if check is .Err(cause) && !condition.is_empty() { intake.lose(.None, .LeftOut, cause.clone())? }
-                styles.rules.insert(name, check.ok())
+                loop {
+                    match reader.next()? {
+                        .End("table:content-validation") | .Done => break,
+                        .Start("table:error-message") => {
+                            settings.show_error_message = ods_flag(reader.word("table:display")?, true)?
+                            settings.error_title = reader.word("table:title")?
+                            let message_type = reader.word("table:message-type")?
+                            if !message_type.is_empty() { settings.error_style = ErrorStyle.from_text(message_type)? }
+                            settings.error = reader.paragraphs()?
+                        }
+                        .Start("table:help-message") => {
+                            settings.show_input_message = ods_flag(reader.word("table:display")?, true)?
+                            settings.prompt_title = reader.word("table:title")?
+                            settings.prompt = reader.paragraphs()?
+                        }
+                        _ => (),
+                    }
+                }
+                let source: Option<RuleSource> = match check {
+                    .Ok(check) => .Some(RuleSource { check, settings })
+                    .Err(_) => .None,
+                }
+                styles.rules.insert(name, source)
             }
             "table:named-range" => {
                 let name = reader.word("table:name")?
@@ -110,6 +134,15 @@ priv fn XmlReader.count(r: XmlReader, name: str, limit: u64) -> u64 fails { Erro
     let count = whole_from(text)?
     if count == 0 || count > limit { fail expected("$name from 1 to $limit", text) }
     count
+}
+
+fn ods_flag(text: str, fallback: bool) -> bool fails { Error } {
+    match text {
+        "" => fallback,
+        "true" | "1" => true,
+        "false" | "0" => false,
+        _ => fail expected("true or false", text),
+    }
 }
 
 priv fn OdsTable.read(
@@ -243,8 +276,8 @@ priv fn OdsTable.join_rules(mut t: OdsTable, mut sheet: Sheet, styles: OdsStyles
         }
         if above is .Some(i) { sheet.rules[i].block.bottom = block.bottom; continue }
         let known = styles.rules.get_cloned(run.name) ?? fail damaged("content.xml", "the rule '${run.name}' does not exist")
-        let check = known ?? continue
-        sheet.add_rule(Rule { block, check })?
+        let .Some(source) = known else { continue }
+        sheet.add_rule(Rule { block, check: source.check, settings: source.settings })?
         t.rule_names.push(run.name.clone())
     }
 }
