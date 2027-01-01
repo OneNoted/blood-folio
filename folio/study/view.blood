@@ -43,14 +43,30 @@ pub struct CellView {
     pub style: Style
 }
 
+pub fn Book.sheet_views(book: Book) -> Vec<SheetView> {
+    [
+        SheetView { name: book.sheets[tab].name.clone(), used: book.used(tab), widths: book.sheets[tab].widths.clone() }
+        for tab in 0..book.sheets.len()
+    ]
+}
+
+pub fn Book.sheets_text(book: Book) -> str {
+    let text = ""
+    for tab in 0..book.sheets.len() {
+        let name = book.sheets[tab].name
+        match book.used(tab) {
+            .Some(block) => text.push("${sheet_prefix(name)}${block.name()}\n"),
+            .None => text.push("$name\n"),
+        }
+    }
+    text
+}
+
 pub fn Book.view(mut book: Book, window: str) -> View fails { Error } {
     let range = book.range(window)?
     let before = book.calculated
     let view = View {
-        sheets: [
-            SheetView { name: book.sheets[tab].name.clone(), used: book.used(tab), widths: book.sheets[tab].widths.clone() }
-            for tab in 0..book.sheets.len()
-        ]
+        sheets: book.sheet_views()
         rules: book.sheets[range.tab].rule_views()
         names: book.name_views()
         tab: range.tab

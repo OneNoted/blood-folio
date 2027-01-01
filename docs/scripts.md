@@ -1,6 +1,6 @@
 # Command line and scripts
 
-`folio --help` lists the 21 commands, and `folio COMMAND --help` explains one. Every command opens `.folio`, `.xlsx`, `.ods`, `.csv` and `.tsv` files, and `-` stands for a `.folio` workbook on standard input.
+`folio --help` lists the 22 commands, and `folio COMMAND --help` explains one. Every command opens `.folio`, `.xlsx`, `.ods`, `.csv` and `.tsv` files, and `-` stands for a `.folio` workbook on standard input.
 
 ```
 $ folio get examples/press.folio F5 B7 Rates!B6
@@ -28,6 +28,8 @@ folio find examples/dispatch.folio dock --whole-cell --range B2:B9
 folio replace examples/dispatch.folio Dock Hill moved.xlsx --range B2:B9
 folio translate examples/dispatch.folio examples/zones.csv rotated.xlsx --range B2:B9
 ```
+
+`folio sheets examples/press.folio` lists each sheet and its used range, such as `Rates!A1:B6`; a sheet without cells is just its name. `folio csv examples/press.folio --sheet Rates` prints a whole sheet, and `folio convert examples/press.folio rates.csv --sheet Rates` saves one sheet to CSV or TSV. A whole row such as `1:1` stops at the last used column.
 
 `paste` recognises numbers, percentages, dates and times, and keeps 007 and cells that start with `=` as text. `--reading text` keeps everything as text, and `--reading formulas` accepts formulas: use that only for tables you trust.
 

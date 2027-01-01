@@ -156,10 +156,18 @@ fn Book.trimmed(book: Book, range: Range) -> Range {
 }
 
 fn Book.selection(book: Book, range: Option<str>) -> Option<Range> fails { Error } {
+    book.selection_on(.None, range)?
+}
+
+fn Book.selection_on(book: Book, sheet: Option<str>, range: Option<str>) -> Option<Range> fails { Error } {
+    let tab = match sheet {
+        .Some(name) => book.sheet(name)?,
+        .None => 0,
+    }
     match range {
-        .Some(text) => .Some(book.range(text)?),
-        .None => match book.used(0) {
-            .Some(block) => .Some(Range { tab: 0, block }),
+        .Some(text) => .Some(book.range_of(book.area(text)?, tab)?),
+        .None => match book.used(tab) {
+            .Some(block) => .Some(Range { tab, block }),
             .None => .None,
         },
     }
