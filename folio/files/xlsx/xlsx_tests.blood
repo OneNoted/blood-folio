@@ -168,6 +168,20 @@ test "Every tone and format survives in every file" {
     assert Book.from_ods(b.to_ods()?)?.to_text()? == b.to_text()?
 }
 
+test "Hidden sheets keep their state in Excel and OpenDocument files" {
+    let b = Book.from_text("[Open]\nA1 1\n[Secret]\nA1 2\n[Deep]\nA1 3")?
+    b.sheets[1].visibility = .Hidden
+    b.sheets[2].visibility = .VeryHidden
+    let xml = Package.open(b.to_xlsx()?)?.part("xl/workbook.xml")?
+    assert xml.contains("name=\"Secret\" sheetId=\"2\" state=\"hidden\"")
+    assert xml.contains("name=\"Deep\" sheetId=\"3\" state=\"veryHidden\"")
+    let x = Book.from_xlsx(b.to_xlsx()?)?
+    assert x.sheets[1].visibility == .Hidden && x.sheets[2].visibility == .VeryHidden
+    let o = Book.from_ods(b.to_ods()?)?
+    assert o.sheets[1].visibility == .Hidden && o.sheets[2].visibility == .Hidden
+    assert Package.open(b.to_ods()?)?.part("content.xml")?.contains("table:name=\"Secret\" table:display=\"false\"")
+}
+
 test "Unknown number formats become general and dollar formats are known in every spelling" {
     let intake = salvaging()
     let xml = "<styleSheet><numFmts><numFmt numFmtId='164' formatCode='@'/></numFmts><cellXfs><xf numFmtId='164'/><xf numFmtId='10'/></cellXfs></styleSheet>"

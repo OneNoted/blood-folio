@@ -56,6 +56,42 @@ test "An OpenDocument file with parts beyond Folio opens with the last results a
     assert (try Book.from_file(.Ods, file)) is .Err(.Unsupported(_))
 }
 
+test "Hidden rows, columns and rich sheet parts are listed in Excel files" {
+    let sheet = "<sheetViews><sheetView><pane ySplit='1' state='frozen'/></sheetView></sheetViews><cols><col min='1' max='1' hidden='1'/></cols><sheetData><row r='1' hidden='1'><c r='A1'><v>1</v></c></row></sheetData><hyperlinks><hyperlink ref='A1' r:id='h'/></hyperlinks><autoFilter ref='A1:B2'/><conditionalFormatting sqref='A1:B2'><cfRule type='expression' priority='1'/></conditionalFormatting><drawing/>"
+    let file = packed([
+        ("xl/_rels/workbook.xml.rels", "<Relationships>${link_entry("a", "worksheet", "worksheets/sheet1.xml")}${link_entry("b", "worksheet", "worksheets/sheet2.xml")}</Relationships>")
+        ("xl/workbook.xml", "<workbook><sheets><sheet name='Data' r:id='a'/><sheet name='Salaries' r:id='b' state='hidden'/></sheets></workbook>")
+        ("xl/worksheets/sheet1.xml", "<worksheet>$sheet</worksheet>")
+        ("xl/worksheets/sheet2.xml", "<worksheet><sheetData><row><c><v>2</v></c></row></sheetData></worksheet>")
+        ("xl/comments1.xml", "<comments/>")
+    ])?
+    let (book, losses) = Book.salvage(.Xlsx, file)?
+    assert book.sheets[1].visibility == .Hidden
+    let lines = [loss.to_text() for loss in losses]
+    for line in [
+        "comments: left out", "frozen panes: left out (Data)", "hidden columns: left out (Data)"
+        "hidden rows: left out (Data)", "hyperlinks: left out (Data!A1)"
+        "an autofilter: left out (Data)", "conditional formatting: left out (Data!A1:B2)"
+        "charts and pictures: left out (Data)"
+    ] { assert lines.contains(line) }
+    assert lines.len() == 8 && Book.from_file(.Xlsx, file)?.sheets[1].visibility == .Hidden
+}
+
+test "Hidden rows, columns and rich sheet parts are listed in OpenDocument files" {
+    let content = "<office:document-content><office:automatic-styles><style:style style:name='ce1' style:family='table-cell'><style:map style:condition='cell-content-is-between(1,2)' style:apply-style-name='ce2'/></style:style></office:automatic-styles><table:database-range table:name='db' table:display-filter-buttons='true' table:target-range-address='Data.A1:Data.B2'/><table:table table:name='Data'><table:table-column table:visibility='collapse'/><table:table-row table:visibility='collapse'><table:table-cell office:value-type='string'><text:p>Link<text:a xlink:href='https://example.com'>here</text:a></text:p><office:annotation><text:p>Note</text:p></office:annotation></table:table-cell></table:table-row></table:table><table:table table:name='Secret' table:display='false'><table:table-row><table:table-cell office:value-type='float' office:value='2'/></table:table-row></table:table></office:document-content>"
+    let settings = "<config:config-item config:name='HorizontalSplitMode'>2</config:config-item>"
+    let file = packed([("mimetype", ODS_TYPE.clone()), ("content.xml", content), ("settings.xml", settings)])?
+    let (book, losses) = Book.salvage(.Ods, file)?
+    assert book.sheets[1].visibility == .Hidden
+    let lines = [loss.to_text() for loss in losses]
+    for line in [
+        "frozen panes: left out", "conditional formatting: left out", "an autofilter: left out"
+        "hidden columns: left out (Data)", "hidden rows: left out (Data)"
+        "hyperlinks: left out (Data!A1)", "comments: left out (Data!A1)"
+    ] { assert lines.contains(line) }
+    assert lines.len() == 7 && Book.from_file(.Ods, file)?.sheets[1].visibility == .Hidden
+}
+
 test "A loss is counted once for all its cells and names the first few" {
     let cells = ""
     for i in 1..=7u64 { cells.push("<row><c><f>NOW()</f><v>$i</v></c></row>") }

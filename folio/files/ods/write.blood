@@ -110,7 +110,10 @@ priv fn Markup.ods_table(mut m: Markup, book: Book, tab: u64, slots: [u64]) fail
     for rule in sheet.rules {
         corner = Point { column: std.num.max(corner.column, rule.block.right), row: std.num.max(corner.row, rule.block.bottom) }
     }
-    m.open("table:table", [("table:name", sheet.name.clone())])
+    m.open("table:table", [
+        ("table:name", sheet.name.clone())
+        ("table:display", if sheet.visibility is .Visible { "" } else { "false" })
+    ])
     m.ods_columns(sheet, corner.column)
     let next: u64 = 0
     let row: u64 = 1

@@ -50,7 +50,14 @@ priv fn Book.workbook_part(book: Book) -> Markup fails { Error } {
         if name.starts_with("'") || name.ends_with("'") || utf16_len(name) > 31 {
             fail .Unsupported("the sheet name '$name' (Excel allows 31 characters and no quotes at the ends)")
         }
-        m.leaf("sheet", [("name", to_office(name)?), ("sheetId", "${tab + 1}"), ("r:id", "rId${tab + 1}")])
+        let state = match book.sheets[tab].visibility {
+            .Visible => ""
+            .Hidden => "hidden"
+            .VeryHidden => "veryHidden"
+        }
+        m.leaf("sheet", [
+            ("name", to_office(name)?), ("sheetId", "${tab + 1}"), ("state", state), ("r:id", "rId${tab + 1}")
+        ])
     }
     m.close("sheets")
     if !book.names.is_empty() {

@@ -94,6 +94,8 @@ fn Intake.cell(mut intake: Intake, book: Book, place: Place, formula: Result<str
 
 fn Intake.mention(mut intake: Intake, place: str, what: str) { if intake.mode is .Salvage { intake.count(.Some(place.clone()), .LeftOut, what) } }
 
+fn Intake.note(mut intake: Intake, what: str) { if intake.mode is .Salvage { intake.count(.None, .LeftOut, what) } }
+
 priv fn Intake.count(mut intake: Intake, place: Option<str>, fate: Fate, what: str) {
     let known = intake.losses.find_index({ loss => loss.fate == fate && loss.what == what })
     if known.is_none() && intake.losses.len() >= MAX_LOSSES && what != REST { return intake.count(place, fate, REST) }
