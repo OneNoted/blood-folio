@@ -98,6 +98,11 @@ test "A formula without a stored result becomes an error and says so" {
     assert book.text("A2")? == "#N/A" && book.text("A3")? == "#N/A"
     assert book.source("A2")? == "#N/A" && book.source("A3")? == "=SUM(A1:A2)"
     assert [loss.to_text() for loss in losses].contains("the function SIN(): 1 cell has no stored result (Data!A2)")
+    let (empty, _) = Book.salvage(.Xlsx, excel_file("", sheet.replace("</f>", "</f><v></v>"))?)?
+    assert empty.text("A2")? == "#N/A" && empty.text("A3")? == "#N/A"
+    let blank = "<sheetData><row><c r='A1' t='str'><f>SIN(0)&amp;&quot;&quot;</f><v></v></c></row></sheetData>"
+    let (kept, _) = Book.salvage(.Xlsx, excel_file("", blank)?)?
+    assert kept.text("A1")? == ""
 }
 
 test "An OpenDocument formula without a stored result becomes an error and says so" {

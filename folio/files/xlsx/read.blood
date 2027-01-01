@@ -258,7 +258,7 @@ priv fn Book.read_excel_cell(
             .End("c") | .Done => break,
             .Start("v") => {
                 value = reader.rest_of_text()?
-                has_value = true
+                has_value = !value.is_empty() || kind == "str"
             }
             .Start("f") => {
                 if formula.is_some() { fail damaged("cell", "two formulas") }
