@@ -41,7 +41,7 @@ folio: examples/workshops.xlsx: the function TODAY(): 1 cell keeps its last resu
 
 A cell that keeps its last result is a plain value from then on and does not change with the others. The editor always opens files this way and shows the list.
 
-Without `--partial`, a function that Folio does not have opens as `#NAME?` and keeps its formula, but the workbook cannot be saved as `.xlsx` or `.ods` until it is gone. The same is true for `#CYCLE!`. Workbooks that count dates from 1904, damaged files and files with a password are refused in both ways.
+Without `--partial`, a function that Folio does not have opens as `#NAME?` and keeps its formula. A workbook with one whose name has no point, as in `TODAY()`, cannot be saved as `.xlsx` or `.ods` until it is gone; one whose name has a point, as in `STDEV.S()`, can be saved. The same restriction holds for `#CYCLE!`. Workbooks that count dates from 1904, damaged files and files with a password are refused in both ways.
 
 ## How it is checked
 

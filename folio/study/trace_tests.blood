@@ -69,6 +69,16 @@ test "An audit separates errors from references in unused branches" {
     assert audit.issues[2].notes == ["Folio has no function UNKNOWN()"]
     assert audit.issues[3].result == "#REF!" && audit.issues[3].notes[0].contains("Removed")
     assert audit.issues[4].result == "#CYCLE!" && audit.issues[5].notes == ["The error was typed in"]
+    let dotted = Book.from_text("A1 1\nA2 3\nB1 =STDEV.S(A1:A2)")?
+    assert dotted.text("B1")? == "#NAME?"
+    assert dotted.source("B1")? == "=STDEV.S(A1:A2)"
+    let report = dotted.audit(0)
+    assert report.errors == 1 && report.issues[0].notes.contains("Folio has no function STDEV.S()")
+    assert Book.from_text(dotted.to_text()?)?.source("B1")? == "=STDEV.S(A1:A2)"
+    for kind in [FileKind.Xlsx, .Ods] {
+        let back = Book.from_file(kind, dotted.to_file(kind)?)?
+        assert back.source("B1")? == "=STDEV.S(A1:A2)" && back.text("B1")? == "#NAME?"
+    }
 }
 
 test "Audit pages do not depend on what was calculated before" {

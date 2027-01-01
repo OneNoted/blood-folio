@@ -139,7 +139,7 @@ priv fn Parser.primary(mut p: Parser, depth: u64) -> NodeId fails { Error } {
             let operand = p.operand(depth + 1)?
             p.add(.Sign { negative: operator is .Subtract, operand }, [operand])?
         }
-        .Word => if p.next.token is .Open && is_plain_name(text) { p.call(text, depth)? } else { p.reference(text, lexeme)? },
+        .Word => if p.next.token is .Open && is_call_name(text) { p.call(text, depth)? } else { p.reference(text, lexeme)? },
         .Text => p.add(.Text(text[1..text.len() - 1].clone().replace("\"\"", "\"")), [])?,
         .Fault => p.add(.Fault(Fault.from_name(text) ?? Fault.Value), [])?,
         .Number => {
@@ -148,6 +148,20 @@ priv fn Parser.primary(mut p: Parser, depth: u64) -> NodeId fails { Error } {
         }
         _ => fail syntax("a value", lexeme.start),
     }
+}
+
+priv fn is_call_name(name: str) -> bool {
+    if name.is_empty() { return false }
+    let at_first = true
+    for c in name.chars() {
+        if at_first {
+            if !std.text.is_alphabetic(c) && c != '_' { return false }
+            at_first = false
+        } else if !std.text.is_alphanumeric(c) && c != '_' && c != '.' {
+            return false
+        }
+    }
+    true
 }
 
 priv fn Parser.reference(mut p: Parser, text: str, at: Lexeme) -> NodeId fails { Error } {

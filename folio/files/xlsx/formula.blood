@@ -46,7 +46,8 @@ fn Book.check_portable(book: Book, cell: Cell, formula: Formula) fails { Error }
         match node {
             .Range(area) => { let _ = book.range_of(area, cell.place.tab)? }
             .Name(name) if book.name(name).is_none() => fail .UnknownName(name.clone()),
-            .UnknownCall(name) => fail .Unsupported("the function $name()"),
+            .UnknownCall(name) if name.contains(".") => (),
+        .UnknownCall(name) => fail .Unsupported("the function $name()"),
             .Fault(fault) if fault.is_fatal() => fail .Unsupported(fault.name()),
             _ => (),
         }
