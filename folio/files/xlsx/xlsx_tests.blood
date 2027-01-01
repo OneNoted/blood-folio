@@ -240,6 +240,7 @@ test "Messages of a rule keep line breaks and text that looks like an escape" {
     assert b.sheets[0].rules[0].settings.error == "One\nTwo" && b.sheets[0].rules[0].settings.prompt == "a_x000D_b"
     let copy = Book.from_xlsx(b.to_xlsx()?)?
     assert copy.sheets[0].rules[0].settings == b.sheets[0].rules[0].settings
+    assert Package.open(b.to_ods()?)?.part("content.xml")?.contains("<text:p>One</text:p><text:p>Two</text:p>")
     let calc = Book.from_ods(b.to_ods()?)?
     assert calc.sheets[0].rules[0].settings.error == "One\nTwo" && calc.sheets[0].rules[0].settings.prompt == "a_x000D_b"
 }
