@@ -207,30 +207,43 @@ priv fn rewrite_rule_formula(source: str, change: (Area) -> Option<Option<Area>>
 
 priv fn rewrite_ods_condition(condition: str, change: (Area) -> Option<Option<Area>>) -> str {
     let text = ""
-    let next: u64 = 0
-    while next < condition.len() {
-        let open = condition.find_from("[", next) ?? {
-            text.push(condition[next..])
-            return text
-        }
-        text.push(condition[next..open])
-        let close = condition.find_from("]", open + 1) ?? {
-            text.push(condition[open..])
-            return text
-        }
-        let inner = condition[open + 1..close].clone()
-        let segment: str = match try Area.from_ods(inner) {
-            .Ok(area) => match change(area) {
-                .Some(.Some(moved)) => "[${moved.to_ods()}]"
-                .Some(.None) => Fault.Reference.name()
-                .None => "[$inner]"
+    let from: u64 = 0
+    let at: u64 = 0
+    let quoted = false
+    while at < condition.len() {
+        let decoded = std.text.decode_char(condition, at)
+        if decoded.c == '"' {
+            if quoted && at + 1 < condition.len() && condition.byte(at + 1) == '"' {
+                at += 2
+            } else {
+                quoted = !quoted
+                at += 1
             }
-            .Err(_) => "[$inner]"
+            continue
         }
-        text.push(segment)
-        next = close + 1
+        if !quoted && decoded.c == '[' {
+            text.push(condition[from..at])
+            let close = condition.find_from("]", at + 1) ?? {
+                text.push(condition[at..])
+                return text
+            }
+            let inner = condition[at + 1..close].clone()
+            let segment: str = match try Area.from_ods(inner) {
+                .Ok(area) => match change(area) {
+                    .Some(.Some(moved)) => "[${moved.to_ods()}]"
+                    .Some(.None) => Fault.Reference.name()
+                    .None => "[$inner]"
+                }
+                .Err(_) => "[$inner]"
+            }
+            text.push(segment)
+            at = close + 1
+            from = close + 1
+            continue
+        }
+        at += decoded.len
     }
-    text.push(condition[next..])
+    text.push(condition[from..])
     text
 }
 

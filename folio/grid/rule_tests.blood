@@ -134,6 +134,20 @@ test "OpenDocument rules Folio cannot check follow renamed sheets and inserted r
     assert copy.sheets[0].rules[0].check is .Unchecked(.Ods { condition: "of:cell-content-is-in-list([$$Options.$$A$$2:.$$A$$3])" })
 }
 
+test "Quoted references in OpenDocument rules stay when rows move" {
+    let b = Book.from_text("A1 1")?
+    b.sheets[0].rules.push(Rule {
+        block: Block { left: 1, top: 1, right: 1, bottom: 1 }
+        check: .Unchecked(.Ods { condition: "of:is-true-formula(cell-content()=\"[.A1]\" and cell-content()=\"a\"\"[.A1]\"\"b\" and [.A1]>0)" })
+        settings: RuleSettings {}
+    })
+    let _ = b.run("insert-rows A1")?
+    assert match b.sheets[0].rules[0].check {
+        .Unchecked(.Ods { condition }) => condition == "of:is-true-formula(cell-content()=\"[.A1]\" and cell-content()=\"a\"\"[.A1]\"\"b\" and [.A2]>0)",
+        _ => false,
+    }
+}
+
 test "Rules Folio cannot check survive the text format" {
     let b = Book.from_text("[Records]\nA1 1\n[Lists]\nA1 Red")?
     b.sheets[0].rules.push(Rule {
