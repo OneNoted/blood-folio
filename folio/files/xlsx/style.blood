@@ -97,7 +97,7 @@ fn stylesheet() -> Markup {
     m
 }
 
-fn read_stylesheet(text: str) -> Vec<Style> fails { Error } {
+fn read_stylesheet(text: str, mut intake: Intake) -> Vec<Style> fails { Error } {
     let reader = XmlReader.new(text)
     let codes: Map<str, str> = Map.new()
     let fills: Vec<Tone> = []
@@ -115,9 +115,19 @@ fn read_stylesheet(text: str) -> Vec<Style> fails { Error } {
                 fills[fills.len() - 1] = Tone.of_fill(reader.word("rgb")?) ?? .Plain,
             "/styleSheet/cellXfs/xf" => {
                 let fill = std.num.parse_u64(reader.word("fillId")?) ?? 0
+                let id = reader.word("numFmtId")?
+                let format = format_of(id, codes)
+                if format is .General {
+                    match format_code(id, codes) {
+                        .Some(found) if !found.eq_ignore_ascii_case("General") =>
+                            intake.lose(.None, .LeftOut, .Unsupported("the number format '$found'"))?,
+                        .Some(_) => (),
+                        .None => intake.lose(.None, .LeftOut, .Unsupported("the number format $id"))?,
+                    }
+                }
                 styles.push(Style {
                     tone: fills.get_cloned(fill) ?? .Plain
-                    format: format_of(reader.word("numFmtId")?, codes)
+                    format
                 })
             }
             _ => (),
@@ -127,26 +137,145 @@ fn read_stylesheet(text: str) -> Vec<Style> fails { Error } {
     styles
 }
 
-fn format_of(id: str, codes: Map<str, str>) -> Format {
-    if codes.get_cloned(id) is .Some(code) {
-        return match code.replace("\\-", "-").replace("\\ ", " ").replace("\\$$", "$$").replace("\"$$\"", "$$").ascii_upper_str() {
-            "$$#,##0.00" => .Money,
-            "0.00%" => .Percent,
-            "#,##0.00" => .Decimal,
-            "#,##0" => .Integer,
-            "YYYY-MM-DD" | "MM/DD/YYYY" | "DD/MM/YYYY" => .Date,
-            "HH:MM:SS" | "HH:MM" | "H:MM:SS" => .Time,
-            "YYYY-MM-DD HH:MM:SS" | "YYYY-MM-DD HH:MM" => .Datetime,
-            _ => .General,
-        }
-    }
+priv fn format_code(id: str, codes: Map<str, str>) -> Option<str> {
+    if codes.get_cloned(id) is .Some(code) { return .Some(code) }
     match id {
-        "3" => .Integer,
-        "4" => .Decimal,
-        "10" => .Percent,
-        "14" | "15" | "16" | "17" => .Date,
-        "18" | "19" | "20" | "21" => .Time,
-        "22" => .Datetime,
-        _ => .General,
+        "1" => .Some("0")
+        "2" => .Some("0.00")
+        "3" => .Some("#,##0")
+        "4" => .Some("#,##0.00")
+        "5" | "6" => .Some("$#,##0")
+        "7" | "8" => .Some("$#,##0.00")
+        "9" => .Some("0%")
+        "10" => .Some("0.00%")
+        "11" => .Some("0.00E+00")
+        "12" => .Some("# ?/?")
+        "13" => .Some("# ??/??")
+        "14" => .Some("mm-dd-yy")
+        "15" => .Some("d-mmm-yy")
+        "16" => .Some("d-mmm")
+        "17" => .Some("mmm-yy")
+        "18" => .Some("h:mm AM/PM")
+        "19" => .Some("h:mm:ss AM/PM")
+        "20" => .Some("h:mm")
+        "21" => .Some("h:mm:ss")
+        "22" => .Some("m/d/yy h:mm")
+        "37" | "38" => .Some("#,##0")
+        "39" | "40" => .Some("#,##0.00")
+        "41" | "42" => .Some("0")
+        "43" | "44" => .Some("0.00")
+        "45" => .Some("mm:ss")
+        "46" => .Some("[h]:mm:ss")
+        "47" => .Some("mmss.0")
+        "48" => .Some("##0.0E+0")
+        "49" => .Some("@")
+        "0" => .Some("General")
+        _ => .None,
     }
+}
+
+fn format_of(id: str, codes: Map<str, str>) -> Format {
+    match format_code(id, codes) {
+        .Some(code) => classify_format(code),
+        .None => .General,
+    }
+}
+
+priv fn classify_format(code: str) -> Format {
+    if code.is_empty() || code.eq_ignore_ascii_case("general") { return .General }
+    let symbols = ["€", "£", "¥", "₹", "₽", "₩", "₺", "₫", "฿"]
+    if symbols.any({ symbol => code.contains(symbol) }) { return .General }
+    let lower = code.ascii_lower_str()
+    let quoted = false
+    let date = false
+    let time = false
+    let month = false
+    let percent = false
+    let money = false
+    let numeric = false
+    let after_dot = false
+    let places: u64 = 0
+    let current: u64 = 0
+    let colon = false
+    let slash = false
+    let unsupported = false
+    let at: u64 = 0
+    while at < code.len() {
+        let b = code.byte(at)
+        if b == '"' {
+            quoted = !quoted
+            at += 1
+            continue
+        }
+        if quoted {
+            if b == '$' { money = true }
+            at += 1
+            continue
+        }
+        if b == '\\' || b == '_' || b == '*' {
+            if at + 1 < code.len() {
+                if code.byte(at + 1) == '$' { money = true }
+                at += 2
+            } else { at += 1 }
+            continue
+        }
+        if b == '[' {
+            let close = code.find_from("]", at + 1) ?? code.len()
+            let inner = code[at + 1..close].clone()
+            let simple = inner.ascii_lower_str()
+            if simple is "h" | "hh" | "m" | "mm" | "s" | "ss" {
+                time = true
+            } else if inner.starts_with("$") {
+                let rest = inner[1..].clone()
+                let dash = rest.find("-") ?? rest.len()
+                let symbol = rest[..dash].clone()
+                if symbol == "$" { money = true } else if !symbol.is_empty() { unsupported = true }
+            }
+            at = if close < code.len() { close + 1 } else { code.len() }
+            continue
+        }
+        if b == ';' {
+            after_dot = false
+            current = 0
+        } else if b == '%' { percent = true }
+        else if b == '$' { money = true }
+        else if b == ':' { colon = true }
+        else if b == '/' { slash = true }
+        else if b == '.' {
+            after_dot = true
+            current = 0
+        } else if b == '0' || b == '#' || b == '?' {
+            numeric = true
+            if after_dot {
+                current += 1
+                places = std.num.max(places, current)
+            }
+        } else if lower.matches_at(at, "am/pm") {
+            time = true
+            at += 5
+            continue
+        } else if lower.matches_at(at, "a/p") {
+            time = true
+            at += 3
+            continue
+        } else if b == 'y' || b == 'Y' || b == 'd' || b == 'D' { date = true }
+        else if b == 'h' || b == 'H' || b == 's' || b == 'S' { time = true }
+        else if b == 'm' || b == 'M' { month = true }
+        at += 1
+    }
+    if unsupported { return .General }
+    if percent { return .Percent }
+    if date || time || month {
+        if date && time { return .Datetime }
+        if date { return .Date }
+        if time { return .Time }
+        if colon { return .Time }
+        return .Date
+    }
+    if money && numeric { return .Money }
+    if numeric {
+        if slash { return .General }
+        return if places == 0 { .Integer } else { .Decimal }
+    }
+    .General
 }

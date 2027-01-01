@@ -148,7 +148,8 @@ test "Every style has its own record in the stylesheet" {
     let source = "A1@header Hello\nB1@input: \"\"\nA2@total.money =12+1"
     let records = xlsx_part(source, "xl/styles.xml")?
     assert records.contains("cellXfs count=\"40\"") && records.contains("numFmtId=\"164\" fontId=\"2\" fillId=\"3\"")
-    assert read_stylesheet(records)?.len() == 40
+    let intake = refusing()
+    assert read_stylesheet(records, mut intake)?.len() == 40
     let sheet = first_sheet(source)?
     assert sheet.contains("<c r=\"A1\" s=\"8\" t=\"inlineStr\">") && sheet.contains("<c r=\"B1\" s=\"32\"/>")
     assert sheet.contains("<c r=\"A2\" s=\"20\" t=\"n\"><f>12+1</f><v>13</v>")
@@ -168,7 +169,9 @@ test "Every tone and format survives in every file" {
 }
 
 test "Unknown number formats become general and dollar formats are known in every spelling" {
-    let styles = read_stylesheet("<styleSheet><numFmts><numFmt numFmtId='164' formatCode='0.00 kg'/></numFmts><cellXfs><xf numFmtId='164'/><xf numFmtId='10'/></cellXfs></styleSheet>")?
+    let intake = salvaging()
+    let xml = "<styleSheet><numFmts><numFmt numFmtId='164' formatCode='@'/></numFmts><cellXfs><xf numFmtId='164'/><xf numFmtId='10'/></cellXfs></styleSheet>"
+    let styles = read_stylesheet(xml, mut intake)?
     assert styles[0].format == .General && styles[1].format == .Percent
     let codes: Map<str, str> = Map.new()
     for code in ["$$#,##0.00", "\\$$#,##0.00", "\"$$\"#,##0.00"] {
@@ -177,6 +180,38 @@ test "Unknown number formats become general and dollar formats are known in ever
     }
     codes.insert("165", "\\€#,##0.00")
     assert format_of("165", codes) == .General
+}
+
+test "Number formats keep their kind and unknown ones are reported" {
+    let codes: Map<str, str> = Map.new()
+    let cases = [
+        ("dd.mm.yyyy", Format.Date), ("d mmmm yyyy", Format.Date), ("dd/mm/yy", Format.Date)
+        ("[$-418]d mmmm yyyy", Format.Date), ("mmm yy", Format.Date), ("yyyy-mm-dd", Format.Date), ("mm-dd-yy", Format.Date)
+        ("dd.mm.yyyy hh:mm", Format.Datetime), ("hh:mm", Format.Time)
+        ("0%", Format.Percent), ("0.0%", Format.Percent), ("0.00%", Format.Percent)
+        ("0.00", Format.Decimal), ("0.000", Format.Decimal), ("0.00 \"m²\"", Format.Decimal)
+        ("#,##0.00 \"lei\"", Format.Decimal), ("#,##0", Format.Integer)
+        ("$$#,##0.00", Format.Money), ("\"$$\"#,##0.00", Format.Money)
+    ]
+    for (code, format) in cases {
+        codes.insert("164", code.clone())
+        assert format_of("164", codes) == format
+    }
+    for id in ["2", "9", "14", "22", "46"] {
+        assert format_of(id, Map.new<str, str>()) != .General
+    }
+    assert format_of("12", Map.new<str, str>()) == .General
+    let xml = "<styleSheet><numFmts><numFmt numFmtId='164' formatCode='0.00 kg'/></numFmts><cellXfs><xf numFmtId='164'/></cellXfs></styleSheet>"
+    let intake = refusing()
+    let styles = read_stylesheet(xml, mut intake)?
+    assert styles[0].format == .Decimal && intake.losses.is_empty()
+    let (book, losses) = Book.salvage(.Xlsx, packed([
+        ("xl/_rels/workbook.xml.rels", links_with("${link_entry("a", "worksheet", "s.xml")}${link_entry("st", "styles", "styles.xml")}"))
+        ("xl/workbook.xml", "<workbook><sheets><sheet name='Data' r:id='a'/></sheets></workbook>")
+        ("xl/styles.xml", "<styleSheet><numFmts><numFmt numFmtId='164' formatCode='@'/></numFmts><cellXfs><xf numFmtId='164'/></cellXfs></styleSheet>")
+        ("xl/s.xml", "<worksheet><sheetData><row><c r='A1' s='0'><v>4</v></c></row></sheetData></worksheet>")
+    ])?)?
+    assert book.source("A1")? == "4" && [loss.to_text() for loss in losses] == ["the number format '@': left out"]
 }
 
 test "ISO dates in cells become dates that survive a round trip" {
