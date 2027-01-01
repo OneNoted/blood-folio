@@ -8,6 +8,12 @@ struct Links {
 
 fn Book.take_xlsx(bytes: [u8], mut intake: Intake) -> Book fails { Error } {
     let package = Package.open(bytes)?
+    for entry in package.archive.entries() {
+        if entry.path.starts_with("xl/comments") || entry.path.starts_with("xl/threadedComments/") {
+            intake.note("comments")
+            break
+        }
+    }
     let links = read_links(package.part("xl/_rels/workbook.xml.rels")?, mut intake)?
     let book = Book { sheets: [], names: [] }
     let paths = book.read_workbook(package.part("xl/workbook.xml")?, links, mut intake)?
@@ -71,6 +77,9 @@ fn Book.read_workbook(mut book: Book, text: str, links: Links, mut intake: Intak
                 }
                 if paths.contains(path) { fail damaged("xl/workbook.xml", "two sheets share $path") }
                 book.add_sheet(from_office(reader.word("name")?)?)?
+                let state = reader.word("state")?
+                if state == "hidden" { book.sheets[book.sheets.len() - 1].visibility = .Hidden }
+                else if state == "veryHidden" { book.sheets[book.sheets.len() - 1].visibility = .VeryHidden }
                 paths.push(path)
             }
             "/workbook/definedNames/definedName" => book.read_defined_name(mut reader, mut intake)?,
@@ -148,6 +157,8 @@ fn Book.read_sheet(
     let reader = XmlReader.new(text)
     let shared: Map<str, SharedFormula> = Map.new()
     let has_data = false
+    let hidden_rows = false
+    let hidden_columns = false
     let last = Point { column: 0, row: 0 }
     loop {
         let event = reader.next()?
@@ -155,8 +166,18 @@ fn Book.read_sheet(
         if !(event is .Start(_)) { continue }
         match reader.path {
             "/worksheet/sheetData" => has_data = true,
-            "/worksheet/cols/col" => book.sheets[tab].read_column(reader)?,
+            "/worksheet/cols/col" => {
+                if is_true(reader.word("hidden")?) && !hidden_columns {
+                    hidden_columns = true
+                    intake.mention(book.sheets[tab].name.clone(), "hidden columns")
+                }
+                book.sheets[tab].read_column(reader)?
+            }
             "/worksheet/sheetData/row" => {
+                if is_true(reader.word("hidden")?) && !hidden_rows {
+                    hidden_rows = true
+                    intake.mention(book.sheets[tab].name.clone(), "hidden rows")
+                }
                 let row = reader.word("r")?
                 last = Point { column: 0, row: if row.is_empty() { last.row + 1 } else { std.num.min(whole_from(row)?, ROWS) } }
             }
@@ -175,6 +196,23 @@ fn Book.read_sheet(
             "/worksheet/dataValidations/dataValidation" => book.sheets[tab].read_validation(mut reader, mut intake)?,
             "/worksheet/extLst/ext/x14:dataValidations/x14:dataValidation" =>
                 intake.lose(.Some(book.sheets[tab].name.clone()), .LeftOut, .Unsupported("a list of choices taken from cells"))?,
+            "/worksheet/hyperlinks/hyperlink" => {
+                let area = "${sheet_prefix(book.sheets[tab].name)}${reader.word("ref")?}"
+                intake.mention(area, "hyperlinks")
+            }
+            "/worksheet/autoFilter" => intake.mention(book.sheets[tab].name.clone(), "an autofilter"),
+            "/worksheet/conditionalFormatting" => {
+                let area = "${sheet_prefix(book.sheets[tab].name)}${reader.word("sqref")?}"
+                intake.mention(area, "conditional formatting")
+            }
+            "/worksheet/sheetViews/sheetView/pane" => {
+                let state = reader.word("state")?
+                let x = reader.word("xSplit")?
+                let y = reader.word("ySplit")?
+                if state == "frozen" || state == "frozenSplit" || (x != "" && x != "0") || (y != "" && y != "0") {
+                    intake.mention(book.sheets[tab].name.clone(), "frozen panes")
+                }
+            }
             "/worksheet/mergeCells/mergeCell" => {
                 let area = "${sheet_prefix(book.sheets[tab].name)}${reader.word("ref")?}"
                 intake.mention(area, "merging of cells")
@@ -185,6 +223,8 @@ fn Book.read_sheet(
     }
     if !has_data { fail damaged(book.sheets[tab].name, "the sheet has no data part") }
 }
+
+priv fn is_true(text: str) -> bool { text == "1" || text == "true" }
 
 priv fn Sheet.read_column(mut sheet: Sheet, reader: XmlReader) fails { Error } {
     let custom = reader.word("customWidth")?

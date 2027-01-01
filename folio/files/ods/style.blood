@@ -89,21 +89,22 @@ fn OdsStyles.dress(styles: OdsStyles, style: Style, name: str) -> Style {
     }
 }
 
-fn OdsStyles.read(mut styles: OdsStyles, mut reader: XmlReader, element: str) fails { Error } {
+fn OdsStyles.read(mut styles: OdsStyles, mut reader: XmlReader, element: str, mut intake: Intake) fails { Error } {
     if element == "style:style" || (element.starts_with("number:") && element.ends_with("-style")) {
         let name = reader.word("style:name")?
         styles.count += 1
         if styles.count > 4096 { fail .Limit { what: "styles in a file", most: 4096 } }
-        if element == "style:style" { styles.read_style(mut reader, name)? }
+        if element == "style:style" { styles.read_style(mut reader, name, mut intake)? }
         else if read_ods_format(mut reader, element)? is .Some(format) { styles.formats.insert(name, format) }
     }
 }
 
-priv fn OdsStyles.read_style(mut styles: OdsStyles, mut reader: XmlReader, name: str) fails { Error } {
+priv fn OdsStyles.read_style(mut styles: OdsStyles, mut reader: XmlReader, name: str, mut intake: Intake) fails { Error } {
     if reader.attribute("style:data-style-name")? is .Some(format) { styles.format_names.insert(name.clone(), format) }
     loop {
         match reader.next()? {
             .End("style:style") | .Done => return,
+            .Start("style:map") => intake.note("conditional formatting"),
             .Start("style:table-column-properties") => {
                 if characters_of(reader.word("style:column-width")?) is .Some(width) { styles.widths.insert(name.clone(), width) }
             }

@@ -94,7 +94,7 @@ If you came to read [Blood](https://blood-lang.org), start with [settle.blood](f
 
 ## Limits
 
-- Files keep values, formulas, names, number formats, column widths and input rules. Charts, comments, macros and most colours are lost, so keep the original. See [Files](docs/files.md).
+- Files keep values, formulas, names, number formats, column widths, input rules and hidden sheets. Charts, comments, macros, hidden rows and columns, hyperlinks, autofilters, conditional formatting and most colours are lost, so keep the original. See [Files](docs/files.md).
 - No merged cells, pivot tables or array formulas, and no TODAY or INDIRECT. The editor opens such a file with the last results in those cells. `folio` refuses it unless you add `--partial`.
 - At most 100,000 cells and 16 MB in a workbook.
 - Files are checked against LibreOffice, not against Excel.

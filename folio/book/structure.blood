@@ -65,7 +65,7 @@ fn Book.reshape(mut book: Book, text: str, axis: Axis, insert: bool) fails { Err
 }
 
 priv fn Shift.sheet(s: Shift, sheet: Sheet) -> Sheet fails { Error } {
-    let next = Sheet { name: sheet.name.clone() }
+    let next = Sheet { name: sheet.name.clone(), visibility: sheet.visibility }
     for width in sheet.widths {
         let column = if s.axis is .Columns { s.index(width.column) ?? continue } else { width.column }
         if column > COLUMNS { fail .WouldDiscard("the width of ${column_name(width.column)}") }
@@ -126,6 +126,7 @@ fn Book.duplicate_sheet(mut book: Book, sheet: str, name: str) fails { Error } {
     let next = book.clone()
     next.add_sheet(name)?
     let copy = next.sheets.len() - 1
+    next.sheets[copy].visibility = book.sheets[tab].visibility
     next.sheets[copy].widths = book.sheets[tab].widths.clone()
     next.sheets[copy].rules = book.sheets[tab].rules.clone()
     for cell in book.cells {

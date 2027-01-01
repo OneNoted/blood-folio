@@ -16,8 +16,12 @@ pub struct Book {
     calculated: u64 = 0
 }
 
+@derive(Copy, Eq)
+pub enum Visibility { Visible, Hidden, VeryHidden }
+
 pub struct Sheet {
     pub name: str
+    pub visibility: Visibility = .Visible
     pub widths: Vec<Width> = []
     pub rules: Vec<Rule> = []
 }

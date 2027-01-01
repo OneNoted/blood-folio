@@ -4,14 +4,34 @@ fn Book.take_ods(bytes: [u8], mut intake: Intake) -> Book fails { Error } {
     let package = Package.open(bytes)?
     if package.part("mimetype")?.trim() != ODS_TYPE { fail .Unsupported("a package that is not an OpenDocument spreadsheet") }
     let shared = if package.has("styles.xml") { package.part("styles.xml")? } else { "" }
+    if intake.mode is .Salvage && package.has("settings.xml") { read_ods_settings(package.part("settings.xml")?, mut intake)? }
     read_ods(package.part("content.xml")?, shared, mut intake)?
+}
+
+priv fn read_ods_settings(text: str, mut intake: Intake) fails { Error } {
+    let reader = XmlReader.new(text)
+    let frozen = false
+    loop {
+        let event = reader.next()?
+        if event is .Done {
+            if frozen { intake.note("frozen panes") }
+            return
+        }
+        if event is .Start("config:config-item") {
+            let name = reader.word("config:name")?
+            if name == "HorizontalSplitMode" || name == "VerticalSplitMode" {
+                let mode = reader.rest_of_text()?.trim()
+                if !mode.is_empty() && mode != "0" { frozen = true }
+            }
+        }
+    }
 }
 
 fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error } {
     let styles = OdsStyles {}
     if !shared.is_empty() {
         let reader = XmlReader.new(shared)
-        while reader.next_start()? is .Some(element) { styles.read(mut reader, element)? }
+        while reader.next_start()? is .Some(element) { styles.read(mut reader, element, mut intake)? }
     }
     let reader = XmlReader.new(content)
     let book = Book { sheets: [], names: [] }
@@ -21,7 +41,9 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
             "table:table" => {
                 let name = reader.word("table:name")?
                 book.add_sheet(name)?
-                let table = OdsTable { tab: book.sheets.len() - 1 }
+                let tab = book.sheets.len() - 1
+                if reader.word("table:display")? == "false" { book.sheets[tab].visibility = .Hidden }
+                let table = OdsTable { tab }
                 table.read(mut book, mut reader, styles, mut budget, mut intake) catch { cause => fail cause.within(name) }
             }
             "table:content-validation" => {
@@ -42,7 +64,11 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                 intake.lose(.None, .LeftOut, .Unsupported("the name '${reader.word("table:name")?}' for an expression"))?
             }
             "table:null-date" => if reader.word("table:date-value")? != "1899-12-30" { fail .Unsupported("dates counted from another day") },
-            _ => styles.read(mut reader, element)?,
+            "table:database-range" => {
+                let buttons = reader.word("table:display-filter-buttons")?
+                if buttons == "true" || buttons == "1" { intake.note("an autofilter") }
+            }
+            _ => styles.read(mut reader, element, mut intake)?,
         }
     }
     if book.sheets.is_empty() { fail damaged("content.xml", "no sheets") }
@@ -72,6 +98,8 @@ priv struct OdsTable {
     columns: u64 = 0
     column_styles: Vec<(u64, str)> = []
     rule_names: Vec<str> = []
+    hidden_rows: bool = false
+    hidden_columns: bool = false
 }
 
 priv struct RuleRun { name: str, left: u64, right: u64 }
@@ -90,8 +118,17 @@ priv fn OdsTable.read(
         match reader.next()? {
             .End("table:table") => return,
             .Done => fail damaged("content.xml", "a table never ends"),
-            .Start("table:table-column") => t.read_column(mut book.sheets[t.tab], reader, styles)?,
+            .Start("table:table-column") => {
+                let sheet_name = book.sheets[t.tab].name.clone()
+                t.read_column(mut book.sheets[t.tab], reader, styles, sheet_name, mut intake)?
+            }
             .Start("table:table-row") => {
+                let visibility = reader.word("table:visibility")?
+                let display = reader.word("table:display")?
+                if (visibility == "collapse" || visibility == "filter" || display == "false") && !t.hidden_rows {
+                    t.hidden_rows = true
+                    intake.mention(book.sheets[t.tab].name.clone(), "hidden rows")
+                }
                 let repeat = reader.count("table:number-rows-repeated", ROWS)?
                 if t.row + repeat - 1 > ROWS { fail .OffGrid("row ${t.row + repeat - 1}") }
                 t.row_style = reader.word("table:default-cell-style-name")?
@@ -111,7 +148,15 @@ priv fn OdsTable.read(
     }
 }
 
-priv fn OdsTable.read_column(mut t: OdsTable, mut sheet: Sheet, reader: XmlReader, styles: OdsStyles) fails { Error } {
+priv fn OdsTable.read_column(
+    mut t: OdsTable, mut sheet: Sheet, reader: XmlReader, styles: OdsStyles, sheet_name: str, mut intake: Intake,
+) fails { Error } {
+    let visibility = reader.word("table:visibility")?
+    let display = reader.word("table:display")?
+    if (visibility == "collapse" || visibility == "filter" || display == "false") && !t.hidden_columns {
+        t.hidden_columns = true
+        intake.mention(sheet_name, "hidden columns")
+    }
     let count = reader.count("table:number-columns-repeated", COLUMNS)?
     let last = t.columns + count
     if last > COLUMNS { fail .OffGrid("column $last") }
@@ -148,6 +193,9 @@ priv fn OdsTable.read_row(
         let rule = reader.word("table:content-validation-name")?
         let style = reader.word("table:style-name")?
         let at = Point { column, row: t.row }
+        if !reader.word("table:conditional-format")?.is_empty() {
+            intake.mention(book.place_name(Place { tab: t.tab, at }), "conditional formatting")
+        }
         let cell = book.read_ods_cell(mut reader, Place { tab: t.tab, at }, mut intake) catch { cause => fail cause.within(at.name()) }
         let single_ruled = !rule.is_empty() && count == 1 && repeat == 1
         let named = !style.is_empty()
@@ -216,7 +264,8 @@ fn Book.read_ods_cell(book: Book, mut reader: XmlReader, place: Place, mut intak
     }
     let formula = reader.ods_formula()?
     let typed = try reader.ods_value(kind)
-    let text = reader.paragraphs()?
+    let label = book.place_name(place)
+    let text = reader.paragraphs(mut intake, label)?
     let shown = if text.is_empty() && kind != "string" { "" } else { literal_input(text) }
     let cell = match formula {
         .Some(formula) => intake.cell(book, place, formula, (typed.ok() ?? .None) ?? shown)?,
@@ -249,7 +298,7 @@ priv fn XmlReader.ods_value(r: XmlReader, kind: str) -> Option<str> fails { Erro
     }
 }
 
-priv fn XmlReader.paragraphs(mut r: XmlReader) -> str fails { Error } {
+priv fn XmlReader.paragraphs(mut r: XmlReader, mut intake: Intake, place: str) -> str fails { Error } {
     let depth = r.names.len()
     let text = ""
     let count: u64 = 0
@@ -264,6 +313,8 @@ priv fn XmlReader.paragraphs(mut r: XmlReader) -> str fails { Error } {
                 count += 1
                 inside = true
             }
+            .Start("office:annotation") => intake.mention(place, "comments"),
+            .Start("text:a") => intake.mention(place, "hyperlinks"),
             .Text(part) => if inside { text.push(part) },
             .Start("text:tab") => if inside { text.push("\t") },
             .Start("text:line-break") => if inside { text.push("\n") },

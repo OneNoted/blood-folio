@@ -16,8 +16,8 @@ The last command prints 594. Formulas stay formulas on the way.
 
 | | |
 | --- | --- |
-| Kept | Values, formulas, sheet order, named ranges, column widths, number, money, percent, date and time formats, the colours of Folio's own cell styles, and rules for inputs |
-| Lost | Charts, comments, pictures, macros, frozen panes, hidden rows, other colours and fonts, and print areas |
+| Kept | Values, formulas, sheet order, hidden sheets, named ranges, column widths, number, money, percent, date and time formats, the colours of Folio's own cell styles, and rules for inputs |
+| Lost | Charts, comments, pictures, macros, frozen panes, hidden rows and columns, hyperlinks, autofilters, conditional formatting, other colours and fonts, and print areas |
 | Unknown | Array formulas, links to other workbooks, names for anything but one fixed range, drop-down lists filled from cells, rules other than "between", and number formats other than a number, percent, money, date or time |
 
 Merged cells come apart, with the text in the first one.
@@ -39,7 +39,7 @@ folio: examples/workshops.xlsx: the function TODAY(): 1 cell keeps its last resu
 780
 ```
 
-A cell that keeps its last result is a plain value from then on and does not change with the others. The editor always opens files this way and shows the list.
+A cell that keeps its last result is a plain value from then on and does not change with the others. The editor always opens files this way and shows the list. The list also names hidden rows and columns, comments, hyperlinks, autofilters, conditional formatting and frozen panes when it finds them.
 
 Without `--partial`, a function that Folio does not have opens as `#NAME?` and keeps its formula, but the workbook cannot be saved as `.xlsx` or `.ods` until it is gone. The same is true for `#CYCLE!`. Workbooks that count dates from 1904, damaged files and files with a password are refused in both ways.
 
