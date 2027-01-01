@@ -57,6 +57,17 @@ test "An OpenDocument file with parts beyond Folio opens with the last results a
     assert refusal is .Err(error) && error.message().contains("merged cells")
 }
 
+test "Damaged Calc rules are left out with a list of what is missing" {
+    let rules = "<table:content-validation table:name=\"v\" table:condition=\"of:cell-content-is-in-list(&quot;A&quot;;&quot;&quot;)\"/><table:content-validation table:name=\"w\" table:condition=\"of:cell-content-is-whole-number() and cell-content-is-between(10;2)\"/>"
+    let rows = "<table:table-row><table:table-cell table:content-validation-name=\"v\"/><table:table-cell table:content-validation-name=\"w\"/></table:table-row>"
+    let file = calc_file(rules, rows, "")?
+    let (book, losses) = Book.salvage(.Ods, file)?
+    assert book.sheets[0].rules.is_empty() && losses.len() == 2
+    assert losses[0].what == "expected choices separated by commas, without quotes or spaces around them"
+    assert losses[1].what.starts_with("expected a lower bound")
+    assert (try Book.from_file(.Ods, file)) is .Err(.Expected { .. })
+}
+
 test "Hidden rows, columns and rich sheet parts are listed in Excel files" {
     let sheet = "<sheetViews><sheetView><pane ySplit='1' state='frozen'/></sheetView></sheetViews><cols><col min='1' max='1' hidden='1'/></cols><sheetData><row r='1' hidden='1'><c r='A1'><v>1</v></c></row></sheetData><hyperlinks><hyperlink ref='A1' r:id='h'/></hyperlinks><autoFilter ref='A1:B2'/><conditionalFormatting sqref='A1:B2'><cfRule type='expression' priority='1'/></conditionalFormatting><drawing/>"
     let file = packed([

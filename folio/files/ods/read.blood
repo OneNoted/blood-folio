@@ -72,14 +72,17 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                     }
                 }
                 let source: Option<RuleSource> = if condition.is_empty() { .None } else {
-                    let check = match try Check.from_ods(condition) {
-                        .Ok(check) => check
+                    match try Check.from_ods(condition) {
+                        .Ok(check) => .Some(RuleSource { check, settings })
                         .Err(cause) => match cause {
-                            .Unsupported(_) => Check.Unchecked(.Ods { condition: condition.clone() })
-                            other => fail other,
+                            .Unsupported(_) => .Some(RuleSource { check: Check.Unchecked(.Ods { condition: condition.clone() }), settings })
+                            other => {
+                                let _ = intake.lose(.None, .LeftOut, other)?
+                                let gone: Option<RuleSource> = .None
+                                gone
+                            }
                         }
                     }
-                    .Some(RuleSource { check, settings })
                 }
                 styles.rules.insert(name, source)
             }
