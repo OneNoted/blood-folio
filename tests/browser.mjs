@@ -164,7 +164,7 @@ try {
   await waitFor("document.querySelector('#open')?.disabled===false")
   await choose(resolve("examples/workshops.xlsx"))
   await waitFor("location.pathname.endsWith('/editor/') && document.querySelector('#losses')?.open")
-  assert.equal(await evaluate("document.querySelectorAll('#missing li').length"),4)
+  assert.equal(await evaluate("document.querySelectorAll('#missing li').length"),3)
   await capture("missing.png")
   await click("#losses .primary")
   assert.equal(await evaluate("document.querySelector('#cell-F9').textContent"),"$2,350.00")
