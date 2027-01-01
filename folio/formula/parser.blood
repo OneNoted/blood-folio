@@ -141,7 +141,7 @@ priv fn Parser.primary(mut p: Parser, depth: u64) -> NodeId fails { Error } {
         }
         .Word => if p.next.token is .Open && is_call_name(text) { p.call(text, depth)? } else { p.reference(text, lexeme)? },
         .Text => p.add(.Text(text[1..text.len() - 1].clone().replace("\"\"", "\"")), [])?,
-        .Fault => p.add(.Fault(Fault.from_name(text) ?? Fault.Value), [])?,
+        .Fault(fault) => p.add(.Fault(fault), [])?,
         .Number => {
             let number = std.num.parse_f64(text) ?? fail syntax("a number", lexeme.start)
             p.add(if number.is_finite() { .Number(number) } else { .Fault(.Number) }, [])?

@@ -145,6 +145,25 @@ test "The order of questions does not change the answers" {
     assert first == last && first[0] == "34" && first[7] == "#CYCLE!"
 }
 
+test "Deleted sheet and cell references open as #REF! and survive every file" {
+    let b = Book.from_text("A1 =#REF!+1\nB1 =SUM(Data!#REF!)\nC1 =Data!#REF!\nD1 =#REF!A1+1")?
+    let cells = ["A1", "B1", "C1", "D1"]
+    for cell in cells { assert b.text(cell)? == "#REF!" }
+    let sources = [b.source(cell)? for cell in cells]
+    assert sources == ["=#REF!+1", "=SUM(Data!#REF!)", "=Data!#REF!", "=#REF!A1+1"]
+    let audit = b.audit(0)
+    assert audit.errors == 4 && audit.issues.len() == 4
+    for issue in audit.issues { assert issue.notes.contains("A cell this formula used was deleted") }
+    let text = b.to_text()?
+    let copy = Book.from_text(text)?
+    assert [copy.source(cell)? for cell in cells] == sources
+    for kind in [FileKind.Xlsx, .Ods] {
+        let back = Book.from_file(kind, b.to_file(kind)?)?
+        assert back.to_text()? == text
+        for cell in cells { assert back.text(cell)? == "#REF!" }
+    }
+}
+
 test "Empty arguments act as blanks and survive every file" {
     let b = Book.from_text("[Data]\nA1 1\nB1 10\nA2 3\nB2 30\nA3 5\nB3 50\nC1 =IF(1,,2)\nC2 =IFERROR(1/0,)\nC3 =VLOOKUP(3,A1:B3,2,)\nC4 =IF(,1,2)\nC5 =CONCAT(\"a\",)\nC6 =ROUND(1.6,)\nC7 =VLOOKUP(4,A1:B3,2,)")?
     let results = [b.text("C$row")? for row in 1..=7u64]
