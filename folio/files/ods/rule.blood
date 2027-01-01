@@ -42,7 +42,7 @@ priv fn choices_from_ods(text: str) -> Check fails { Error } {
         let choice = text[at + 1..end - 1].clone()
         if choice.contains(",") { fail .Unsupported("the choice '$choice' with a comma") }
         choices.push(choice)
-        if end == text.len() { return Check.from_choices(std.text.join(choices, ","))? }
+        if end == text.len() { return Check.from_file_choices(std.text.join(choices, ","))? }
         if text.byte(end) != ';' { fail syntax("a semicolon between choices", end) }
         at = end + 1
     }

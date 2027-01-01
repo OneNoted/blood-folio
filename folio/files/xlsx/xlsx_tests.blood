@@ -167,8 +167,14 @@ test "Lists of choices are read as Excel and Calc write them, but not from cells
     assert b.sheets[0].rules.len() == 2
     let calc = book_with_rule("operator='between' sqref='B2:B20' type='list'", "<formula1>&quot;Gallery,Library,Café &amp; shop&quot;</formula1><formula2>0</formula2>")?
     assert calc.run("rules")? == "Sheet1!B2:B20 list Gallery,Library,Café & shop\n"
-    assert (try book_with_rule("type='list' sqref='A1'", "<formula1>'Names'!A1:A4</formula1>")) is .Err(.Unsupported(_))
-    assert (try book_with_rule("type='list' sqref='A1'", "<formula1>\"A,B\"</formula1><formula2>Other!A1</formula2>")) is .Err(.Unsupported(_))
+    assert (try book_with_rule("type='list' sqref='A1'", "<formula1>'Names'!A1:A4</formula1>")) is .Err(.In { place: "Sheet1!A1", .. })
+    assert (try book_with_rule("type='list' sqref='A1'", "<formula1>\"A,B\"</formula1><formula2>Other!A1</formula2>")) is .Err(.In { place: "Sheet1!A1", .. })
+}
+
+test "A list of choices ignores a repeated choice in a file" {
+    let b = book_with_rule("type='list' sqref='A1'", "<formula1>\"Ground,First,First\"</formula1>")?
+    assert b.run("rules")? == "Sheet1!A1 list Ground,First\n"
+    assert (try Book.from_text("@validate A1:A2 list Ground,First,First")) is .Err(.In { place: "line 1", .. })
 }
 
 test "Every style has its own record in the stylesheet" {
