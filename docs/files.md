@@ -1,6 +1,6 @@
 # Files
 
-Folio reads and writes `.xlsx`, `.ods`, `.csv`, `.tsv` and its own `.folio`. The ending decides.
+Folio reads and writes `.xlsx`, `.ods`, `.csv`, `.tsv` and its own `.folio`. The ending decides. `.xlsm` workbooks and `.xltx` templates open like `.xlsx`, and save as `.xlsx` without macros.
 
 ```sh
 folio convert examples/market.folio market.ods
