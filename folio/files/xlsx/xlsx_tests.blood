@@ -168,6 +168,16 @@ test "Every tone and format survives in every file" {
     assert Book.from_ods(b.to_ods()?)?.to_text()? == b.to_text()?
 }
 
+test "Merged cells are refused without --partial and listed with it" {
+    let sheet = "<worksheet><sheetData><row><c r='A1'><v>1</v></c></row></sheetData><mergeCells><mergeCell ref='A1:B1'/></mergeCells></worksheet>"
+    assert (try book_of_sheet(sheet)) is .Err(.In { place: "Sheet1!A1:B1", .. })
+    let intake = salvaging()
+    let b = Book.new()
+    let budget: u64 = MAX_BYTES
+    b.read_sheet(0, sheet, SheetSources { strings: [], styles: [] }, mut budget, mut intake)?
+    assert intake.losses.len() == 1 && intake.losses[0].what == "merging of cells"
+}
+
 test "Hidden sheets keep their state in Excel and OpenDocument files" {
     let b = Book.from_text("[Open]\nA1 1\n[Secret]\nA1 2\n[Deep]\nA1 3")?
     b.sheets[1].visibility = .Hidden
