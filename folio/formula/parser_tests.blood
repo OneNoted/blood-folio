@@ -24,7 +24,7 @@ test "Syntax errors say what was expected and where" {
     assert (try Formula.from_str("=1 2")) is .Err(.Syntax { at: 3, .. })
     assert (try Formula.from_str("=((5)")) is .Err(.Syntax { expected: "a closing parenthesis", at: 5 })
     assert (try Formula.from_str("=\"open")) is .Err(.Syntax { expected: "a closing quote", at: 6 })
-    for source in ["=1e+", "=a1:", "=a1+", "=IF(1,)", "=1|0", "='open!C2", "=.", "=€"] {
+    for source in ["=1e+", "=a1:", "=a1+", "=1|0", "='open!C2", "=.", "=€"] {
         assert (try Formula.from_str(source)) is .Err(.Syntax { .. })
     }
 }

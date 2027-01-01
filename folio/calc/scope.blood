@@ -58,6 +58,7 @@ fn Scope.value(s: Scope, id: NodeId) -> Value fails { Fault, Stop } {
     s.probe.work.set(Work { nodes: work.nodes + 1, ..work })
     defer s.note_operation(id)
     match s.formula.node(id) {
+        .Blank => .Blank,
         .Number(number) => .Number(number),
         .Text(text) => .Text(text.clone()),
         .Logical(flag) => .Logical(flag),
@@ -87,7 +88,7 @@ fn Scope.value(s: Scope, id: NodeId) -> Value fails { Fault, Stop } {
 
 priv fn Scope.note_operation(s: Scope, id: NodeId) {
     match s.formula.node(id) {
-        .Number(_) | .Text(_) | .Logical(_) | .Range(_) | .Name(_) => (),
+        .Blank | .Number(_) | .Text(_) | .Logical(_) | .Range(_) | .Name(_) => (),
         _ => s.probe.note(.Applied(id)),
     }
 }

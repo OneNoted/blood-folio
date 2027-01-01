@@ -124,7 +124,7 @@ priv fn Node.operation(node: Node) -> str {
         .Call { function, .. } => "${function.name()}()",
         .UnknownCall(name) => "$name()",
         .Fault(fault) => fault.name(),
-        .Number(_) | .Text(_) | .Logical(_) | .Range(_) | .Name(_) => "read",
+        .Blank | .Number(_) | .Text(_) | .Logical(_) | .Range(_) | .Name(_) => "read",
     }
 }
 
