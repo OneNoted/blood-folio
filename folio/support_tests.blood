@@ -13,6 +13,8 @@ fn Book.from_xlsx(bytes: [u8]) -> Book fails { Error } { Book.from_file(.Xlsx, b
 
 fn Book.from_ods(bytes: [u8]) -> Book fails { Error } { Book.from_file(.Ods, bytes)? }
 
+fn Book.from_table(table: Table, reading: Reading) -> Book fails { Error } { Book.from_table_with(table, reading, '.')? }
+
 priv fn refusing() -> Intake { Intake { mode: .Refuse } }
 
 priv fn salvaging() -> Intake { Intake { mode: .Salvage } }

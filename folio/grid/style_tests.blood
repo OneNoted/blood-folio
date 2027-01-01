@@ -81,7 +81,12 @@ test "Dates and times written in workbook text are serials in cells that show th
     assert b.source("C1")? == "46386" && b.number("D1")? == 46387.0
     assert b.number("E1")? == Date.from_str("2028-02-29")?.to_serial()?.to_f64()
     assert b.to_text()?.contains("A1@date 46386")
-    assert (try Book.from_text("A1@date 2026-02-30")) is .Err(.In { place: "line 1", .. })
+    let text = Book.from_text("B1 1")?
+    let _ = text.run("set A1 2026-02-30\nset A2 2026-12-30\nstyle A1:A2 date")?
+    assert text.kind("A1")? == .Text && text.kind("A2")? == .Text
+    let copy = Book.from_text(text.to_text()?)?
+    assert copy.text("A1")? == "2026-02-30" && copy.text("A2")? == "2026-12-30" && copy.kind("A2")? == .Text
+    assert Book.from_text(copy.to_text()?)?.to_text()? == copy.to_text()?
 }
 
 test "ISO dates and times become serials in cells that show them" {

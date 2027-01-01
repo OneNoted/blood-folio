@@ -44,16 +44,10 @@ priv fn read_book_with(path: str, partial: bool, separator: Option<str>, decimal
         for loss in losses { std.sys.Stdio.eprintln("folio: $path: ${loss.to_text()}") }
         return book
     }
-    if separator is .None && decimal is .None {
-        return folio.Book.from_file(kind, bytes) catch {
-            error => {
-                let is_partly_readable = (try folio.Book.salvage(kind, bytes)).is_ok()
-                fail if is_partly_readable { Fault.Refused { file: path.clone(), error } } else { Fault.In { file: path.clone(), error } }
-            }
-        }
-    }
-    folio.Book.from_file_with(kind, bytes, options) catch {
-        error => {
+    let read = if table { try folio.Book.from_file_with(kind, bytes, options) } else { try folio.Book.from_file(kind, bytes) }
+    match move read {
+        .Ok(book) => book,
+        .Err(error) => {
             let is_partly_readable = (try folio.Book.salvage_with(kind, bytes, options)).is_ok()
             fail if is_partly_readable { Fault.Refused { file: path.clone(), error } } else { Fault.In { file: path.clone(), error } }
         }

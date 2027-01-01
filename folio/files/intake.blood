@@ -65,16 +65,7 @@ priv fn Book.taken_in(kind: FileKind, bytes: [u8], mut intake: Intake, options: 
         .Xlsx => Book.take_xlsx(bytes, mut intake)?,
         .Ods => Book.take_ods(bytes, mut intake)?,
         .Folio => Book.from_text(text_from(bytes)?)?,
-        .Csv => if options.decimal == '.' {
-            Book.from_table(Table.from_text(text_from(bytes)?, options.separator)?, .Auto)?
-        } else {
-            Book.from_table_with(Table.from_text(text_from(bytes)?, options.separator)?, .Auto, options.decimal)?
-        },
-        .Tsv => if options.decimal == '.' {
-            Book.from_table(Table.from_text(text_from(bytes)?, options.separator)?, .Auto)?
-        } else {
-            Book.from_table_with(Table.from_text(text_from(bytes)?, options.separator)?, .Auto, options.decimal)?
-        },
+        .Csv | .Tsv => Book.from_table_with(Table.from_text(text_from(bytes)?, options.separator)?, .Auto, options.decimal)?,
     }
 }
 
