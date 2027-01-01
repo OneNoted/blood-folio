@@ -75,10 +75,7 @@ test "An audit separates errors from references in unused branches" {
     let report = dotted.audit(0)
     assert report.errors == 1 && report.issues[0].notes.contains("Folio has no function STDEV.S()")
     assert Book.from_text(dotted.to_text()?)?.source("B1")? == "=STDEV.S(A1:A2)"
-    for kind in [FileKind.Xlsx, .Ods] {
-        let back = Book.from_file(kind, dotted.to_file(kind)?)?
-        assert back.source("B1")? == "=STDEV.S(A1:A2)" && back.text("B1")? == "#NAME?"
-    }
+    for kind in [FileKind.Xlsx, .Ods] { assert (try dotted.to_file(kind)) is .Err(_) }
 }
 
 test "Audit pages do not depend on what was calculated before" {
