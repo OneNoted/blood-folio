@@ -37,10 +37,9 @@ pub fn Book.audit(book: Book, skip: u64) -> Audit {
         audit.checked += 1
         if cell.formula.is_some() { audit.formulas += 1 }
         let notes = fresh.notes(cell)
-        if stored.get_view(cell.place.key()) is .Some(extra) {
-            for note in extra {
-                if !notes.contains(note) { notes.push(note.clone()) }
-            }
+        if stored.get_view(cell.place.key()) is .Some(note) {
+            let warning = "This number is stored as text: $note"
+            if !notes.contains(warning) { notes.push(warning) }
         }
         if notes.is_empty() { continue }
         let failed = cell.result.is_err()
@@ -88,45 +87,86 @@ priv fn Book.note(book: Book, node: Node) -> Option<str> {
     }
 }
 
-priv struct SumUse {
-    range: Range
-    note: str
+priv const TILE: u64 = 32
+priv const TILE_COLUMNS: u64 = COLUMNS / TILE
+priv const TILE_ROWS: u64 = ROWS / TILE
+
+priv struct Pending {
+    cells: Map<u64, Place>
+    tiles: Map<u64, Vec<Place>>
+    warnings: Map<u64, str>
 }
 
-priv fn Book.stored_text_warnings(book: Book) -> Map<u64, Vec<str>> {
-    let uses: Vec<SumUse> = []
+priv fn Pending.take(mut pending: Pending, key: u64, note: str) -> bool {
+    if pending.cells.remove(key) is .None { return false }
+    pending.warnings.insert(key, note.clone())
+    true
+}
+
+priv fn Pending.mark_range(mut pending: Pending, range: Range, note: str) {
+    if pending.cells.is_empty() { return }
+    let block = range.block
+    let first_column = (block.left - 1) / TILE
+    let last_column = (block.right - 1) / TILE
+    let first_row = (block.top - 1) / TILE
+    let last_row = (block.bottom - 1) / TILE
+    let tiles_used = (last_row - first_row + 1) * (last_column - first_column + 1)
+    if tiles_used > pending.cells.len() {
+        let found: Vec<u64> = []
+        pending.cells.for_each { key, place => if range.contains(place) { found.push(key) } }
+        for key in found { let _ = pending.take(key, note) }
+        return
+    }
+    for row in first_row..=last_row {
+        for column in first_column..=last_column {
+            let id = (range.tab * TILE_ROWS + row) * TILE_COLUMNS + column
+            let .Some(places) = pending.tiles.remove(id) else { continue }
+            let kept: Vec<Place> = []
+            for place in places {
+                let key = place.key()
+                if !pending.cells.contains(key) { continue }
+                if range.contains(place) { let _ = pending.take(key, note) } else { kept.push(place) }
+            }
+            if !kept.is_empty() { pending.tiles.insert(id, kept) }
+        }
+    }
+}
+
+priv fn tile_id(place: Place) -> u64 {
+    ((place.tab * TILE_ROWS + (place.at.row - 1) / TILE) * TILE_COLUMNS) + (place.at.column - 1) / TILE
+}
+
+priv fn Book.stored_text_warnings(book: Book) -> Map<u64, str> {
+    let pending = Pending { cells: Map.new(), tiles: Map.new(), warnings: Map.new() }
     for cell in book.cells {
+        if !cell.is_kept() { continue }
+        let .Ok(.Text(text)) = cell.result else { continue }
+        if !reads_as_number(text) { continue }
+        pending.cells.insert(cell.place.key(), cell.place)
+        pending.tiles.push_entry(tile_id(cell.place), cell.place)
+    }
+    for slot in book.in_order() {
+        let cell = book.cells[slot]
         let .Some(formula) = cell.formula else { continue }
         for node in formula.nodes {
             let .Call { function, arguments } = node else { continue }
             if !(function is .Sum | .Average | .Min | .Max | .SumIf) { continue }
-            let prefix = "${function.name()} in ${book.place_name(cell.place)} leaves it out"
+            let note = "${function.name()} in ${book.place_name(cell.place)} leaves it out"
             if function is .SumIf {
                 let id = if arguments.len() == 3 { arguments[2] } else if arguments.len() > 0 { arguments[0] } else { continue }
                 if book.argument_range(formula, cell.place.tab, id) is .Some(range) {
-                    uses.push(SumUse { range, note: prefix })
+                    pending.mark_range(range, note)
                 }
             } else {
                 for id in arguments {
                     if book.argument_range(formula, cell.place.tab, id) is .Some(range) {
-                        uses.push(SumUse { range, note: prefix.clone() })
+                        pending.mark_range(range, note)
                     }
                 }
             }
         }
     }
-    let warnings: Map<u64, Vec<str>> = Map.new()
-    for cell in book.cells {
-        if !cell.is_kept() { continue }
-        let .Ok(.Text(text)) = cell.result else { continue }
-        if !reads_as_number(text) { continue }
-        for use in uses {
-            if use.range.contains(cell.place) {
-                warnings.push_entry(cell.place.key(), "This number is stored as text: ${use.note}")
-            }
-        }
-    }
-    warnings
+    pending.warnings
 }
 
 priv fn Book.argument_range(book: Book, formula: Formula, tab: u64, id: NodeId) -> Option<Range> {
