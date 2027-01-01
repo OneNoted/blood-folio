@@ -43,6 +43,8 @@ test "Every file format keeps linked formulas" {
 
 test "File endings are recognised in any case" {
     assert FileKind.of_path("Mixed.XlSX") is .Some(.Xlsx) && FileKind.of_path("source.xlsx.folio") is .Some(.Folio)
+    assert FileKind.of_path("Book.XLSM") is .Some(.Xlsx) && FileKind.of_path("Sheet.xltx") is .Some(.Xlsx)
+    assert FileKind.of_output_path("Book.xlsm").is_none() && FileKind.of_output_path("Mixed.XlSX") is .Some(.Xlsx)
     assert FileKind.of_path("Data.ods.old").is_none() && FileKind.of_path("folder.d/file").is_none()
 }
 

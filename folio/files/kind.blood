@@ -5,8 +5,18 @@ namespace folio
 pub enum FileKind { Folio, Xlsx, Ods, Csv, Tsv }
 
 pub fn FileKind.of_path(path: str) -> Option<FileKind> {
+    let ending = path_ending(path) ?? return .None
+    if ending == "xlsm" || ending == "xltx" || ending == "xltm" { return .Some(.Xlsx) }
+    FileKind.from_name(ending)
+}
+
+pub fn FileKind.of_output_path(path: str) -> Option<FileKind> {
+    FileKind.from_name(path_ending(path) ?? return .None)
+}
+
+priv fn path_ending(path: str) -> Option<str> {
     let dot = path.rfind(".") ?? return .None
-    FileKind.from_name(path[dot + 1..].clone().ascii_lower_str())
+    .Some(path[dot + 1..].clone().ascii_lower_str())
 }
 
 pub fn Book.to_file(mut book: Book, kind: FileKind) -> Vec<u8> fails { Error } {

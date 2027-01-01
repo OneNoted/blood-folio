@@ -55,6 +55,22 @@ test "a workbook from Excel is refused with a way in, and opens with a list of w
     }
 }
 
+test "macro-enabled workbooks open like xlsx and unknown endings are refused" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("shop.folio", SHOP)?
+        assert call(["convert", "shop.folio", "book.xlsx"])?.code == 0
+        let bytes = std.sys.Fs.read("book.xlsx")?
+        for name in ["book.xlsm", "book.xltx"] {
+            std.sys.Fs.write(name, bytes)?
+            assert call(["get", name.clone(), "Order!B2"])?.out == "105\n"
+        }
+        assert call(["convert", "shop.folio", "out.xlsm"])?.code == 2
+        std.sys.write_text("report.docx", "hello")?
+        let unknown = call(["get", "report.docx", "A1"])?
+        assert unknown.code == 2 && unknown.err == "folio: report.docx: unknown ending, expected .folio, .xlsx, .ods, .csv or .tsv\n"
+    }
+}
+
 test "a script changes a copy and leaves the file it read alone" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.write_text("shop.folio", SHOP)?

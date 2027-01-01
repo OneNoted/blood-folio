@@ -27,7 +27,11 @@ priv fn read_text(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
 }
 
 priv fn read_book(path: str, partial: bool) -> folio.Book needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
-    let kind = folio.FileKind.of_path(path) ?? .Folio
+    let kind: folio.FileKind = if path == "-" {
+        .Folio
+    } else {
+        folio.FileKind.of_path(path) ?? fail Fault.Usage("$path: unknown ending, expected .folio, .xlsx, .ods, .csv or .tsv")
+    }
     let bytes = read_file(path)?
     if partial {
         let (book, losses) = folio.Book.salvage(kind, bytes) catch { error => fail Fault.In { file: path.clone(), error } }
@@ -49,7 +53,7 @@ priv fn read_table(path: str) -> folio.Table needs { std.sys.Fs, std.sys.Stdio }
 }
 
 priv fn write_book(move book: folio.Book, path: str) needs { std.sys.Fs } fails { Fault, folio.Error, std.sys.IoError } {
-    let kind = folio.FileKind.of_path(path) ?? fail Fault.Usage("$path needs an ending: .folio, .xlsx, .ods or .csv")
+    let kind = folio.FileKind.of_output_path(path) ?? fail Fault.Usage("$path needs an ending: .folio, .xlsx, .ods or .csv")
     let bytes = book.to_file(kind)?
     if (try std.sys.Fs.stat(path)).is_ok() { replace_file(std.sys.Fs.resolve(path)?, bytes)? } else { write_file(path, bytes, NEW_FILE)? }
 }
