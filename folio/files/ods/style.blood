@@ -77,12 +77,17 @@ priv fn Markup.ods_units(mut m: Markup, units: [str], separator: str) {
     }
 }
 
+struct RuleSource {
+    check: Check
+    settings: RuleSettings
+}
+
 struct OdsStyles {
     tones: Map<str, Tone> = Map.new<str, Tone>()
     format_names: Map<str, str> = Map.new<str, str>()
     formats: Map<str, Format> = Map.new<str, Format>()
     widths: Map<str, u64> = Map.new<str, u64>()
-    rules: Map<str, Option<Check>> = Map.new<str, Option<Check>>()
+    rules: Map<str, Option<RuleSource>> = Map.new<str, Option<RuleSource>>()
     hidden_tables: Map<str, bool> = Map.new<str, bool>()
     count: u64 = 0
 }

@@ -132,6 +132,8 @@ priv fn Measure.excel_name(measure: Measure) -> str {
     }
 }
 
+priv fn flag_text(flag: bool) -> str { if flag { "1" } else { "0" } }
+
 priv fn Markup.excel_rules(mut m: Markup, rules: [Rule]) {
     if rules.is_empty() { return }
     m.open("dataValidations", [("count", "${rules.len()}")])
@@ -140,8 +142,19 @@ priv fn Markup.excel_rules(mut m: Markup, rules: [Rule]) {
             .List(choices) => ("list", "", ["\"${std.text.join(choices, ",")}\""]),
             .Between { measure, low, high } => (measure.excel_name(), "between", [number_text(low), number_text(high)]),
         }
+        let settings = rule.settings
         m.open("dataValidation", [
-            ("type", kind), ("operator", operator), ("showErrorMessage", "1"), ("allowBlank", "1"), ("sqref", rule.block.name()),
+            ("type", kind), ("operator", operator)
+            ("showErrorMessage", flag_text(settings.show_error_message))
+            ("showInputMessage", flag_text(settings.show_input_message))
+            ("allowBlank", flag_text(settings.allow_blank))
+            ("showDropDown", flag_text(settings.hide_dropdown))
+            ("errorStyle", settings.error_style.as_text())
+            ("errorTitle", settings.error_title.clone())
+            ("error", settings.error.clone())
+            ("promptTitle", settings.prompt_title.clone())
+            ("prompt", settings.prompt.clone())
+            ("sqref", rule.block.name()),
         ])
         for i in 0..formulas.len() { m.element("formula${i + 1}", [], formulas[i]) }
         m.close("dataValidation")

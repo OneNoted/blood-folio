@@ -74,7 +74,7 @@ priv fn Shift.sheet(s: Shift, sheet: Sheet) -> Sheet fails { Error } {
     for rule in sheet.rules {
         let last = rule.block.stop().along(s.axis)
         if s.insert && last >= s.first && last + s.count > s.axis.limit() { fail .WouldDiscard("the rule for ${rule.block.name()}") }
-        if s.block(rule.block) is .Some(block) { next.rules.push(Rule { block, check: rule.check.clone() }) }
+        if s.block(rule.block) is .Some(block) { next.rules.push(Rule { block, check: rule.check.clone(), settings: rule.settings.clone() }) }
     }
     next
 }

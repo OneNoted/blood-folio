@@ -187,6 +187,22 @@ test "A list of choices ignores spaces around its entries in a file" {
     assert (try Book.from_text("@validate A1 list Yes, No")) is .Err(.In { place: "line 1", .. })
 }
 
+test "Excel rule settings survive a round trip" {
+    let attributes = "type='whole' operator='between' showErrorMessage='1' showInputMessage='1' allowBlank='0' showDropDown='1' errorStyle='warning' errorTitle='Floors' error='Usually 1 to 10' promptTitle='Floors' prompt='Number of floors' sqref='A1'"
+    let b = book_with_rule(attributes, "<formula1>1</formula1><formula2>10</formula2>")?
+    let settings = b.sheets[0].rules[0].settings
+    assert !settings.allow_blank && settings.show_input_message && settings.show_error_message && settings.hide_dropdown
+    assert settings.error_style is .Warning && settings.error_title == "Floors" && settings.error == "Usually 1 to 10"
+    assert settings.prompt_title == "Floors" && settings.prompt == "Number of floors"
+    let xml = Package.open(b.to_xlsx()?)?.part("xl/worksheets/sheet1.xml")?
+    for attribute in [
+        "showErrorMessage=\"1\"", "showInputMessage=\"1\"", "allowBlank=\"0\"", "showDropDown=\"1\"", "errorStyle=\"warning\"",
+        "errorTitle=\"Floors\"", "error=\"Usually 1 to 10\"", "promptTitle=\"Floors\"", "prompt=\"Number of floors\"",
+    ] { assert xml.contains(attribute) }
+    assert Book.from_xlsx(b.to_xlsx()?)?.to_text()? == b.to_text()?
+    assert (try book_with_rule("type='whole' allowBlank='maybe' sqref='A1'", "<formula1>1</formula1><formula2>2</formula2>")) is .Err(.In { place: "Sheet1!A1", .. })
+}
+
 test "Every style has its own record in the stylesheet" {
     let source = "A1@header Hello\nB1@input: \"\"\nA2@total.money =12+1"
     let records = xlsx_part(source, "xl/styles.xml")?
