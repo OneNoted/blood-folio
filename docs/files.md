@@ -18,7 +18,7 @@ The last command prints 594. Formulas stay formulas on the way.
 | --- | --- |
 | Kept | Values, formulas, sheet order, named ranges, column widths, number, money, percent, date and time formats, the colours of Folio's own cell styles, and rules for inputs |
 | Lost | Charts, comments, pictures, macros, frozen panes, hidden rows, other colours and fonts, and print areas |
-| Unknown | Array formulas, links to other workbooks, names for anything but one fixed range, drop-down lists filled from cells, and rules other than "between" |
+| Unknown | Array formulas, links to other workbooks, names for anything but one fixed range, drop-down lists filled from cells, rules other than "between", and number formats other than a number, percent, money, date or time |
 
 Merged cells come apart, with the text in the first one.
 

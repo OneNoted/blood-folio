@@ -13,7 +13,7 @@ fn Book.take_xlsx(bytes: [u8], mut intake: Intake) -> Book fails { Error } {
     let paths = book.read_workbook(package.part("xl/workbook.xml")?, links, mut intake)?
     let sources = SheetSources {
         strings: if links.strings is .Some(path) { read_strings(package.part(path)?)? } else { [] }
-        styles: if links.styles is .Some(path) { read_stylesheet(package.part(path)?)? } else { [] }
+        styles: if links.styles is .Some(path) { read_stylesheet(package.part(path)?, mut intake)? } else { [] }
     }
     let budget: u64 = MAX_BYTES
     for tab in 0..paths.len() { book.read_sheet(tab, package.part(paths[tab])?, sources, mut budget, mut intake)? }
