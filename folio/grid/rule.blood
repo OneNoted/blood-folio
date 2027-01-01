@@ -240,6 +240,7 @@ priv fn date_text(serial: f64) -> str {
 }
 
 fn Check.accepts(check: Check, result: Result<Value, Fault>) -> bool {
+    if check is .Unchecked(_) { return true }
     let .Ok(value) = result else { return false }
     if value is .Blank { return true }
     match check {

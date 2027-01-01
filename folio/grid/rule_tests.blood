@@ -152,6 +152,17 @@ test "Rules Folio cannot check survive the text format" {
     assert copy.sheets[1].rules[0].check is .Unchecked(.Ods { condition: "of:cell-content-is-in-list([$$Lists.$$A$$1:.$$A$$9])" })
 }
 
+test "Unchecked rules allow error results" {
+    let b = Book.from_text("A1 1")?
+    b.sheets[0].rules.push(Rule {
+        block: Block { left: 1, top: 1, right: 1, bottom: 1 }
+        check: .Unchecked(.Excel { kind: "list", operator: "", first: "Lists!$$A$$1", second: "" })
+        settings: RuleSettings {}
+    })
+    let _ = b.set("A1", "=1/0")?
+    assert b.kind("A1")? == .Error && b.audit(0).warnings == 0
+}
+
 test "An insertion cannot silently cut off a rule" {
     let b = Book.from_text("@validate A1:A1048576 integer 0 1")?
     assert (try b.run("insert-rows A9")) is .Err(.In { .. })
