@@ -21,6 +21,11 @@ test "COUNTIF tests text wildcards, comparison operators, booleans and blanks" {
     assert b.set("C1", "15")?.stale == 1 && b.number("B5")? == 2.0
 }
 
+test "Conditions read ISO dates as dates" {
+    let b = Book.from_text("A1@date 46023\nA2@date 46200\nA3@date 46386\nB1 100\nB2 200\nB3 400\nC1 =SUMIF(A1:A3,\">=2026-06-01\",B1:B3)\nC2 =COUNTIF(A1:A3,\"2026-12-30\")\nC3 =SUMIF(A1:A3,\">=\"&DATE(2026,6,1),B1:B3)\nC4 =COUNTIF(A1:A3,\"<>2026-12-30\")\nC5 =COUNTIF(A1:A3,\"<2026-06-01\")\nC6 =COUNTIF(A1:A3,\"2026-02-30\")")?
+    assert b.to_csv(.Some("C1:C6"))? == "600\r\n1\r\n600\r\n2\r\n1\r\n0\r\n"
+}
+
 test "COUNTIF errors retain their causes" {
     assert shown("COUNTIF(A1:A3,0)")? == "#CYCLE!"
     assert shown("COUNTIF(Missing!A1:A2,0)")? == "#REF!"

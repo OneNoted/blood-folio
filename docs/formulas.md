@@ -37,7 +37,7 @@ The `0` in MATCH and FALSE in VLOOKUP ask for an exact match. TRUE takes the las
 =AVERAGEIF(D2:D9,">="&D2,G2:G9)
 ```
 
-In a condition `*` stands for any text, `?` for one character, and `~` before either takes it literally. Capital and small letters count as the same. All ranges must have the same shape.
+In a condition `*` stands for any text, `?` for one character, and `~` before either takes it literally. Capital and small letters count as the same. All ranges must have the same shape. A date in a condition is written as `2026-06-01`, as in `=SUMIF(A1:A9,">=2026-06-01",B1:B9)`; other date forms are read as text.
 
 ## Dates and working days
 

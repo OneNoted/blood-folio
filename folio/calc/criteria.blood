@@ -79,6 +79,9 @@ fn Criterion.from_value(value: Value) -> Criterion {
             break
         }
     }
+    if serial_date(rest) is .Some(day) {
+        return Criterion { operator, target: .Number(day.to_f64()), pattern: .None }
+    }
     match Value.from_input(rest) {
         .Ok(.Number(number)) => Criterion { operator, target: .Number(number), pattern: .None },
         .Ok(.Logical(flag)) => Criterion { operator, target: .Logical(flag), pattern: .None },
@@ -86,6 +89,17 @@ fn Criterion.from_value(value: Value) -> Criterion {
             let wild = operator is .Equal | .NotEqual && has_wildcard(rest)
             Criterion { operator, target: .Text(rest.upper()), pattern: if wild { .Some(Pattern.from_str(rest.upper())) } else { .None } }
         }
+    }
+}
+
+priv fn serial_date(text: str) -> Option<u64> {
+    let date = match (try Date.from_str(text.trim())) {
+        .Ok(date) => date,
+        .Err(_) => return .None,
+    }
+    match (try date.to_serial()) {
+        .Ok(day) => .Some(day),
+        .Err(_) => .None,
     }
 }
 
