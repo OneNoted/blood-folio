@@ -72,7 +72,12 @@ priv fn Book.taken_in(kind: FileKind, bytes: [u8], mut intake: Intake, options: 
 priv fn text_from(bytes: [u8]) -> str fails { Error } { std.bytes.to_str(bytes) ?? fail .Unreadable("not UTF-8 text") }
 
 fn Intake.lose(mut intake: Intake, place: Option<str>, fate: Fate, move cause: Error) fails { Error } {
-    if intake.mode is .Refuse { fail cause }
+    if intake.mode is .Refuse {
+        match place.clone() {
+            .Some(at) => fail cause.within(at),
+            .None => fail cause,
+        }
+    }
     let what = match cause {
         .Syntax { .. } => "a formula Folio cannot read",
         .NotAReference(_) | .OffGrid(_) | .BadSheetName(_) if fate is .LastResult => "a formula Folio cannot read",

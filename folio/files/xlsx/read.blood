@@ -374,7 +374,7 @@ fn check_from_excel(kind: str, operator: str, bounds: (str, str)) -> Check fails
             if choices.len() < 2 || !choices.starts_with("\"") || !choices.ends_with("\"") || !(extra == "" || extra == "0") {
                 fail .Unsupported("a list of choices taken from cells")
             }
-            Check.from_choices(choices[1..choices.len() - 1].clone())?
+            Check.from_file_choices(choices[1..choices.len() - 1].clone())?
         }
         "whole" => read_bounds(.Integer, bounds)?,
         "decimal" => read_bounds(.Decimal, bounds)?,

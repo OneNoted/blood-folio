@@ -60,6 +60,24 @@ fn Check.from_choices(text: str) -> Check fails { Error } {
     .List(choices)
 }
 
+fn Check.from_file_choices(text: str) -> Check fails { Error } {
+    if utf16_len(text) > LONGEST_CHOICES { fail .Limit { what: "characters in a list of choices", most: LONGEST_CHOICES } }
+    let raw = text.split(",")
+    let choices: Vec<str> = []
+    for i in 0..raw.len() {
+        let choice = raw[i].clone()
+        if choice.is_empty() || choice.trim_view() != choice || choice.contains("\"") || has_control(choice) {
+            fail expected("choices separated by commas, without quotes or spaces around them", choice)
+        }
+        let repeated = false
+        for earlier in choices.view_of() {
+            if earlier.upper() == choice.upper() { repeated = true }
+        }
+        if !repeated { choices.push(choice) }
+    }
+    .List(choices)
+}
+
 pub fn Check.to_str(check: Check) -> str {
     match check {
         .List(choices) => "list ${std.text.join(choices, ",")}",
