@@ -73,7 +73,7 @@ priv fn Markup.ods_rules(mut m: Markup, book: Book) fails { Error } {
             m.open("table:content-validation", [
                 ("table:name", rule_name(tab, i)), ("table:condition", rule.check.to_ods()?),
                 ("table:allow-empty-cell", ods_flag_text(settings.allow_blank)),
-                ("table:base-cell-address", origin.to_ods()), ("table:display-list", if rule.check is .List(_) { "unsorted" } else { "" }),
+                ("table:base-cell-address", origin.to_ods()), ("table:display-list", if settings.hide_dropdown { "none" } else if rule.check is .List(_) { "unsorted" } else { "" }),
             ])
             m.open("table:error-message", [
                 ("table:display", ods_flag_text(settings.show_error_message)), ("table:title", settings.error_title.clone()),
