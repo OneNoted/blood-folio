@@ -38,7 +38,7 @@ pub fn Value.from_input(input: str) -> Result<Value, Fault> {
 pub fn Value.to_text(v: Value) -> str {
     match v {
         .Blank => "",
-        .Number(number) => number_text(number),
+        .Number(number) => number_text(rounded_number(number)),
         .Text(text) => text.clone(),
         .Logical(true) => "TRUE",
         .Logical(false) => "FALSE",
@@ -47,6 +47,7 @@ pub fn Value.to_text(v: Value) -> str {
 
 pub fn result_text(result: Result<Value, Fault>) -> str {
     match result {
+        .Ok(.Number(number)) => number_text(number),
         .Ok(value) => value.to_text(),
         .Err(fault) => fault.name(),
     }

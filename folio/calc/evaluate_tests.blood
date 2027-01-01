@@ -155,9 +155,11 @@ test "Only digits make a number out of text" {
 }
 
 test "Small numbers keep their zeros and large ones get an exponent" {
-    for number in ["0.00001", "-0.00002", "0.000000001", "0.0000000015", "0.00009270418095752575"] {
+    for number in ["0.00001", "-0.00002", "0.000000001", "0.0000000015"] {
         assert shown(number)? == number && shown("$number&\"\"")? == number
     }
+    assert shown("0.00009270418095752575")? == "0.00009270418095752575"
+    assert shown("0.00009270418095752575&\"\"")? == "0.0000927041809575258"
     assert shown("1.5/10^10")? == "1.5E-10" && shown("10^15")? == "1000000000000000" && shown("-10^16")? == "1E+16"
 }
 

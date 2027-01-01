@@ -17,6 +17,14 @@ test "Unicode case conversion maps individual scalars and EXACT is case-sensitiv
     assert shown("EXACT(NA(),FALSE)")? == "#N/A"
 }
 
+test "Numbers become text with the 15 digits a cell shows" {
+    let b = Book.from_text("A1 10.1\nA2 20.2\nA3 =A1+A2\nB2 =\"Total: \"&A3\nB3 =LEN(0.1+0.2)\nB4 =CONCATENATE(A3)\nB5 =TEXTJOIN(\"\",TRUE,A3)")?
+    assert b.text("B2")? == "Total: 30.3" && b.text("B3")? == "3"
+    assert b.text("B4")? == "30.3" && b.text("B5")? == "30.3"
+    assert b.text("A3")? == "30.299999999999997" && b.label("A3")? == "30.3"
+    assert shown("=\"Total: \"&0.1+0.2")? == "Total: 0.3"
+}
+
 test "VALUE reads percentages and decimals without treating strings as formulas" {
     assert solved("VALUE(\"  12.5% \")")? == 0.125
     assert solved("VALUE(\"1.9e2\")")? == 190.0
