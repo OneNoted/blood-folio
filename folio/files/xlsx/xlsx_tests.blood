@@ -227,6 +227,14 @@ test "A rule over several ranges keeps checking the cells beside each of them" {
     assert corner.run("rules")? == "Sheet1!B1 raw custom B1>0\nSheet1!A2 raw custom A2>0\n"
 }
 
+test "A hidden drop-down arrow stays hidden in every file" {
+    let b = book_with_rule("type='list' sqref='A1' showDropDown='1'", "<formula1>\"Yes,No\"</formula1>")?
+    let calc = Book.from_ods(b.to_ods()?)?
+    let back = Book.from_xlsx(calc.to_xlsx()?)?
+    assert b.sheets[0].rules[0].settings.hide_dropdown && calc.sheets[0].rules[0].settings.hide_dropdown && back.sheets[0].rules[0].settings.hide_dropdown
+    assert Package.open(b.to_ods()?)?.part("content.xml")?.contains("table:display-list=\"none\"")
+}
+
 test "Messages of a rule keep line breaks and text that looks like an escape" {
     let b = book_with_rule("type='whole' sqref='A1' error='One_x000a_Two' prompt='a_x005F_x000D_b'", "<formula1>1</formula1><formula2>2</formula2>")?
     assert b.sheets[0].rules[0].settings.error == "One\nTwo" && b.sheets[0].rules[0].settings.prompt == "a_x000D_b"
