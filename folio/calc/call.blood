@@ -50,18 +50,18 @@ fn Call.size(c: Call, index: u64, least: u64, default: u64) -> u64 fails { Fault
 
 fn Call.date(c: Call, index: u64) -> u64 fails { Fault, Stop } { date_of(c.value(index)?)? }
 
-fn Call.range(c: Call, index: u64) -> Range fails { Fault } {
+fn Call.range(c: Call, index: u64) -> Range fails { Fault, Stop } {
     let range = c.scope.book.trimmed(c.scope.range(c.arguments[index])?)
     if range.block.len() > MAX_READS { fail .Limit }
     range
 }
 
-fn Call.beyond(c: Call, index: u64) -> u64 fails { Fault } {
+fn Call.beyond(c: Call, index: u64) -> u64 fails { Fault, Stop } {
     let range = c.scope.reference(c.arguments[index])? ?? return 0
     range.block.len() - c.scope.book.trimmed(range).block.len()
 }
 
-fn Call.block(c: Call, index: u64) -> Block fails { Fault } { c.scope.range(c.arguments[index])?.block }
+fn Call.block(c: Call, index: u64) -> Block fails { Fault, Stop } { c.scope.range(c.arguments[index])?.block }
 
 fn Call.each<E>(
     c: Call, from: u64, to: u64, visit: (Result<Value, Fault>, Source) -> () fails E,
