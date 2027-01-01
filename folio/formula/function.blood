@@ -207,7 +207,7 @@ priv const DIRECTORY: [Signature; 133] = [
     row("VLOOKUP", "key, range, column, [approximate]", 3, 4, "Search down the first column. Use FALSE for exact matches.", "2,A1:B4,2,FALSE"),
     row("WEEKDAY", "date, [mode]", 1, 2, "Number weekdays. Mode 2 starts with Monday as 1.", "DATE(2028,2,29),2"),
     row("WORKDAY", "start, days, [holidays]", 2, 3, "Move by business days.", "DATE(2028,2,1),4"),
-    dated(.Excel2019, "XLOOKUP", "key, search range, result range, [if missing]", 3, 4, "Find a key in one range and return the entry beside it in another.", "2,A1:A4,B1:B4"),
+    dated(.Excel2019, "XLOOKUP", "key, search range, result range, [if missing], [match mode], [search mode]", 3, 6, "Find a key in one range and return the entry beside it in another.", "2,A1:A4,B1:B4"),
     dated(.Excel2013, "XOR", "condition, …", 1, MANY, "Test whether an odd number of inputs is true.", "TRUE,FALSE"),
     row("YEAR", "date", 1, 1, "Extract the calendar year.", "DATE(2028,2,29)")
 ]

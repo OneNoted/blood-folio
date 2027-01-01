@@ -49,16 +49,85 @@ fn Call.table_entry(c: Call, fields: Axis) -> Value fails { Fault, Stop } {
     c.scope.read(table.along(fields, field).cell(index), 0)?
 }
 
+@derive(Copy)
+enum Looking { Exact, Smaller, Larger, Wildcard }
+
 fn Call.looked_up(c: Call) -> Value fails { Fault, Stop } {
     let wanted = c.value(0)?
     let line = c.range(1)?
     let results = c.range(2)?
     if results.block.len() != line.block.len() { fail Fault.Value }
-    let index = c.find(wanted, line, .Exact) catch {
+    let match_mode = c.number_or(4, 0.0)?
+    let looking: Looking = if match_mode == 0.0 {
+        .Exact
+    } else if match_mode == -1.0 {
+        .Smaller
+    } else if match_mode == 1.0 {
+        .Larger
+    } else if match_mode == 2.0 {
+        .Wildcard
+    } else {
+        fail Fault.Value
+    }
+    let search_mode = c.number_or(5, 1.0)?
+    let backward = if search_mode == 1.0 || search_mode == 2.0 {
+        false
+    } else if search_mode == -1.0 || search_mode == -2.0 {
+        true
+    } else {
+        fail Fault.Value
+    }
+    let index = c.find_looked(wanted, line, looking, backward) catch {
         Fault.Missing => return if c.has(3) { c.value(3)? } else { fail Fault.Missing },
         _ => ?,
     }
     c.scope.read(results.cell(index), 0)?
+}
+
+priv fn Call.find_looked(c: Call, wanted: Value, line: Range, looking: Looking, backward: bool) -> u64 fails { Fault, Stop } {
+    if line.block.width() > 1 && line.block.height() > 1 { fail Fault.Missing }
+    let pattern: Option<Pattern> = match wanted {
+        .Text(text) if looking is .Wildcard && has_wildcard(text) => .Some(Pattern.from_str(text.upper())),
+        _ => .None,
+    }
+    let count = line.block.len()
+    let best: Option<u64> = .None
+    let best_value: Option<Value> = .None
+    for step in 0..count {
+        let index = if backward { count - 1 - step } else { step }
+        let .Ok(entry) = c.scope.peek(line, index)? else { continue }
+        if entry is .Blank || !(wanted is .Blank) && entry.rank() != wanted.rank() { continue }
+        if pattern is .Some(wild) {
+            if wild.matches(entry.to_text().upper())? { return index }
+            continue
+        }
+        let order = entry.compare(wanted)
+        if order is .Equal { return index }
+        match looking {
+            .Smaller if order is .Less => {
+                let closer = match best_value {
+                    .None => true,
+                    .Some(current) => entry.compare(current) is .Greater,
+                }
+                if closer {
+                    best = .Some(index)
+                    best_value = .Some(entry.clone())
+                }
+            }
+            .Larger if order is .Greater => {
+                let closer = match best_value {
+                    .None => true,
+                    .Some(current) => entry.compare(current) is .Less,
+                }
+                if closer {
+                    best = .Some(index)
+                    best_value = .Some(entry.clone())
+                }
+            }
+            _ => (),
+        }
+    }
+    best ?? fail Fault.Missing
 }
 
 priv fn Call.find(c: Call, wanted: Value, line: Range, matching: Matching) -> u64 fails { Fault, Stop } {
