@@ -49,7 +49,7 @@ Folio calculates a file itself and does not trust stored results. `mise run libr
 
 ## CSV and TSV
 
-Files are UTF-8, separated by commas or tabs. Numbers, percentages, dates, times, TRUE and FALSE are recognised. Dates and times are written as Folio shows them, such as `2026-12-30`, `10:15:00` or `2026-12-30 10:15:00`, and reading that exact form gives a date again; `2026-12` and `1-2` stay text. `007`, numbers with more than 15 digits and cells that start with `=` stay text.
+Files are UTF-8, separated by commas or tabs. `--separator ';'` and `--decimal ','` read tables with semicolons and decimal commas ([Command line and scripts](scripts.md#tables-in-and-out)). Numbers, percentages, dates, times, TRUE and FALSE are recognised. Dates and times are written as Folio shows them, such as `2026-12-30`, `10:15:00` or `2026-12-30 10:15:00`, and reading that exact form gives a date again; `2026-12` and `1-2` stay text. `007`, numbers with more than 15 digits and cells that start with `=` stay text.
 
 A saved table holds the results of the first sheet. If you open a CSV of untrusted text in another program, that program may take a cell that starts with `=` for a formula.
 

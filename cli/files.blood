@@ -27,28 +27,85 @@ priv fn read_text(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
 }
 
 priv fn read_book(path: str, partial: bool) -> folio.Book needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
+    read_book_with(path, partial, .None, .None)?
+}
+
+priv fn read_book_with(path: str, partial: bool, separator: Option<str>, decimal: Option<str>) -> folio.Book needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
     let name = path[(path.rfind("/") ?? 0)..]
     let kind = folio.FileKind.of_path(path) ?? if name.contains(".") {
         fail Fault.Usage("$path: unknown ending, expected .folio, .xlsx, .ods, .csv or .tsv")
     } else { folio.FileKind.Folio }
+    let table = kind is .Csv | .Tsv
+    let options = if table { table_options(path, separator, decimal)? } else { folio.TableOptions { separator: ',', decimal: '.' } }
     let bytes = read_file(path)?
+    if table { hint_separator(path, bytes, options.separator) }
     if partial {
-        let (book, losses) = folio.Book.salvage(kind, bytes) catch { error => fail Fault.In { file: path.clone(), error } }
+        let (book, losses) = folio.Book.salvage_with(kind, bytes, options) catch { error => fail Fault.In { file: path.clone(), error } }
         for loss in losses { std.sys.Stdio.eprintln("folio: $path: ${loss.to_text()}") }
         return book
     }
-    folio.Book.from_file(kind, bytes) catch {
+    if separator is .None && decimal is .None {
+        return folio.Book.from_file(kind, bytes) catch {
+            error => {
+                let is_partly_readable = (try folio.Book.salvage(kind, bytes)).is_ok()
+                fail if is_partly_readable { Fault.Refused { file: path.clone(), error } } else { Fault.In { file: path.clone(), error } }
+            }
+        }
+    }
+    folio.Book.from_file_with(kind, bytes, options) catch {
         error => {
-            let is_partly_readable = (try folio.Book.salvage(kind, bytes)).is_ok()
+            let is_partly_readable = (try folio.Book.salvage_with(kind, bytes, options)).is_ok()
             fail if is_partly_readable { Fault.Refused { file: path.clone(), error } } else { Fault.In { file: path.clone(), error } }
         }
     }
 }
 
+priv fn table_options(path: str, separator: Option<str>, decimal: Option<str>) -> folio.TableOptions fails { Fault } {
+    let fallback: u8 = if folio.FileKind.of_path(path) is .Some(.Tsv) { '\t' } else { ',' }
+    let sep = match separator {
+        .Some(word) => single_byte(word, "separator")?,
+        .None => fallback,
+    }
+    let dec = match decimal {
+        .Some(word) => single_byte(word, "decimal sign")?,
+        .None => '.',
+    }
+    if sep == dec { fail .Usage("the separator and decimal sign must be different; use --separator ';' with --decimal ','") }
+    folio.TableOptions { separator: sep, decimal: dec }
+}
+
+priv fn single_byte(word: str, what: str) -> u8 fails { Fault } {
+    if word.len() == 1 { return word.byte(0) }
+    if word == "\\t" { return '\t' }
+    fail .Usage("the $what must be one character, such as ';'")
+}
+
+priv fn hint_separator(path: str, bytes: [u8], separator: u8) needs { std.sys.Stdio } {
+    if separator == ';' { return }
+    let semicolon = false
+    let comma = false
+    let tab = false
+    for byte in bytes {
+        if byte == '\n' || byte == '\r' { break }
+        if byte == ';' { semicolon = true }
+        if byte == ',' { comma = true }
+        if byte == '\t' { tab = true }
+    }
+    if semicolon && !comma && !tab {
+        std.sys.Stdio.eprintln("folio: $path: the first line has semicolons; --separator ';' splits at them")
+    }
+}
+
 priv fn read_table(path: str) -> folio.Table needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
-    let separator: u8 = if folio.FileKind.of_path(path) is .Some(.Tsv) { '\t' } else { ',' }
-    let text = read_text(path)?
-    folio.Table.from_text(text, separator) catch { error => fail Fault.In { file: path.clone(), error } }
+    let options = table_options(path, .None, .None)?
+    read_table_with(path, options)?
+}
+
+priv fn read_table_with(path: str, options: folio.TableOptions) -> folio.Table needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
+    let bytes = read_file(path)?
+    hint_separator(path, bytes, options.separator)
+    let text = bytes.into_str() ?? fail Fault.NotText(path.clone())
+    folio.Table.from_text(text, options.separator) catch { error => fail Fault.In { file: path.clone(), error } }
 }
 
 priv fn write_book(move book: folio.Book, path: str) needs { std.sys.Fs } fails { Fault, folio.Error, std.sys.IoError } {

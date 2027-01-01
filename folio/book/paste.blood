@@ -2,6 +2,12 @@ namespace folio
 
 pub struct Table { pub rows: Vec<Vec<str>> }
 
+@derive(Copy, Eq)
+pub struct TableOptions {
+    pub separator: u8 = ','
+    pub decimal: u8 = '.'
+}
+
 @derive(Copy, Eq, std.Json, cli.Value)
 @std.Json(rename_all: "snake_case")
 pub enum Reading { Auto, Text, Formulas }
@@ -37,12 +43,20 @@ priv fn damaged_table(cause: csv.Error) -> Error {
 }
 
 pub fn Book.from_table(table: Table, reading: Reading) -> Book fails { Error } {
+    Book.from_table_with(table, reading, '.')?
+}
+
+pub fn Book.from_table_with(table: Table, reading: Reading, decimal: u8) -> Book fails { Error } {
     let book = Book.new()
-    let _ = book.paste("A1", table, reading)?
+    let _ = book.paste_with("A1", table, reading, decimal)?
     book
 }
 
 pub fn Book.paste(mut book: Book, reference: str, table: Table, reading: Reading) -> Impact fails { Error } {
+    book.paste_with(reference, table, reading, '.')?
+}
+
+pub fn Book.paste_with(mut book: Book, reference: str, table: Table, reading: Reading, decimal: u8) -> Impact fails { Error } {
     let start = book.place(reference)?
     let cells: Vec<Cell> = []
     for y in 0..table.rows.len() {
@@ -50,7 +64,7 @@ pub fn Book.paste(mut book: Book, reference: str, table: Table, reading: Reading
             let at = Point { column: start.at.column + x, row: start.at.row + y }
             if at.column > COLUMNS || at.row > ROWS { fail .OffGrid(reference.clone()) }
             let place = Place { tab: start.tab, at }
-            let (input, format) = reading.input(table.rows[y][x])
+            let (input, format) = reading.input(table.rows[y][x], decimal)
             cells.push(try {
                 let cell = Cell.parse(place, book.read_moment(place, input)?)?
                 if format is .Some(format) && plain_target(book, place) {
@@ -70,16 +84,94 @@ priv fn plain_target(book: Book, place: Place) -> bool {
     }
 }
 
-priv fn Reading.input(reading: Reading, field: str) -> (str, Option<Format>) {
+priv fn Reading.input(reading: Reading, field: str, decimal: u8) -> (str, Option<Format>) {
     match reading {
         _ if field.is_empty() => ("", .None),
-        .Formulas => (field.clone(), .None),
+        .Formulas => match decimal_number(field, decimal) {
+            .Some(input) => (input, .None),
+            .None => (field.clone(), .None),
+        },
         .Text => (literal_input(field), .None),
         .Auto => match iso_value(field) {
             .Some(pair) => (number_text(pair.0), .Some(pair.1)),
-            .None => if is_plain_input(field) { (field.clone(), .None) } else { (literal_input(field), .None) },
+            .None => if decimal != '.' { (auto_decimal_input(field, decimal), .None) } else if is_plain_input(field) { (field.clone(), .None) } else { (literal_input(field), .None) },
         },
     }
+}
+
+priv fn auto_decimal_input(field: str, decimal: u8) -> str {
+    if field.trim_view() == field && !field.starts_with("'") && !field.starts_with("=") {
+        if Value.from_input(field) is .Ok(.Logical(_)) { return field.clone() }
+        if decimal_number(field, decimal) is .Some(input) { return input }
+    }
+    literal_input(field)
+}
+
+priv fn decimal_number(field: str, decimal: u8) -> Option<str> {
+    if decimal == '.' || field.is_empty() || field.trim_view() != field || !field.is_ascii() { return .None }
+    let out = ""
+    let at: u64 = 0
+    if field.byte(0) == '-' || field.byte(0) == '+' {
+        out.push(field[..1].clone())
+        at += 1
+    }
+    if at >= field.len() { return .None }
+    let end = if field.byte(field.len() - 1) == '%' { field.len() - 1 } else { field.len() }
+    if at >= end { return .None }
+    let exp_at = exponent_at(field, at, end) ?? end
+    let dec_at: Option<u64> = .None
+    for i in at..exp_at {
+        let byte = field.byte(i)
+        if byte == decimal {
+            if dec_at.is_some() { return .None }
+            dec_at = .Some(i)
+        } else if byte != '.' && !std.text.is_ascii_digit(byte) {
+            return .None
+        }
+    }
+    let int_end = dec_at ?? exp_at
+    if at >= int_end { return .None }
+    let groups = field[at..int_end].clone().split(".")
+    for index in 0..groups.len() {
+        let group = groups[index]
+        if group.is_empty() || !is_all_digits(group) { return .None }
+        if groups.len() > 1 && (if index == 0 { group.len() > 3 } else { group.len() != 3 }) { return .None }
+        out.push(group)
+    }
+    if dec_at is .Some(frac_at) {
+        let frac = field[frac_at + 1..exp_at]
+        if !frac.is_empty() {
+            if !is_all_digits(frac) { return .None }
+            out.push(".")
+            out.push(frac)
+        }
+    }
+    if exp_at < end {
+        let start = exp_at + 1
+        if start >= end { return .None }
+        out.push("E")
+        let index: u64 = start
+        let sign = field.byte(index)
+        if sign == '+' || sign == '-' {
+            out.push(field[index..index + 1].clone())
+            index += 1
+        }
+        if index >= end { return .None }
+        for i in index..end {
+            if !std.text.is_ascii_digit(field.byte(i)) { return .None }
+            out.push(field[i..i + 1].clone())
+        }
+    }
+    if end < field.len() { out.push("%") }
+    if Value.from_input(out) is .Ok(.Number(_)) && !is_identifier(out) { .Some(out) } else { .None }
+}
+
+priv fn exponent_at(text: str, from: u64, to: u64) -> Option<u64> {
+    for i in from..to {
+        let byte = text.byte(i)
+        if byte == 'e' || byte == 'E' { return .Some(i) }
+    }
+    .None
 }
 
 priv fn iso_value(text: str) -> Option<(f64, Format)> {

@@ -121,6 +121,25 @@ test "sheets lists used ranges and a chosen sheet can be printed or saved" {
     }
 }
 
+test "semicolon tables with decimal commas read with options and hint" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("prices.csv", "Name;Price\nBolt;1,5\nBig;1.234,56\n")?
+        let hinted = call(["get", "prices.csv", "A2", "B2"])?
+        assert hinted.out == "Bolt;1\n5\n"
+        assert hinted.err == "folio: prices.csv: the first line has semicolons; --separator ';' splits at them\n"
+        let read = call(["get", "prices.csv", "A2", "B2", "B3", "--separator", ";", "--decimal", ","])?
+        assert read.code == 0 && read.out == "Bolt\n1.5\n1234.56\n" && read.err.is_empty()
+        assert call(["convert", "prices.csv", "prices.folio", "--separator", ";", "--decimal", ","])?.code == 0
+        assert std.sys.Fs.read_text("prices.folio")? == "[Sheet1]\nA1 Name\nB1 Price\nA2 Bolt\nB2 1.5\nA3 Big\nB3 1234.56\n"
+        assert call(["csv", "prices.csv", "--separator", ";", "--decimal", ","])?.out == "Name,Price\r\nBolt,1.5\r\nBig,1234.56\r\n"
+        std.sys.write_text("start.folio", "A1 Start\n")?
+        let pasted = call(["paste", "start.folio", "A2", "prices.csv", "pasted.folio", "--separator", ";", "--decimal", ","])?
+        assert pasted.code == 0 && std.sys.Fs.read_text("pasted.folio")?.contains("B3 1.5") && std.sys.Fs.read_text("pasted.folio")?.contains("B4 1234.56")
+        let clash = call(["get", "prices.csv", "A2", "--decimal", ","])?
+        assert clash.code == 2 && clash.err.contains("separator and decimal sign must be different")
+    }
+}
+
 test "mistakes name what is wrong and set the exit status" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.write_text("shop.folio", SHOP)?

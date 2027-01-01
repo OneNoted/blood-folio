@@ -24,15 +24,27 @@ struct Intake {
 }
 
 pub fn Book.from_file(kind: FileKind, bytes: [u8]) -> Book fails { Error } {
+    Book.from_file_with(kind, bytes, default_table(kind))?
+}
+
+pub fn Book.from_file_with(kind: FileKind, bytes: [u8], options: TableOptions) -> Book fails { Error } {
     let intake = Intake { mode: .Refuse }
-    Book.taken_in(kind, bytes, mut intake)?
+    Book.taken_in(kind, bytes, mut intake, options)?
 }
 
 pub fn Book.salvage(kind: FileKind, bytes: [u8]) -> (Book, Vec<Loss>) fails { Error } {
+    Book.salvage_with(kind, bytes, default_table(kind))?
+}
+
+pub fn Book.salvage_with(kind: FileKind, bytes: [u8], options: TableOptions) -> (Book, Vec<Loss>) fails { Error } {
     let intake = Intake { mode: .Salvage }
-    let book = Book.taken_in(kind, bytes, mut intake)?
+    let book = Book.taken_in(kind, bytes, mut intake, options)?
     book.keep_last_results(mut intake)?
     (book, intake.losses)
+}
+
+priv fn default_table(kind: FileKind) -> TableOptions {
+    TableOptions { separator: if kind is .Tsv { '\t' } else { ',' }, decimal: '.' }
 }
 
 priv fn Book.keep_last_results(mut book: Book, mut intake: Intake) fails { Error } {
@@ -48,13 +60,21 @@ priv fn Book.keep_last_results(mut book: Book, mut intake: Intake) fails { Error
     let _ = book.replace_cells(move kept)?
 }
 
-priv fn Book.taken_in(kind: FileKind, bytes: [u8], mut intake: Intake) -> Book fails { Error } {
+priv fn Book.taken_in(kind: FileKind, bytes: [u8], mut intake: Intake, options: TableOptions) -> Book fails { Error } {
     match kind {
         .Xlsx => Book.take_xlsx(bytes, mut intake)?,
         .Ods => Book.take_ods(bytes, mut intake)?,
         .Folio => Book.from_text(text_from(bytes)?)?,
-        .Csv => Book.from_table(Table.from_text(text_from(bytes)?, ',')?, .Auto)?,
-        .Tsv => Book.from_table(Table.from_text(text_from(bytes)?, '\t')?, .Auto)?,
+        .Csv => if options.decimal == '.' {
+            Book.from_table(Table.from_text(text_from(bytes)?, options.separator)?, .Auto)?
+        } else {
+            Book.from_table_with(Table.from_text(text_from(bytes)?, options.separator)?, .Auto, options.decimal)?
+        },
+        .Tsv => if options.decimal == '.' {
+            Book.from_table(Table.from_text(text_from(bytes)?, options.separator)?, .Auto)?
+        } else {
+            Book.from_table_with(Table.from_text(text_from(bytes)?, options.separator)?, .Auto, options.decimal)?
+        },
     }
 }
 
