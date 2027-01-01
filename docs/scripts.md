@@ -31,7 +31,7 @@ folio translate examples/dispatch.folio examples/zones.csv rotated.xlsx --range 
 
 `folio sheets examples/press.folio` lists each sheet and its used range, such as `Rates!A1:B6`; a sheet without cells is just its name. `folio csv examples/press.folio --sheet Rates` prints a whole sheet, and `folio convert examples/press.folio rates.csv --sheet Rates` saves one sheet to CSV or TSV. A whole row such as `1:1` stops at the last used column.
 
-`--separator ';'` and `--decimal ','` read a table with semicolons and decimal commas, for `convert`, `csv`, `get` and `paste`. With that decimal sign `1.234,56` is 1234.56, and `007` stays text. When the first line has semicolons but no commas or tabs, folio prints a hint to standard error.
+`--separator ';'` and `--decimal ','` read a table with semicolons and decimal commas, for `convert`, `csv`, `get` and `paste`. For `paste` they apply to the table and not to the workbook. With that decimal sign `1.234,56` is 1234.56, and `007` stays text. When the first line has semicolons but no commas or tabs, folio prints a hint to standard error.
 
 `paste` recognises numbers, percentages, dates and times, and keeps 007 and cells that start with `=` as text. `--reading text` keeps everything as text, and `--reading formulas` accepts formulas: use that only for tables you trust.
 

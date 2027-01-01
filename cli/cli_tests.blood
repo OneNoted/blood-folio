@@ -135,6 +135,9 @@ test "semicolon tables with decimal commas read with options and hint" {
         std.sys.write_text("start.folio", "A1 Start\n")?
         let pasted = call(["paste", "start.folio", "A2", "prices.csv", "pasted.folio", "--separator", ";", "--decimal", ","])?
         assert pasted.code == 0 && std.sys.Fs.read_text("pasted.folio")?.contains("B3 1.5") && std.sys.Fs.read_text("pasted.folio")?.contains("B4 1234.56")
+        std.sys.write_text("plain.csv", "a,b\n")?
+        assert call(["paste", "plain.csv", "A2", "prices.csv", "both.csv", "--separator", ";", "--decimal", ","])?.code == 0
+        assert std.sys.Fs.read_text("both.csv")? == "a,b\r\nName,Price\r\nBolt,1.5\r\nBig,1234.56\r\n"
         let clash = call(["get", "prices.csv", "A2", "--decimal", ","])?
         assert clash.code == 2 && clash.err.contains("separator and decimal sign must be different")
     }

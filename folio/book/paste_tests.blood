@@ -43,6 +43,9 @@ test "ISO dates and times survive a table both ways" {
     let codes = Book.from_table(Table.from_text("2026-12,1-2,10:15,07:05,2026-02-30,2026-12-30T12:00:00,46386", ',')?, .Auto)?
     for name in ["A1", "B1", "C1", "D1", "E1"] { assert codes.kind(name)? == .Text }
     assert codes.label("F1")? == "2026-12-30 12:00:00" && codes.number("G1")? == 46386.0
+    let same = Book.from_text("A1 46386")?
+    let _ = same.paste("A1", Table.from_text("2026-12-30", ',')?, .Auto)?
+    assert same.label("A1")? == "2026-12-30"
     let text = Book.from_table(Table.from_text("2026-12-30,12:00:00", ',')?, .Text)?
     assert text.kind("A1")? == .Text && text.kind("B1")? == .Text
 }

@@ -113,7 +113,10 @@ fn Book.replace_cells(mut book: Book, move cells: Vec<Cell>) -> Impact fails { E
                 book.insert(move cell)?
             }
             .Some(slot) => {
-                if book.cells[slot].input == cell.input { continue }
+                if book.cells[slot].input == cell.input {
+                    if book.cells[slot].style.is_default() { book.cells[slot].style = cell.style }
+                    continue
+                }
                 let old = std.mem.replace(mut book.cells[slot], move cell)
                 if book.cells[slot].style.is_default() { book.cells[slot].style = old.style }
                 book.cells[slot].version = old.version + 1
