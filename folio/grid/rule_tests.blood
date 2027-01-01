@@ -118,6 +118,17 @@ test "Rules Folio cannot check follow renamed sheets and inserted rows" {
     assert xml.contains("<formula1>Options!$$A$$2:$$A$$3</formula1>")
 }
 
+test "An edit is refused when it would leave a rule on the wrong cells" {
+    let b = Book.from_text("[Records]\nA1 1\n[Lists]\nA1 2")?
+    b.sheets[0].rules.push(Rule {
+        block: Block { left: 2, top: 1, right: 2, bottom: 4 }
+        check: .Unchecked(.Excel { kind: "custom", operator: "", first: "SUM(Lists!A1,{1,2})>0", second: "" })
+    })
+    assert (try b.run("insert-rows Lists!A1")) is .Err(error) && error.message().contains("wrong cells") && b.source("Lists!A1")? == "2"
+    let _ = b.set("A1", "5")?
+    assert b.to_xlsx()?.len() > 0
+}
+
 test "OpenDocument rules Folio cannot check follow renamed sheets and inserted rows" {
     let b = Book.from_text("[Records]\nA1 1\n[Lists]\nA1 Red\nA2 Blue")?
     b.sheets[0].rules.push(Rule {

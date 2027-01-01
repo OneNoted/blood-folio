@@ -46,10 +46,10 @@ fn Book.reshape(mut book: Book, text: str, axis: Axis, insert: bool) fails { Err
     for tab in 0..next.sheets.len() {
         for i in 0..next.sheets[tab].rules.len() {
             let check = next.sheets[tab].rules[i].check.clone()
-            next.sheets[tab].rules[i].check = check.rewritten { area =>
+            next.sheets[tab].rules[i].check = check.rewritten({ area =>
                 let moves = (try book.range_of(area, tab)) is .Ok(target) && target.tab == range.tab
                 if moves { .Some(shift.area(area)) } else { .None }
-            }
+            })?
         }
     }
     for name in mut next.names {
@@ -118,9 +118,9 @@ fn Book.rename_sheet(mut book: Book, sheet: str, name: str) fails { Error } {
     for tab in 0..next.sheets.len() {
         for i in 0..next.sheets[tab].rules.len() {
             let check = next.sheets[tab].rules[i].check.clone()
-            next.sheets[tab].rules[i].check = check.rewritten { area =>
+            next.sheets[tab].rules[i].check = check.rewritten({ area =>
                 if is_same_sheet(area, sheet) { .Some(.Some(Area { sheet: .Some(name.clone()), ..area.clone() })) } else { .None }
-            }
+            })?
         }
     }
     for target in mut next.names {
@@ -162,9 +162,9 @@ fn Book.remove_sheet(mut book: Book, sheet: str) fails { Error } {
     for tab in 0..next.sheets.len() {
         for i in 0..next.sheets[tab].rules.len() {
             let check = next.sheets[tab].rules[i].check.clone()
-            next.sheets[tab].rules[i].check = check.rewritten { area =>
+            next.sheets[tab].rules[i].check = check.rewritten({ area =>
                 if is_same_sheet(area, sheet) { .Some(.None) } else { .None }
-            }
+            })?
         }
     }
     for name in mut next.names {
