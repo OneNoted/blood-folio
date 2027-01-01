@@ -25,6 +25,11 @@ fn Markup.ods_styles(mut m: Markup, book: Book) {
             m.close("style:style")
         }
     }
+    if book.sheets.any({ sheet => !(sheet.visibility is .Visible) }) {
+        m.open("style:style", [("style:name", "ta1"), ("style:family", "table")])
+        m.leaf("style:table-properties", [("table:display", "false")])
+        m.close("style:style")
+    }
     m.close("office:automatic-styles")
 }
 
@@ -78,6 +83,7 @@ struct OdsStyles {
     formats: Map<str, Format> = Map.new<str, Format>()
     widths: Map<str, u64> = Map.new<str, u64>()
     rules: Map<str, Option<Check>> = Map.new<str, Option<Check>>()
+    hidden_tables: Map<str, bool> = Map.new<str, bool>()
     count: u64 = 0
 }
 
@@ -100,11 +106,15 @@ fn OdsStyles.read(mut styles: OdsStyles, mut reader: XmlReader, element: str, mu
 }
 
 priv fn OdsStyles.read_style(mut styles: OdsStyles, mut reader: XmlReader, name: str, mut intake: Intake) fails { Error } {
+    let family = reader.word("style:family")?
     if reader.attribute("style:data-style-name")? is .Some(format) { styles.format_names.insert(name.clone(), format) }
     loop {
         match reader.next()? {
             .End("style:style") | .Done => return,
             .Start("style:map") => intake.note("conditional formatting"),
+            .Start("style:table-properties") => {
+                if family == "table" && reader.word("table:display")? == "false" { styles.hidden_tables.insert(name.clone(), true) }
+            }
             .Start("style:table-column-properties") => {
                 if characters_of(reader.word("style:column-width")?) is .Some(width) { styles.widths.insert(name.clone(), width) }
             }
