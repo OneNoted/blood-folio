@@ -144,6 +144,21 @@ test "The order of questions does not change the answers" {
     assert first == last && first[0] == "34" && first[7] == "#CYCLE!"
 }
 
+test "Empty arguments act as blanks and survive every file" {
+    let b = Book.from_text("[Data]\nA1 1\nB1 10\nA2 3\nB2 30\nA3 5\nB3 50\nC1 =IF(1,,2)\nC2 =IFERROR(1/0,)\nC3 =VLOOKUP(3,A1:B3,2,)\nC4 =IF(,1,2)\nC5 =CONCAT(\"a\",)\nC6 =ROUND(1.6,)\nC7 =VLOOKUP(4,A1:B3,2,)")?
+    let results = [b.text("C$row")? for row in 1..=7u64]
+    assert results == ["0", "0", "30", "2", "a", "2", "#N/A"]
+    let text = b.to_text()?
+    let copy = Book.from_text(text)?
+    assert copy.source("C1")? == "=IF(1,,2)" && copy.source("C2")? == "=IFERROR(1/0,)" && copy.source("C7")? == "=VLOOKUP(4,A1:B3,2,)"
+    assert copy.text("C1")? == "0" && copy.text("C2")? == "0" && copy.text("C7")? == "#N/A"
+    for kind in [FileKind.Xlsx, .Ods] {
+        let back = Book.from_file(kind, b.to_file(kind)?)?
+        assert back.to_text()? == text
+        assert back.text("C1")? == "0" && back.text("C2")? == "0" && back.text("C7")? == "#N/A"
+    }
+}
+
 test "Counting accepts errors as arguments, and only sums stop at them" {
     assert shown("=COUNT(1/0,2,\"x\",\"3\")")? == "2" && shown("=COUNTA(1/0,NA())")? == "2"
     assert shown("=SUM(1/0,2)")? == "#DIV/0!" && shown("=MIN(NA(),2)")? == "#N/A"

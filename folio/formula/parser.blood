@@ -7,6 +7,7 @@ priv const MAX_DEPTH: u64 = 64
 pub struct NodeId { pub index: u64 }
 
 pub enum Node {
+    Blank
     Number(f64)
     Text(str)
     Logical(bool)
@@ -163,10 +164,22 @@ priv fn Parser.call(mut p: Parser, name: str, depth: u64) -> NodeId fails { Erro
     let _ = p.take()?
     let arguments: Vec<NodeId> = []
     if p.next.token != .Close {
-        arguments.push(p.expression(1, depth + 1)?)
-        while p.next.token is .Comma {
-            let _ = p.take()?
+        loop {
+            if p.next.token is .Comma {
+                arguments.push(p.add(.Blank, [])?)
+                let _ = p.take()?
+                continue
+            }
+            if p.next.token is .Close {
+                arguments.push(p.add(.Blank, [])?)
+                break
+            }
             arguments.push(p.expression(1, depth + 1)?)
+            if p.next.token is .Comma {
+                let _ = p.take()?
+                continue
+            }
+            break
         }
     }
     p.close()?
