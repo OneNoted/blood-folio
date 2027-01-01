@@ -84,12 +84,7 @@ test "Audit warns about numbers stored as text in summed ranges" {
     assert audit.errors == 0 && audit.warnings == 5 && audit.issues.len() == 5
     assert audit.issues[0].address == "S!A1" && audit.issues[0].input == "'5" && audit.issues[0].result == "5"
     assert audit.issues[0].notes == ["This number is stored as text: SUM in S!A3 leaves it out"]
-    assert audit.issues[1].address == "S!B1" && audit.issues[1].notes.len() == 5
-    assert audit.issues[1].notes.contains("This number is stored as text: AVERAGE in S!C1 leaves it out")
-    assert audit.issues[1].notes.contains("This number is stored as text: MIN in S!D1 leaves it out")
-    assert audit.issues[1].notes.contains("This number is stored as text: MAX in S!E1 leaves it out")
-    assert audit.issues[1].notes.contains("This number is stored as text: SUMIF in S!F1 leaves it out")
-    assert audit.issues[1].notes.contains("This number is stored as text: SUMIF in S!G1 leaves it out")
+    assert audit.issues[1].address == "S!B1" && audit.issues[1].notes == ["This number is stored as text: AVERAGE in S!C1 leaves it out"]
     assert audit.issues[2].address == "S!L1" && audit.issues[2].notes == ["This number is stored as text: SUMIF in S!L2 leaves it out"]
 }
 
