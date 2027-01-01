@@ -9,6 +9,12 @@ test "XML is read with its path, attributes and text" {
     assert r.next()? is .End("b") && r.next()? is .End("s") && r.next()? is .Done
 }
 
+test "XML skips a byte order mark" {
+    let r = XmlReader.new("\u{FEFF}<?xml version='1.0'?><s><a>1</a></s>")
+    assert r.next()? is .Start("s") && r.next()? is .Start("a") && r.next()? is .Text("1")
+    assert r.next()? is .End("a") && r.next()? is .End("s") && r.next()? is .Done
+}
+
 priv fn read_all(text: str) fails { Error } {
     let reader = XmlReader.new(text)
     while !(reader.next()? is .Done) {}
