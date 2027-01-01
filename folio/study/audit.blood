@@ -29,6 +29,7 @@ pub enum Severity { Error, Warning }
 pub fn Book.audit(book: Book, skip: u64) -> Audit {
     let fresh = book.unsettled()
     let _ = fresh.recalculate()
+    let stored = fresh.stored_text_warnings()
     let audit = Audit { broken_names: [name.name.clone() for name in fresh.names if name.target.is_none()] }
     for slot in fresh.in_order() {
         let cell = fresh.cells[slot]
@@ -36,6 +37,11 @@ pub fn Book.audit(book: Book, skip: u64) -> Audit {
         audit.checked += 1
         if cell.formula.is_some() { audit.formulas += 1 }
         let notes = fresh.notes(cell)
+        if stored.get_view(cell.place.key()) is .Some(extra) {
+            for note in extra {
+                if !notes.contains(note) { notes.push(note.clone()) }
+            }
+        }
         if notes.is_empty() { continue }
         let failed = cell.result.is_err()
         if failed { audit.errors += 1 } else { audit.warnings += 1 }
@@ -80,6 +86,66 @@ priv fn Book.note(book: Book, node: Node) -> Option<str> {
         .UnknownCall(name) => .Some("Folio has no function $name()"),
         _ => .None,
     }
+}
+
+priv struct SumUse {
+    range: Range
+    note: str
+}
+
+priv fn Book.stored_text_warnings(book: Book) -> Map<u64, Vec<str>> {
+    let uses: Vec<SumUse> = []
+    for cell in book.cells {
+        let .Some(formula) = cell.formula else { continue }
+        for node in formula.nodes {
+            let .Call { function, arguments } = node else { continue }
+            if !(function is .Sum | .Average | .Min | .Max | .SumIf) { continue }
+            let prefix = "${function.name()} in ${book.place_name(cell.place)} leaves it out"
+            if function is .SumIf {
+                let id = if arguments.len() == 3 { arguments[2] } else if arguments.len() > 0 { arguments[0] } else { continue }
+                if book.argument_range(formula, cell.place.tab, id) is .Some(range) {
+                    uses.push(SumUse { range, note: prefix })
+                }
+            } else {
+                for id in arguments {
+                    if book.argument_range(formula, cell.place.tab, id) is .Some(range) {
+                        uses.push(SumUse { range, note: prefix.clone() })
+                    }
+                }
+            }
+        }
+    }
+    let warnings: Map<u64, Vec<str>> = Map.new()
+    for cell in book.cells {
+        if !cell.is_kept() { continue }
+        let .Ok(.Text(text)) = cell.result else { continue }
+        if !reads_as_number(text) { continue }
+        for use in uses {
+            if use.range.contains(cell.place) {
+                warnings.push_entry(cell.place.key(), "This number is stored as text: ${use.note}")
+            }
+        }
+    }
+    warnings
+}
+
+priv fn Book.argument_range(book: Book, formula: Formula, tab: u64, id: NodeId) -> Option<Range> {
+    let area = match formula.node(id) {
+        .Range(area) => area.clone(),
+        .Name(name) => match book.name(name) {
+            .Some(Name { target: .Some(area), .. }) => area.clone(),
+            _ => return .None,
+        },
+        _ => return .None,
+    }
+    .Some(book.range_of(area, tab) ?? return .None)
+}
+
+priv fn reads_as_number(text: str) -> bool {
+    let trimmed = text.trim()
+    if trimmed.is_empty() { return false }
+    let plain = trimmed.replace(",", "")
+    parse_number(plain) is .Some(_)
 }
 
 priv fn Fault.advice(fault: Fault) -> str {

@@ -19,7 +19,7 @@ Estimate!B5: 0  =IFERROR(UnitPrice,0)
 
 A warning is a formula that shows a number but should not be trusted. B5 shows 0 because IFERROR hides a deleted cell. B9 uses a name that does not exist, which only matters for orders of 500 sheets or more. The audit looks at both sides of an IF, so it finds that before such an order comes in.
 
-It also lists unknown functions, missing sheets and values that break a rule. It cannot tell whether the formulas say what you meant.
+It also lists unknown functions, missing sheets, values that break a rule, and numbers stored as text in a range that SUM, AVERAGE, MIN, MAX or SUMIF adds up. It cannot tell whether the formulas say what you meant.
 
 ## Where does a value come from?
 
