@@ -226,6 +226,26 @@ test "Hidden sheets survive the Excel to OpenDocument chain" {
     assert ods_xlsx.sheets[1].visibility == .Hidden && ods_xlsx.sheets[2].visibility == .Hidden
 }
 
+test "Hidden sheets survive the Excel to folio to Excel chain" {
+    let b = Book.from_text("[Open]\nA1 1\n[Secret]\nA1 2\n[Deep]\nA1 3")?
+    b.sheets[1].visibility = .Hidden
+    b.sheets[2].visibility = .VeryHidden
+    let from_excel = Book.from_xlsx(b.to_xlsx()?)?
+    let text = from_excel.to_text()?
+    assert text.contains("[Secret]\n@hidden\n") && text.contains("[Deep]\n@very-hidden\n")
+    assert !text.contains("[Open]\n@")
+    let from_text = Book.from_text(text)?
+    assert from_text.to_text()? == text
+    let back = Book.from_xlsx(from_text.to_xlsx()?)?
+    assert back.sheets[1].visibility == .Hidden && back.sheets[2].visibility == .VeryHidden
+}
+
+test "Files without hidden sheets keep their folio text unchanged" {
+    let b = Book.from_text("[Open]\nA1 1\n[Other]\nA1 2")?
+    assert b.to_text()? == "[Open]\nA1 1\n\n[Other]\nA1 2\n"
+    assert !b.to_text()?.contains("@hidden") && !b.to_text()?.contains("@very-hidden")
+}
+
 test "Unknown number formats become general and dollar formats are known in every spelling" {
     let intake = salvaging()
     let xml = "<styleSheet><numFmts><numFmt numFmtId='164' formatCode='@'/></numFmts><cellXfs><xf numFmtId='164'/><xf numFmtId='10'/></cellXfs></styleSheet>"

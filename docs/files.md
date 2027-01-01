@@ -73,6 +73,7 @@ B1@money 3.50
 ```
 
 - `[Name]` starts a sheet. Without one the cells are on `Sheet1`.
+- `@hidden` after `[Name]` hides a sheet, and `@very-hidden` marks it very hidden. They are written only for sheets that are not visible.
 - A line is a cell, a space and what you would type into it. `'007` and `'=x` are text.
 - `@` after the cell gives its style: `header`, `total`, `note` or `input`, and `integer`, `decimal`, `money`, `percent`, `date`, `time` or `datetime`, joined by a point.
 - `@width A 24` sets a column width, `@name` a name and `@validate D2:D20 integer 1 500` a rule ([Rules](scripts.md#rules-for-inputs)).
