@@ -205,13 +205,16 @@ test "Rules Folio cannot check stay in xlsx and are not enforced" {
 }
 
 test "Excel 2010 rules Folio cannot check stay in the extension list" {
-    let xml = "<worksheet><sheetData/><extLst><ext uri='{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}' xmlns:x14='http://schemas.microsoft.com/office/spreadsheetml/2009/9/main'><x14:dataValidations count='1' xmlns:xm='http://schemas.microsoft.com/office/excel/2006/main'><x14:dataValidation type='list' allowBlank='1' showInputMessage='1' showErrorMessage='1'><x14:formula1><xm:f>Lists!$$A$$1:$$A$$9</xm:f></x14:formula1><xm:sqref>A1:A5</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>"
+    let xml = "<worksheet><sheetData/><extLst><ext uri='{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}' xmlns:x14='http://schemas.microsoft.com/office/spreadsheetml/2009/9/main'><x14:dataValidations count='1' xmlns:xm='http://schemas.microsoft.com/office/excel/2006/main'><x14:dataValidation type='list' allowBlank='1' showInputMessage='1' showErrorMessage='1' showDropDown='1' errorStyle='warning' errorTitle='Floors' error='Check it' prompt='Pick a list'><x14:formula1><xm:f>Lists!$$A$$1:$$A$$9</xm:f></x14:formula1><xm:sqref>A1:A5</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>"
     let b = book_of_sheet(xml)?
     assert b.run("rules")? == "Sheet1!A1:A5 raw list Lists!$$A$$1:$$A$$9\n"
+    let settings = b.sheets[0].rules[0].settings.clone()
+    assert settings.allow_blank && settings.show_input_message && settings.show_error_message && settings.hide_dropdown
+    assert settings.error_style is .Warning && settings.error_title == "Floors" && settings.error == "Check it" && settings.prompt == "Pick a list"
     let out = Package.open(b.to_xlsx()?)?.part("xl/worksheets/sheet1.xml")?
     assert out.contains("x14:dataValidations count=\"1\"") && out.contains("<xm:f>Lists!$$A$$1:$$A$$9</xm:f>") && out.contains("<xm:sqref>A1:A5</xm:sqref>")
     let copy = Book.from_xlsx(b.to_xlsx()?)?
-    assert copy.run("rules")? == b.run("rules")? && copy.sheets[0].rules[0].settings.allow_blank
+    assert copy.run("rules")? == b.run("rules")? && copy.sheets[0].rules[0].settings == settings
 }
 
 test "Excel rule settings survive a round trip" {

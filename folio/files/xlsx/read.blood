@@ -345,19 +345,56 @@ fn read_number(text: str) -> str fails { Error } {
     if number.is_finite() { text.clone() } else { fail expected("a finite number", text) }
 }
 
+priv struct ValidationHead {
+    kind: str
+    operator: str
+    allow_blank: Option<str>
+    show_input_message: Option<str>
+    show_error_message: Option<str>
+    hide_dropdown: Option<str>
+    error_style: Option<str>
+    error_title: str
+    error: str
+    prompt_title: str
+    prompt: str
+}
+
+priv fn validation_head(reader: XmlReader) -> ValidationHead fails { Error } {
+    ValidationHead {
+        kind: reader.word("type")?
+        operator: reader.word("operator")?
+        allow_blank: reader.attribute("allowBlank")?
+        show_input_message: reader.attribute("showInputMessage")?
+        show_error_message: reader.attribute("showErrorMessage")?
+        hide_dropdown: reader.attribute("showDropDown")?
+        error_style: reader.attribute("errorStyle")?
+        error_title: reader.word("errorTitle")?
+        error: reader.word("error")?
+        prompt_title: reader.word("promptTitle")?
+        prompt: reader.word("prompt")?
+    }
+}
+
+priv fn ValidationHead.settings(head: ValidationHead) -> RuleSettings fails { Error } {
+    RuleSettings {
+        allow_blank: validation_flag(head.allow_blank, false)?
+        show_input_message: validation_flag(head.show_input_message, false)?
+        show_error_message: validation_flag(head.show_error_message, false)?
+        hide_dropdown: validation_flag(head.hide_dropdown, false)?
+        error_style: match head.error_style.clone() {
+            .Some(text) => ErrorStyle.from_text(text)?
+            .None => .Stop
+        }
+        error_title: head.error_title.clone()
+        error: head.error.clone()
+        prompt_title: head.prompt_title.clone()
+        prompt: head.prompt.clone()
+    }
+}
+
 priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader, mut intake: Intake) fails { Error } {
-    let kind = reader.word("type")?
-    let operator = reader.word("operator")?
+    let head = validation_head(reader)?
     let ranges = reader.word("sqref")?
-    let allow_blank = reader.attribute("allowBlank")?
-    let show_input_message = reader.attribute("showInputMessage")?
-    let show_error_message = reader.attribute("showErrorMessage")?
-    let hide_dropdown = reader.attribute("showDropDown")?
-    let error_style = reader.attribute("errorStyle")?
-    let error_title = reader.word("errorTitle")?
-    let error = reader.word("error")?
-    let prompt_title = reader.word("promptTitle")?
-    let prompt = reader.word("prompt")?
     let bounds = ("", "")
     loop {
         match reader.next()? {
@@ -367,26 +404,13 @@ priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader, mut intak
             _ => (),
         }
     }
-    if kind == "" || kind == "none" { return }
+    if head.kind == "" || head.kind == "none" { return }
     let attempt = try {
-        let settings = RuleSettings {
-            allow_blank: validation_flag(allow_blank, false)?
-            show_input_message: validation_flag(show_input_message, false)?
-            show_error_message: validation_flag(show_error_message, false)?
-            hide_dropdown: validation_flag(hide_dropdown, false)?
-            error_style: match error_style {
-                .Some(text) => ErrorStyle.from_text(text)?
-                .None => .Stop
-            }
-            error_title
-            error
-            prompt_title
-            prompt
-        }
-        let check = match try check_from_excel(kind, operator, bounds) {
+        let settings = head.settings()?
+        let check = match try check_from_excel(head.kind, head.operator, bounds) {
             .Ok(check) => check
             .Err(cause) => match cause {
-                .Unsupported(_) => Check.Unchecked(.Excel { kind: kind.clone(), operator: operator.clone(), first: bounds.0.clone(), second: bounds.1.clone() })
+                .Unsupported(_) => Check.Unchecked(.Excel { kind: head.kind.clone(), operator: head.operator.clone(), first: bounds.0.clone(), second: bounds.1.clone() })
                 other => fail other,
             }
         }
@@ -396,17 +420,7 @@ priv fn Sheet.read_validation(mut sheet: Sheet, mut reader: XmlReader, mut intak
 }
 
 priv fn Sheet.read_x14_validation(mut sheet: Sheet, mut reader: XmlReader, mut intake: Intake) fails { Error } {
-    let kind = reader.word("type")?
-    let operator = reader.word("operator")?
-    let allow_blank = reader.attribute("allowBlank")?
-    let show_input_message = reader.attribute("showInputMessage")?
-    let show_error_message = reader.attribute("showErrorMessage")?
-    let hide_dropdown = reader.attribute("showDropDown")?
-    let error_style = reader.attribute("errorStyle")?
-    let error_title = reader.word("errorTitle")?
-    let error = reader.word("error")?
-    let prompt_title = reader.word("promptTitle")?
-    let prompt = reader.word("prompt")?
+    let head = validation_head(reader)?
     let first = ""
     let second = ""
     let ranges = ""
@@ -419,23 +433,10 @@ priv fn Sheet.read_x14_validation(mut sheet: Sheet, mut reader: XmlReader, mut i
             _ => (),
         }
     }
-    if kind == "" || kind == "none" { return }
+    if head.kind == "" || head.kind == "none" { return }
     let attempt = try {
-        let settings = RuleSettings {
-            allow_blank: validation_flag(allow_blank, false)?
-            show_input_message: validation_flag(show_input_message, false)?
-            show_error_message: validation_flag(show_error_message, false)?
-            hide_dropdown: validation_flag(hide_dropdown, false)?
-            error_style: match error_style {
-                .Some(text) => ErrorStyle.from_text(text)?
-                .None => .Stop
-            }
-            error_title
-            error
-            prompt_title
-            prompt
-        }
-        let check = Check.Unchecked(.Excel14 { kind: kind.clone(), operator: operator.clone(), first: first.clone(), second: second.clone() })
+        let settings = head.settings()?
+        let check = Check.Unchecked(.Excel14 { kind: head.kind.clone(), operator: head.operator.clone(), first: first.clone(), second: second.clone() })
         for range in ranges.split_whitespace() { sheet.add_rule(Rule { block: Area.from_str(range)?.block(), check: check.clone(), settings: settings.clone() })? }
     }
     if attempt is .Err(cause) { intake.lose(.Some("${sheet_prefix(sheet.name)}$ranges"), .LeftOut, cause.clone())? }
