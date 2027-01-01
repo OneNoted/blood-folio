@@ -29,7 +29,7 @@ folio replace examples/dispatch.folio Dock Hill moved.xlsx --range B2:B9
 folio translate examples/dispatch.folio examples/zones.csv rotated.xlsx --range B2:B9
 ```
 
-`paste` recognises numbers and percentages, and keeps 007 and cells that start with `=` as text. `--reading text` keeps everything as text, and `--reading formulas` accepts formulas: use that only for tables you trust.
+`paste` recognises numbers, percentages, dates and times, and keeps 007 and cells that start with `=` as text. `--reading text` keeps everything as text, and `--reading formulas` accepts formulas: use that only for tables you trust.
 
 `translate` replaces whole texts by a table with two columns, all at once. In [zones.csv](../examples/zones.csv) Dock becomes Old Town, Old Town becomes Hill and Hill becomes Dock.
 

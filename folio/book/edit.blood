@@ -112,7 +112,7 @@ fn Book.replace_cells(mut book: Book, move cells: Vec<Cell>) -> Impact fails { E
             .Some(slot) => {
                 if book.cells[slot].input == cell.input { continue }
                 let old = std.mem.replace(mut book.cells[slot], move cell)
-                book.cells[slot].style = old.style
+                if book.cells[slot].style.is_default() { book.cells[slot].style = old.style }
                 book.cells[slot].version = old.version + 1
                 if old.formula.is_some() { book.retire_links() }
                 book.link(slot)

@@ -31,6 +31,22 @@ test "Table inference preserves identifiers and never executes untrusted formula
     assert text.kind("A1")? == .Text && text.kind("B1")? == .Text
 }
 
+test "ISO dates and times survive a table both ways" {
+    let b = Book.from_text("A1@date 46386\nB1@time 0.5\nC1@datetime 46386.5\nD1@money 12.5\nE1@percent 0.19")?
+    let table = b.to_csv(.None)?
+    assert table == "2026-12-30,12:00:00,2026-12-30 12:00:00,12.5,0.19\r\n"
+    let back = Book.from_table(Table.from_text(table, ',')?, .Auto)?
+    assert back.label("A1")? == "2026-12-30" && back.number("A1")? == 46386.0
+    assert back.label("B1")? == "12:00:00" && back.number("B1")? == 0.5
+    assert back.label("C1")? == "2026-12-30 12:00:00" && back.number("C1")? == 46386.5
+    assert back.kind("D1")? == .Number && back.kind("E1")? == .Number
+    let codes = Book.from_table(Table.from_text("2026-12,1-2,10:15,07:05,2026-02-30,2026-12-30T12:00:00,46386", ',')?, .Auto)?
+    for name in ["A1", "B1", "C1", "D1", "E1"] { assert codes.kind(name)? == .Text }
+    assert codes.label("F1")? == "2026-12-30 12:00:00" && codes.number("G1")? == 46386.0
+    let text = Book.from_table(Table.from_text("2026-12-30,12:00:00", ',')?, .Text)?
+    assert text.kind("A1")? == .Text && text.kind("B1")? == .Text
+}
+
 test "Ragged pastes clear explicit empties and leave missing fields intact" {
     let b = Book.from_text("A1 =SUM(Data!A1:B2)\n[Data]\nB1 42\nB2 3")?
     assert b.number("A1")? == 45.0
