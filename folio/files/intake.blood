@@ -12,7 +12,7 @@ pub struct Loss {
 }
 
 @derive(Copy, Eq)
-pub enum Fate { LastResult, LeftOut }
+pub enum Fate { LastResult, LeftOut, NoResult }
 
 @derive(Copy, Eq)
 enum Strictness { Refuse, Salvage }
@@ -20,7 +20,7 @@ enum Strictness { Refuse, Salvage }
 struct Intake {
     mode: Strictness
     losses: Vec<Loss> = []
-    results: Map<u64, str> = Map.new<u64, str>()
+    results: Map<u64, Option<str>> = Map.new<u64, Option<str>>()
 }
 
 pub fn Book.from_file(kind: FileKind, bytes: [u8]) -> Book fails { Error } {
@@ -39,11 +39,10 @@ priv fn Book.keep_last_results(mut book: Book, mut intake: Intake) fails { Error
     let kept: Vec<Cell> = []
     for cell in book.cells {
         let .Some(formula) = cell.formula else { continue }
-        let result = intake.results.get_cloned(cell.place.key()) ?? continue
+        let stored = intake.results.get_cloned(cell.place.key()) ?? continue
         let check = try book.check_portable(cell, formula)
         if check is .Err(cause) {
-            intake.lose(.Some(book.place_name(cell.place)), .LastResult, cause.clone())?
-            kept.push(Cell.parse(cell.place, result)?)
+            kept.push(intake.fallback(book, cell.place, cause, move stored)?)
         }
     }
     let _ = book.replace_cells(move kept)?
@@ -72,7 +71,7 @@ fn Intake.lose(mut intake: Intake, place: Option<str>, fate: Fate, move cause: E
     intake.count(place, fate, what)
 }
 
-fn Intake.cell(mut intake: Intake, book: Book, place: Place, formula: Result<str, Error>, last: str) -> Cell fails { Error } {
+fn Intake.cell(mut intake: Intake, book: Book, place: Place, formula: Result<str, Error>, move stored: Option<str>) -> Cell fails { Error } {
     let attempt = try {
         let input = match formula {
             .Ok(input) => input.clone(),
@@ -82,12 +81,23 @@ fn Intake.cell(mut intake: Intake, book: Book, place: Place, formula: Result<str
     }
     match move attempt {
         .Ok(cell) => {
-            if intake.mode is .Salvage && cell.formula.is_some() { intake.results.insert(place.key(), last.clone()) }
+            if intake.mode is .Salvage && cell.formula.is_some() { intake.results.insert(place.key(), move stored) }
             cell
         }
-        .Err(cause) => {
-            intake.lose(.Some(book.place_name(place)), .LastResult, cause)?
-            Cell.parse(place, last)?
+        .Err(cause) => intake.fallback(book, place, cause, move stored)?,
+    }
+}
+
+priv fn Intake.fallback(mut intake: Intake, book: Book, place: Place, move cause: Error, move stored: Option<str>) -> Cell fails { Error } {
+    let name: Option<str> = .Some(book.place_name(place))
+    match move stored {
+        .Some(result) => {
+            intake.lose(name, .LastResult, cause)?
+            Cell.parse(place, result)?
+        }
+        .None => {
+            intake.lose(name, .NoResult, cause)?
+            Cell.parse(place, Fault.Missing.name())?
         }
     }
 }
@@ -111,6 +121,7 @@ pub fn Loss.to_text(loss: Loss) -> str {
     let fate = match loss.fate {
         .LastResult => if loss.count == 1 { "1 cell keeps its last result" } else { "${loss.count} cells keep their last result" },
         .LeftOut => if loss.count == 1 { "left out" } else { "left out ${loss.count} times" },
+        .NoResult => if loss.count == 1 { "1 cell has no stored result" } else { "${loss.count} cells have no stored result" },
     }
     if loss.places.is_empty() { return "${loss.what}: $fate" }
     let more = if loss.count > loss.places.len() { ", …" } else { "" }

@@ -250,12 +250,16 @@ priv fn Book.read_excel_cell(
     let kind = reader.word("t")?
     let style = sources.style(reader.word("s")?)?
     let value = ""
+    let has_value = false
     let inline = ""
     let formula: Option<ExcelFormula> = .None
     loop {
         match reader.next()? {
             .End("c") | .Done => break,
-            .Start("v") => value = reader.rest_of_text()?,
+            .Start("v") => {
+                value = reader.rest_of_text()?
+                has_value = true
+            }
             .Start("f") => {
                 if formula.is_some() { fail damaged("cell", "two formulas") }
                 formula = .Some(ExcelFormula {
@@ -273,9 +277,10 @@ priv fn Book.read_excel_cell(
     let cell = match formula {
         .Some(found) => {
             let source = try found.input(place, mut shared)
-            intake.cell(book, place, source, stored.ok() ?? literal_input(value))?
+            let last: Option<str> = if has_value { .Some(stored.ok() ?? literal_input(value)) } else { .None }
+            intake.cell(book, place, source, move last)?
         }
-        .None => intake.cell(book, place, stored, literal_input(value))?,
+        .None => intake.cell(book, place, stored, .Some(literal_input(value)))?,
     }
     cell.style = style
     if kind == "d" && style.format is .General { cell.style.format = if value.contains("T") { .Datetime } else { .Date } }
