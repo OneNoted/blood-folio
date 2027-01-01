@@ -68,8 +68,11 @@ fn Book.read_moment(book: Book, place: Place, input: str) -> str fails { Error }
         .Some(cell) => cell.style.format,
         .None => Format.General,
     }
-    let takes_dates = book.sheets[place.tab].rule_at(place.at) is .Some(Rule { check: .Between { measure: .Date, .. }, .. })
-    moment_input(format, takes_dates, input)?
+    moment_input(format, book.takes_dates(place), input)?
+}
+
+fn Book.takes_dates(book: Book, place: Place) -> bool {
+    book.sheets[place.tab].rule_at(place.at) is .Some(Rule { check: .Between { measure: .Date, .. }, .. })
 }
 
 priv fn moment_input(format: Format, takes_dates: bool, input: str) -> str fails { Error } {

@@ -53,8 +53,8 @@ priv fn read_cell(book: Book, tab: u64, head: str, rest: str) -> Cell fails { Er
     let input = if quoted { std.json.decode<str>(rest) ?? fail expected("text in double quotes", rest) } else { rest }
     if input.is_empty() && !quoted { fail expected("an input after the cell", head) }
     let style = if parts.len() == 2 { Style {}.with(parts[1])? } else { Style {} }
-    let takes_dates = book.sheets[tab].rule_at(at) is .Some(Rule { check: .Between { measure: .Date, .. }, .. })
-    let cell = Cell.parse(Place { tab, at }, moment_input(style.format, takes_dates, input)?)?
+    let place = Place { tab, at }
+    let cell = Cell.parse(place, moment_input(style.format, book.takes_dates(place), input) ?? input)?
     cell.style = style
     cell
 }
@@ -76,7 +76,8 @@ pub fn Book.to_text(book: Book) -> str fails { Error } {
         for width in sheet.widths { text.push("@width ${column_name(width.column)} ${width.characters}\n") }
         for rule in sheet.rules { text.push("@validate ${rule.block.name()} ${rule.check.to_str()}\n") }
         while next < slots.len() && book.cells[slots[next]].place.tab == tab {
-            text.push(book.cells[slots[next]].to_line())
+            let cell = book.cells[slots[next]]
+            text.push(cell.to_line(book.takes_dates(cell.place)))
             next += 1
         }
         if text.len() > MAX_BYTES { fail .Limit { what: "bytes in a workbook", most: MAX_BYTES } }
@@ -84,10 +85,12 @@ pub fn Book.to_text(book: Book) -> str fails { Error } {
     text
 }
 
-priv fn Cell.to_line(cell: Cell) -> str {
+priv fn Cell.to_line(cell: Cell, takes_dates: bool) -> str {
     let style = if cell.style.is_default() { "" } else { "@${cell.style.to_str()}" }
-    let plain = !cell.input.is_empty() && cell.input.trim_view() == cell.input && !has_control(cell.input)
-    let input = if plain { " ${cell.input}" } else { ": ${std.json.encode(cell.input)}" }
+    let read = moment_input(cell.style.format, takes_dates, cell.input) ?? cell.input.clone()
+    let source = if read == cell.input { read } else { "'${cell.input}" }
+    let plain = !source.is_empty() && source.trim_view() == source && !has_control(source)
+    let input = if plain { " $source" } else { ": ${std.json.encode(source)}" }
     "${cell.place.at.name()}$style$input\n"
 }
 

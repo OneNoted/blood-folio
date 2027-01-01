@@ -42,10 +42,6 @@ priv fn damaged_table(cause: csv.Error) -> Error {
     }
 }
 
-pub fn Book.from_table(table: Table, reading: Reading) -> Book fails { Error } {
-    Book.from_table_with(table, reading, '.')?
-}
-
 pub fn Book.from_table_with(table: Table, reading: Reading, decimal: u8) -> Book fails { Error } {
     let book = Book.new()
     let _ = book.paste_with("A1", table, reading, decimal)?
