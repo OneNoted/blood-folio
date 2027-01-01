@@ -203,7 +203,7 @@ test "Unknown number formats become general and dollar formats are known in ever
         assert format_of("165", codes) == .Money
     }
     codes.insert("165", "\\€#,##0.00")
-    assert format_of("165", codes) == .General
+    assert format_of("165", codes) == .Decimal
 }
 
 test "Number formats keep their kind and unknown ones are reported" {
@@ -215,6 +215,7 @@ test "Number formats keep their kind and unknown ones are reported" {
         ("0%", Format.Percent), ("0.0%", Format.Percent), ("0.00%", Format.Percent)
         ("0.00", Format.Decimal), ("0.000", Format.Decimal), ("0.00 \"m²\"", Format.Decimal)
         ("#,##0.00 \"lei\"", Format.Decimal), ("#,##0", Format.Integer)
+        ("#,##0.00 €", Format.Decimal), ("#,##0 [$$€-407]", Format.Integer), ("[$$$$-409]#,##0.00", Format.Money)
         ("$$#,##0.00", Format.Money), ("\"$$\"#,##0.00", Format.Money)
     ]
     for (code, format) in cases {
@@ -229,13 +230,15 @@ test "Number formats keep their kind and unknown ones are reported" {
     let intake = refusing()
     let styles = read_stylesheet(xml, mut intake)?
     assert styles[0].format == .Decimal && intake.losses.is_empty()
-    let (book, losses) = Book.salvage(.Xlsx, packed([
+    let file = packed([
         ("xl/_rels/workbook.xml.rels", links_with("${link_entry("a", "worksheet", "s.xml")}${link_entry("st", "styles", "styles.xml")}"))
         ("xl/workbook.xml", "<workbook><sheets><sheet name='Data' r:id='a'/></sheets></workbook>")
-        ("xl/styles.xml", "<styleSheet><numFmts><numFmt numFmtId='164' formatCode='@'/></numFmts><cellXfs><xf numFmtId='164'/></cellXfs></styleSheet>")
+        ("xl/styles.xml", "<styleSheet><cellXfs><xf numFmtId='12'/><xf numFmtId='49'/><xf/><xf numFmtId='30'/></cellXfs></styleSheet>")
         ("xl/s.xml", "<worksheet><sheetData><row><c r='A1' s='0'><v>4</v></c></row></sheetData></worksheet>")
-    ])?)?
-    assert book.source("A1")? == "4" && [loss.to_text() for loss in losses] == ["the number format '@': left out"]
+    ])?
+    let (book, losses) = Book.salvage(.Xlsx, file)?
+    assert book.source("A1")? == "4" && Book.from_file(.Xlsx, file)?.source("A1")? == "4"
+    assert [loss.to_text() for loss in losses] == ["the number format '# ?/?': left out", "the number format '30': left out"]
 }
 
 test "ISO dates in cells become dates that survive a round trip" {
