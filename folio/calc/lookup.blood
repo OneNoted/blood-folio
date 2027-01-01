@@ -19,6 +19,34 @@ priv fn position_in(size: u64, number: f64) -> u64 fails { Fault } {
     number.to_u64() - 1
 }
 
+priv fn index_span(size: u64, number: f64) -> (u64, u64) fails { Fault } {
+    if number == 0.0 { return (0, size - 1) }
+    let index = position_in(size, number)?
+    (index, index)
+}
+
+priv fn indexed_range(c: Call) -> Option<Range> fails { Fault, Stop } {
+    let base = c.scope.reference(c.arguments[0])? ?? return .None
+    let block = base.block
+    if c.arguments.len() == 2 {
+        if block.height() > 1 && block.width() > 1 { fail Fault.Value }
+        let position = c.number(1)?
+        if position == 0.0 { return .Some(base) }
+        return .Some(base.cell(position_in(block.len(), position)?))
+    }
+    let rows = index_span(block.height(), c.number(1)?)?
+    let columns = index_span(block.width(), c.number(2)?)?
+    .Some(Range {
+        tab: base.tab
+        block: Block {
+            left: block.left + columns.0
+            top: block.top + rows.0
+            right: block.left + columns.1
+            bottom: block.top + rows.1
+        }
+    })
+}
+
 fn Call.entry(c: Call) -> Value fails { Fault, Stop } {
     let range = c.scope.range(c.arguments[0])?
     let block = range.block

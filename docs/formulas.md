@@ -27,7 +27,7 @@ XLOOKUP, VLOOKUP, HLOOKUP, and INDEX with MATCH find a value in a table. [dispat
 =VLOOKUP(D2,Tariff!$A$7:$B$10,2,TRUE)
 ```
 
-The `0` in MATCH and FALSE in VLOOKUP ask for an exact match. TRUE takes the last key that is not larger, and needs the keys in ascending order. XLOOKUP takes an optional fifth argument for its match mode: 0 exact, -1 exact or the next smaller key, 1 exact or the next larger key, and 2 wildcards. A sixth argument chooses the search direction: 1 forward (the default), -1 backward, and 2 or -2 for sorted binary search in ascending or descending order.
+The `0` in MATCH and FALSE in VLOOKUP ask for an exact match. TRUE takes the last key that is not larger, and needs the keys in ascending order. XLOOKUP takes an optional fifth argument for its match mode: 0 exact, -1 exact or the next smaller key, 1 exact or the next larger key, and 2 wildcards. A sixth argument chooses the search direction: 1 forward (the default), -1 backward, and 2 or -2 for sorted binary search in ascending or descending order. IF, CHOOSE and INDEX can choose a range, as in `=VLOOKUP(2,IF(A1=1,B1:C4,D1:E4),2,FALSE)`.
 
 ## Counting and adding with conditions
 

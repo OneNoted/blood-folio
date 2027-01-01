@@ -117,20 +117,41 @@ priv fn power(base: f64, exponent: f64) -> f64 fails { Fault } {
     std.f64.pow(base, exponent)
 }
 
-fn Scope.reference(s: Scope, id: NodeId) -> Option<Range> fails { Fault } {
+fn Scope.reference(s: Scope, id: NodeId) -> Option<Range> fails { Fault, Stop } {
     errdefer s.probe.note(.Applied(id))
-    let area = match s.formula.node(id) {
-        .Range(area) => area.clone(),
+    match s.formula.node(id) {
+        .Range(area) => .Some(s.book.range_of(area, s.place.tab) ?? fail .Reference),
         .Name(name) => {
             let name = s.book.name(name) ?? fail .Name
-            name.target.clone() ?? fail .Reference
+            let area = name.target.clone() ?? fail .Reference
+            .Some(s.book.range_of(area, s.place.tab) ?? fail .Reference)
         }
-        _ => return .None,
+        .Call { function, arguments } => s.reference_call(function, arguments)?,
+        _ => .None,
     }
-    .Some(s.book.range_of(area, s.place.tab) ?? fail .Reference)
 }
 
-fn Scope.range(s: Scope, id: NodeId) -> Range fails { Fault } {
+priv fn Scope.reference_call(s: Scope, function: Function, arguments: [NodeId]) -> Option<Range> fails { Fault, Stop } {
+    if !function.accepts(arguments.len()) { fail .Value }
+    if function is .If {
+        let call = Call { scope: s, arguments }
+        let chosen = if call.logical(0)? { 1 } else if arguments.len() == 3 { 2 } else { return .None }
+        return s.reference(arguments[chosen])?
+    }
+    if function is .Choose {
+        let call = Call { scope: s, arguments }
+        let choice = call.number(0)?.trunc()
+        if choice < 1.0 || choice >= arguments.len().to_f64() { fail .Value }
+        return s.reference(arguments[choice.to_u64()])?
+    }
+    if function is .Index {
+        let call = Call { scope: s, arguments }
+        return indexed_range(call)?
+    }
+    .None
+}
+
+fn Scope.range(s: Scope, id: NodeId) -> Range fails { Fault, Stop } {
     if s.formula.node(id) is .Fault(fault) { fail fault }
     s.reference(id)? ?? fail .Value
 }
