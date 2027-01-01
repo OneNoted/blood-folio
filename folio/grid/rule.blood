@@ -8,9 +8,11 @@ pub struct Rule {
     pub settings: RuleSettings = RuleSettings {}
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "snake_case")
 pub enum ErrorStyle { Stop, Warning, Information }
 
+@derive(Eq)
 pub struct RuleSettings {
     pub allow_blank: bool = true
     pub show_input_message: bool = false
@@ -21,6 +23,59 @@ pub struct RuleSettings {
     pub error: str = ""
     pub prompt_title: str = ""
     pub prompt: str = ""
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "snake_case")
+priv struct RuleSettingsPatch {
+    @std.Json(omit_empty)
+    allow_blank: Option<bool> = .None
+    @std.Json(omit_empty)
+    show_input_message: Option<bool> = .None
+    @std.Json(omit_empty)
+    show_error_message: Option<bool> = .None
+    @std.Json(omit_empty)
+    hide_dropdown: Option<bool> = .None
+    @std.Json(omit_empty)
+    error_style: Option<ErrorStyle> = .None
+    @std.Json(omit_empty)
+    error_title: Option<str> = .None
+    @std.Json(omit_empty)
+    error: Option<str> = .None
+    @std.Json(omit_empty)
+    prompt_title: Option<str> = .None
+    @std.Json(omit_empty)
+    prompt: Option<str> = .None
+}
+
+fn RuleSettings.to_patch(settings: RuleSettings) -> Option<RuleSettingsPatch> {
+    let defaults = RuleSettings {}
+    let patch = RuleSettingsPatch {}
+    let differs = false
+    if settings.allow_blank != defaults.allow_blank { patch.allow_blank = .Some(settings.allow_blank); differs = true }
+    if settings.show_input_message != defaults.show_input_message { patch.show_input_message = .Some(settings.show_input_message); differs = true }
+    if settings.show_error_message != defaults.show_error_message { patch.show_error_message = .Some(settings.show_error_message); differs = true }
+    if settings.hide_dropdown != defaults.hide_dropdown { patch.hide_dropdown = .Some(settings.hide_dropdown); differs = true }
+    if settings.error_style != defaults.error_style { patch.error_style = .Some(settings.error_style); differs = true }
+    if settings.error_title != defaults.error_title { patch.error_title = .Some(settings.error_title.clone()); differs = true }
+    if settings.error != defaults.error { patch.error = .Some(settings.error.clone()); differs = true }
+    if settings.prompt_title != defaults.prompt_title { patch.prompt_title = .Some(settings.prompt_title.clone()); differs = true }
+    if settings.prompt != defaults.prompt { patch.prompt = .Some(settings.prompt.clone()); differs = true }
+    if differs { .Some(patch) } else { .None }
+}
+
+fn RuleSettingsPatch.apply(patch: RuleSettingsPatch, move settings: RuleSettings) -> RuleSettings {
+    let result = settings
+    if patch.allow_blank is .Some(value) { result.allow_blank = value }
+    if patch.show_input_message is .Some(value) { result.show_input_message = value }
+    if patch.show_error_message is .Some(value) { result.show_error_message = value }
+    if patch.hide_dropdown is .Some(value) { result.hide_dropdown = value }
+    if patch.error_style is .Some(value) { result.error_style = value }
+    if patch.error_title is .Some(value) { result.error_title = value.clone() }
+    if patch.error is .Some(value) { result.error = value.clone() }
+    if patch.prompt_title is .Some(value) { result.prompt_title = value.clone() }
+    if patch.prompt is .Some(value) { result.prompt = value.clone() }
+    result
 }
 
 fn ErrorStyle.from_text(text: str) -> ErrorStyle fails { Error } {
@@ -135,6 +190,23 @@ fn Check.to_native(check: Check) -> str {
         .Unchecked(raw) => "raw ${std.json.encode<RawRule>(raw)}",
         other => other.to_str(),
     }
+}
+
+fn Rule.to_native(rule: Rule) -> str {
+    let text = "${rule.block.name()} ${rule.check.to_native()}"
+    if rule.settings.to_patch() is .Some(patch) {
+        text.push("\t${std.json.encode<RuleSettingsPatch>(patch)}")
+    }
+    text
+}
+
+fn Rule.from_native(range: str, text: str) -> Rule fails { Error } {
+    let at = text.find("\t") ?? {
+        return Rule { block: Area.from_str(range)?.block(), check: Check.from_str(text)? }
+    }
+    let check = Check.from_str(text[..at].clone())?
+    let patch = std.json.decode<RuleSettingsPatch>(text[at + 1..].clone()) ?? fail expected("rule settings in JSON", text[at + 1..].clone())
+    Rule { block: Area.from_str(range)?.block(), check, settings: patch.apply(move RuleSettings {}) }
 }
 
 fn RawRule.to_str(raw: RawRule) -> str {

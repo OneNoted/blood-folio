@@ -34,8 +34,8 @@ priv fn Book.read_line(mut book: Book, line: str) fails { Error } {
             book.sheets[tab].set_width(at, at, whole_from(characters)?)?
         }
         "@validate" => {
-            let (range, check) = split_word(rest)
-            book.sheets[tab].add_rule(Rule { block: Area.from_str(range)?.block(), check: Check.from_str(check)? })?
+            let (range, text) = split_word(rest)
+            book.sheets[tab].add_rule(Rule.from_native(range, text)?)?
         }
         "@hidden" => book.sheets[tab].visibility = .Hidden,
         "@very-hidden" => book.sheets[tab].visibility = .VeryHidden,
@@ -74,7 +74,7 @@ pub fn Book.to_text(book: Book) -> str fails { Error } {
             .Visible => (),
         }
         for width in sheet.widths { text.push("@width ${column_name(width.column)} ${width.characters}\n") }
-        for rule in sheet.rules { text.push("@validate ${rule.block.name()} ${rule.check.to_native()}\n") }
+        for rule in sheet.rules { text.push("@validate ${rule.to_native()}\n") }
         while next < slots.len() && book.cells[slots[next]].place.tab == tab {
             let cell = book.cells[slots[next]]
             text.push(cell.to_line(book.takes_dates(cell.place)))

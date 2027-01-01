@@ -73,9 +73,16 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
                 }
                 let source: Option<RuleSource> = if condition.is_empty() { .None } else {
                     match try Check.from_ods(condition) {
-                        .Ok(check) => .Some(RuleSource { check, settings })
+                        .Ok(check) => {
+                            if settings.error == "Expected ${check.to_str()}" { settings.error = "" }
+                            .Some(RuleSource { check, settings })
+                        }
                         .Err(cause) => match cause {
-                            .Unsupported(_) => .Some(RuleSource { check: Check.Unchecked(.Ods { condition: condition.clone() }), settings })
+                            .Unsupported(_) => {
+                                let check = Check.Unchecked(.Ods { condition: condition.clone() })
+                                if settings.error == "Expected ${check.to_str()}" { settings.error = "" }
+                                .Some(RuleSource { check, settings })
+                            }
                             other => {
                                 let _ = intake.lose(.None, .LeftOut, other)?
                                 let gone: Option<RuleSource> = .None

@@ -177,6 +177,11 @@ test "Unchecked rules allow error results" {
     assert b.kind("A1")? == .Error && b.audit(0).warnings == 0
 }
 
+test "Rules with default settings keep their text" {
+    let b = Book.from_text("@validate A1:A2 integer 1 2")?
+    assert b.to_text()? == "[Sheet1]\n@validate A1:A2 integer 1 2\n"
+}
+
 test "An insertion cannot silently cut off a rule" {
     let b = Book.from_text("@validate A1:A1048576 integer 0 1")?
     assert (try b.run("insert-rows A9")) is .Err(.In { .. })
