@@ -10,6 +10,24 @@ test "Workbook names resolve forward references and persist absolute targets" {
     assert copy.inputs_of("A1")? == ["'Rate card'!B2:B4", "'Rate card'!B1"]
 }
 
+test "Unquoted sheet names and names use letters of every alphabet" {
+    let b = Book.from_text("@name Preț Șantier!$$B$$2\n[Data]\nA1 =2*Șantier!$$B$$2\nA2 =preț*3\n[Șantier]\nB2 5")?
+    assert b.text("A1")? == "10" && b.text("A2")? == "15"
+    assert b.source("A1")? == "=2*Șantier!$$B$$2"
+    let text = b.to_text()?
+    assert text.starts_with("@name Preț Șantier!$$B$$2\n")
+    let copy = Book.from_text(text)?
+    assert copy.text("A1")? == "10" && copy.text("A2")? == "15"
+    for kind in [FileKind.Xlsx, .Ods] {
+        let back = Book.from_file(kind, b.to_file(kind)?)?
+        assert back.text("A1")? == "10" && back.text("A2")? == "15"
+        assert back.source("A1")? == "=2*Șantier!$$B$$2"
+        assert back.to_text()? == text
+    }
+    let _ = b.run("rename-name Preț PREȚ")?
+    assert b.source("A2")? == "=PREȚ*3" && b.text("A2")? == "15"
+}
+
 test "Names behave as references for logical, conditional and calendar folds" {
     let b = Book.from_text("@name Flags B1:B3\n@name Closed C1:C2\nA1 =AND(Flags)\nA2 =COUNTIF(Flags,1)\nA3 =NETWORKDAYS(45292,45296,Closed)\nB1 1\nB2 TRUE\nC1 45292")?
     assert b.text("A1")? == "TRUE"

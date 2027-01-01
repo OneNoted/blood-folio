@@ -21,7 +21,7 @@ fn Area.from_ods(text: str) -> Area fails { Error } {
     let (sheet, cells) = ods_end(ends[0])?
     if ends.len() == 2 {
         let (last_sheet, last) = ods_end(ends[1])?
-        if !last_sheet.is_empty() && !last_sheet.eq_ignore_ascii_case(sheet) { fail .Unsupported("the range '$text' across several sheets") }
+        if !last_sheet.is_empty() && !std.text.eq_fold(last_sheet, sheet) { fail .Unsupported("the range '$text' across several sheets") }
         cells = "$cells:$last"
     }
     Area.from_str(if sheet.is_empty() { cells } else { "$sheet!$cells" })?

@@ -66,7 +66,7 @@ priv fn Book.complete(book: Book, mut out: Assistance, draft: str, word: Lexeme,
     if !is_call && out.offer_anchor(draft, word, caret) { return }
     let text = word.text(draft)
     if !is_plain_name(text) || caret == word.start { return }
-    let typed = draft[word.start..caret].clone().ascii_upper_str()
+    let typed = draft[word.start..caret].clone().upper()
     out.start = utf16_len(draft[..word.start])
     out.end = utf16_len(draft[..if is_call { next.end } else { word.end }])
     let functions = functions_about("").filter({ signature => signature.name.starts_with(typed) })
@@ -77,10 +77,10 @@ priv fn Book.complete(book: Book, mut out: Assistance, draft: str, word: Lexeme,
     }
     if is_call { return }
     for name in book.names {
-        if name.name.ascii_upper_str().starts_with(typed) { out.offer(.Name, name.name, name.name, name.target_text()) }
+        if name.name.upper().starts_with(typed) { out.offer(.Name, name.name, name.name, name.target_text()) }
     }
     for sheet in book.sheets {
-        if sheet.name.ascii_upper_str().starts_with(typed) { out.offer(.Sheet, sheet.name, sheet_prefix(sheet.name), "Sheet") }
+        if sheet.name.upper().starts_with(typed) { out.offer(.Sheet, sheet.name, sheet_prefix(sheet.name), "Sheet") }
     }
 }
 

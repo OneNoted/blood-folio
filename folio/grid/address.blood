@@ -193,9 +193,15 @@ fn Area.is_fixed(a: Area) -> bool {
 }
 
 priv fn is_plain_name(name: str) -> bool {
-    if name.is_empty() || std.text.is_ascii_digit(name.byte(0)) { return false }
-    for i in 0..name.len() {
-        if !std.text.is_ascii_alnum(name.byte(i)) && name.byte(i) != '_' { return false }
+    if name.is_empty() { return false }
+    let at_first = true
+    for c in name.chars() {
+        if at_first {
+            if !std.text.is_alphabetic(c) && c != '_' { return false }
+            at_first = false
+        } else if !std.text.is_alphanumeric(c) && c != '_' {
+            return false
+        }
     }
     true
 }
