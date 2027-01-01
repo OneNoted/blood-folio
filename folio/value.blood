@@ -127,7 +127,7 @@ fn Value.is_empty(v: Value) -> bool {
 fn Value.compare(a: Value, b: Value) -> Ordering {
     match (a, b) {
         (.Blank, .Blank) => .Equal,
-        (.Text(x), .Text(y)) => x.upper().cmp(y.upper()),
+        (.Text(x), .Text(y)) => compare_text(x, y),
         (.Text(x), .Blank) => if x.is_empty() { .Equal } else { .Greater },
         (.Blank, .Text(y)) => if y.is_empty() { .Equal } else { .Less },
         (.Blank, _) | (_, .Blank) => compare_numbers(a.to_number() ?? 0.0, b.to_number() ?? 0.0),
@@ -146,4 +146,37 @@ fn Value.rank(v: Value) -> u64 {
 
 priv fn compare_numbers(a: f64, b: f64) -> Ordering {
     if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}
+
+priv fn text_parts(text: str) -> (str, str) {
+    let bases = ""
+    let marks = ""
+    for c in text.chars() { decompose_char(c, mut bases, mut marks) }
+    (bases, marks)
+}
+
+priv fn decompose_char(c: std.text.Char, mut bases: str, mut marks: str) {
+    let upper = std.text.upper_char(c)
+    match std.text.decompose(upper) {
+        .Some(.Single(part)) => decompose_char(part, mut bases, mut marks),
+        .Some(.Pair(first, second)) => {
+            decompose_char(first, mut bases, mut marks)
+            decompose_char(second, mut bases, mut marks)
+        }
+        .None => if std.text.mark_kind(upper) is .Some(_) {
+            marks.push_scalar(upper)
+        } else {
+            bases.push_scalar(std.text.upper_char(upper))
+        }
+    }
+}
+
+priv fn compare_text(a: str, b: str) -> Ordering {
+    let (a_bases, a_marks) = text_parts(a)
+    let (b_bases, b_marks) = text_parts(b)
+    let order = a_bases.cmp(b_bases)
+    if !(order is .Equal) { return order }
+    let accents = a_marks.cmp(b_marks)
+    if !(accents is .Equal) { return accents }
+    a.upper().cmp(b.upper())
 }

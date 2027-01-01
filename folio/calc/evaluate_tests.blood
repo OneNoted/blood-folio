@@ -167,6 +167,16 @@ test "Texts are equal without regard to case in every alphabet" {
     assert b.text("C1")? == "9"
 }
 
+test "Text order puts base letters before accents and keeps equality" {
+    let b = Book.from_text("A1 Alba\nB1 1\nA2 Bacău\nB2 2\nA3 Șimleu\nB3 3\nA4 Tulcea\nB4 4\nA5 Zalău\nB5 5\nC1 =VLOOKUP(\"Tulcea\",A1:B5,2)\nC2 =MATCH(\"Zalău\",A1:A5)\nC3 =\"Ș\"<\"T\"\nC4 =\"á\"=\"a\"\nC5 =\"a\"<\"á\"\nC6 =\"á\"<\"b\"")?
+    assert b.number("C1")? == 4.0 && b.number("C2")? == 5.0
+    assert b.text("C3")? == "TRUE" && b.text("C4")? == "FALSE"
+    assert b.text("C5")? == "TRUE" && b.text("C6")? == "TRUE"
+    b.sort("A1:B5", "A")?
+    assert [b.text("A$row")? for row in 1..=5u64] == ["Alba", "Bacău", "Șimleu", "Tulcea", "Zalău"]
+    assert [b.number("B$row")? for row in 1..=5u64] == [1.0, 2.0, 3.0, 4.0, 5.0]
+}
+
 test "Whole columns and rows are read as far as the workbook goes" {
     let b = Book.from_text("[Data]\nA1 1\nA2 2\nA3 7\nB1 x\nB2 y\nB3 x\n[Sums]\nA1 =SUM(Data!A:A)\nA2 =SUMIF(Data!B:B,\"x\",Data!A:A)\nA3 =VLOOKUP(7,Data!A:C,3,FALSE)\nA4 =COUNTBLANK(Data!$$A:$$A)\nA5 =SUM(Data!1:2)\nA6 =ROWS(Data!A:B)&\"/\"&COLUMNS(Data!3:3)\nA7 =INDEX(Data!A:A,3)\nA8 =AVERAGE(Data!A2:A1048576)\nA9 =SUM(A:A)")?
     let results = [b.text("Sums!A$row")? for row in 1..=9u64]

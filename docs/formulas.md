@@ -61,7 +61,7 @@ LEFT, MID, FIND, TRIM, SUBSTITUTE and TEXTJOIN clean up imported lists. [crates.
 folio run examples/crates.csv examples/crates.plan
 ```
 
-Positions count characters, so Å and an emoji are one each. VALUE reads `12.5` and `12.5%`, but no currency signs.
+Positions count characters, so Å and an emoji are one each. VALUE reads `12.5` and `12.5%`, but no currency signs. Text compares in alphabetical order: base letters first, accents only as a tie-break, and capitals count as small.
 
 ## Statistics and loans
 
