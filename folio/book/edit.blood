@@ -185,19 +185,30 @@ pub fn Book.fill(mut book: Book, from: str, to: str) -> Impact fails { Error } {
 priv fn Book.tile(mut book: Book, source: Range, target: Range) -> Impact fails { Error } {
     check_size(target)?
     let cells: Vec<Cell> = []
+    let styles: Vec<(Place, Style)> = []
     for index in 0..target.block.len() {
         let place = target.place(index)
         let origin = Point {
             column: source.block.left + (place.at.column - target.block.left) % source.block.width()
             row: source.block.top + (place.at.row - target.block.top) % source.block.height()
         }
-        let input = match book.cell(Place { tab: source.tab, at: origin }) {
-            .Some(cell) => cell.moved_input(place.at),
-            .None => "",
+        let (input, style) = match book.cell(Place { tab: source.tab, at: origin }) {
+            .Some(cell) => (cell.moved_input(place.at), cell.style),
+            .None => ("", Style {}),
         }
         cells.push(Cell.parse(place, input)?)
+        styles.push((place, style))
     }
-    book.write(move cells)?
+    let impact = book.write(move cells)?
+    for (place, style) in styles { book.assign_style(place, style)? }
+    impact
+}
+
+priv fn Book.assign_style(mut book: Book, place: Place, style: Style) fails { Error } {
+    match book.slot(place) {
+        .Some(slot) => book.cells[slot].style = style,
+        .None => if !style.is_default() { book.insert(Cell { place, input: "", style })? },
+    }
 }
 
 fn Cell.moved_input(cell: Cell, to: Point) -> str {
