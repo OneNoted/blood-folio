@@ -41,7 +41,7 @@ In a condition `*` stands for any text, `?` for one character, and `~` before ei
 
 ## Dates and working days
 
-Dates are numbers of days, as in Excel, and a format shows them as a date. In a cell with a date format you can type `2028-03-15`, `10:15` or `2028-03-15 10:15:00`. Elsewhere use DATE or DATEVALUE.
+Dates are numbers of days, as in Excel, and a format shows them as a date. In a cell with a date format you can type `2028-03-15`, `10:15`, `7:05` or `2028-03-15 10:15:00`. Elsewhere use DATE or DATEVALUE.
 
 [bindery.folio](../examples/bindery.folio) plans a job around two closed days with WORKDAY and NETWORKDAYS:
 
