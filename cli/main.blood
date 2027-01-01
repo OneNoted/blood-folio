@@ -312,7 +312,7 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
             text
         }
         .Paste { file, cell, table, output, reading, separator, decimal } => {
-            let book = read_book_with(file, app.partial, separator, decimal)?
+            let book = read_book(file, app.partial)?
             let options = table_options(table, separator, decimal)?
             let _ = book.paste_with(cell, read_table_with(table, options)?, reading, options.decimal)?
             write_book(move book, output)?
