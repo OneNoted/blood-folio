@@ -92,6 +92,22 @@ test "Hidden rows, columns and rich sheet parts are listed in OpenDocument files
     assert lines.len() == 7 && Book.from_file(.Ods, file)?.sheets[1].visibility == .Hidden
 }
 
+test "A formula without a stored result becomes an error and says so" {
+    let sheet = "<sheetData><row><c r='A1'><v>1</v></c></row><row><c r='A2'><f>ABS(-5)+SIN(0)</f></c></row><row><c r='A3'><f>SUM(A1:A2)</f></c></row></sheetData>"
+    let (book, losses) = Book.salvage(.Xlsx, excel_file("", sheet)?)?
+    assert book.text("A2")? == "#N/A" && book.text("A3")? == "#N/A"
+    assert book.source("A2")? == "#N/A" && book.source("A3")? == "=SUM(A1:A2)"
+    assert [loss.to_text() for loss in losses].contains("the function SIN(): 1 cell has no stored result (Data!A2)")
+}
+
+test "An OpenDocument formula without a stored result becomes an error and says so" {
+    let rows = "<table:table-row><table:table-cell office:value-type='float' office:value='1'/></table:table-row><table:table-row><table:table-cell table:formula='of:=SIN([.A1])'/></table:table-row><table:table-row><table:table-cell table:formula='of:=SUM([.A1:.A2])'/></table:table-row>"
+    let (book, losses) = Book.salvage(.Ods, calc_file("", rows, "")?)?
+    assert book.text("A2")? == "#N/A" && book.text("A3")? == "#N/A"
+    assert book.source("A2")? == "#N/A" && book.source("A3")? == "=SUM(A1:A2)"
+    assert [loss.to_text() for loss in losses] == ["the function SIN(): 1 cell has no stored result (Data!A2)"]
+}
+
 test "A loss is counted once for all its cells and names the first few" {
     let cells = ""
     for i in 1..=7u64 { cells.push("<row><c><f>NOW()</f><v>$i</v></c></row>") }

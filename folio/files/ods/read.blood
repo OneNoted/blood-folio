@@ -268,7 +268,14 @@ fn Book.read_ods_cell(book: Book, mut reader: XmlReader, place: Place, mut intak
     let text = reader.paragraphs(mut intake, label)?
     let shown = if text.is_empty() && kind != "string" { "" } else { literal_input(text) }
     let cell = match formula {
-        .Some(formula) => intake.cell(book, place, formula, (typed.ok() ?? .None) ?? shown)?,
+        .Some(formula) => {
+            let stored: Option<str> = match typed {
+                .Ok(.Some(value)) => .Some(value.clone()),
+                .Ok(.None) => if kind == "string" || !text.is_empty() { .Some(shown.clone()) } else { .None },
+                .Err(_) => .Some(shown.clone()),
+            }
+            intake.cell(book, place, formula, move stored)?
+        }
         .None => Cell.parse(place, match typed {
             .Ok(value) => value.clone() ?? shown,
             .Err(cause) => fail cause.clone(),

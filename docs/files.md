@@ -39,7 +39,7 @@ folio: examples/workshops.xlsx: the function TODAY(): 1 cell keeps its last resu
 780
 ```
 
-A cell that keeps its last result is a plain value from then on and does not change with the others. The editor always opens files this way and shows the list. The list also names fractions and other number formats without a kind in Folio, hidden rows and columns, comments, hyperlinks, autofilters, conditional formatting and frozen panes when it finds them.
+A cell that keeps its last result is a plain value from then on and does not change with the others. When the file has no stored result for such a cell, it opens as `#N/A` and is listed as having no stored result. The editor always opens files this way and shows the list. The list also names fractions and other number formats without a kind in Folio, hidden rows and columns, comments, hyperlinks, autofilters, conditional formatting and frozen panes when it finds them.
 
 Without `--partial`, a function that Folio does not have opens as `#NAME?` and keeps its formula, but the workbook cannot be saved as `.xlsx` or `.ods` until it is gone. The same is true for `#CYCLE!`. Workbooks that count dates from 1904, damaged files and files with a password are refused in both ways.
 
