@@ -79,13 +79,13 @@ priv fn Markup.ods_rules(mut m: Markup, book: Book) fails { Error } {
                 ("table:display", ods_flag_text(settings.show_error_message)), ("table:title", settings.error_title.clone()),
                 ("table:message-type", settings.error_style.as_text()),
             ])
-            m.ods_paragraph(if settings.error.is_empty() { "Expected ${rule.check.to_str()}" } else { settings.error.clone() })?
+            m.ods_message(if settings.error.is_empty() { "Expected ${rule.check.to_str()}" } else { settings.error.clone() })?
             m.close("table:error-message")
             if settings.show_input_message || !settings.prompt.is_empty() || !settings.prompt_title.is_empty() {
                 m.open("table:help-message", [
                     ("table:display", ods_flag_text(settings.show_input_message)), ("table:title", settings.prompt_title.clone()),
                 ])
-                m.ods_paragraph(settings.prompt)?
+                m.ods_message(settings.prompt)?
                 m.close("table:help-message")
             }
             m.close("table:content-validation")
@@ -228,6 +228,10 @@ priv fn number_attributes(number: f64, format: Format) -> Vec<(str, str)> {
 priv fn exact_seconds(number: f64) -> Option<u64> {
     let seconds = seconds_of_day(number) ?? return .None
     if seconds < DAY_SECONDS && number == number.trunc() + seconds.to_f64() / DAY_SECONDS.to_f64() { .Some(seconds) } else { .None }
+}
+
+priv fn Markup.ods_message(mut m: Markup, text: str) fails { Error } {
+    for line in text.split("\n") { m.ods_paragraph(line)? }
 }
 
 priv fn Markup.ods_paragraph(mut m: Markup, text: str) fails { Error } {
