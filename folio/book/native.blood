@@ -39,18 +39,23 @@ priv fn Book.read_line(mut book: Book, line: str) fails { Error } {
         }
         "@hidden" => book.sheets[tab].visibility = .Hidden,
         "@very-hidden" => book.sheets[tab].visibility = .VeryHidden,
-        _ => book.insert(read_cell(tab, head, rest)?)?,
+        _ => {
+            let cell = read_cell(book, tab, head, rest)?
+            book.insert(cell)?
+        }
     }
 }
 
-priv fn read_cell(tab: u64, head: str, rest: str) -> Cell fails { Error } {
+priv fn read_cell(book: Book, tab: u64, head: str, rest: str) -> Cell fails { Error } {
     let quoted = head.ends_with(":")
     let parts = head[..if quoted { head.len() - 1 } else { head.len() }].clone().splitn("@", 2)
     let at = Address.from_str(parts[0])?.at
     let input = if quoted { std.json.decode<str>(rest) ?? fail expected("text in double quotes", rest) } else { rest }
     if input.is_empty() && !quoted { fail expected("an input after the cell", head) }
-    let cell = Cell.parse(Place { tab, at }, input)?
-    if parts.len() == 2 { cell.style = Style {}.with(parts[1])? }
+    let style = if parts.len() == 2 { Style {}.with(parts[1])? } else { Style {} }
+    let takes_dates = book.sheets[tab].rule_at(at) is .Some(Rule { check: .Between { measure: .Date, .. }, .. })
+    let cell = Cell.parse(Place { tab, at }, moment_input(style.format, takes_dates, input)?)?
+    cell.style = style
     cell
 }
 

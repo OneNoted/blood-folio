@@ -64,16 +64,20 @@ pub fn Book.set(mut book: Book, reference: str, input: str) -> Impact fails { Er
 }
 
 fn Book.read_moment(book: Book, place: Place, input: str) -> str fails { Error } {
-    if input.starts_with("=") || input.starts_with("'") { return input.clone() }
     let format = match book.cell(place) {
         .Some(cell) => cell.style.format,
         .None => Format.General,
     }
+    let takes_dates = book.sheets[place.tab].rule_at(place.at) is .Some(Rule { check: .Between { measure: .Date, .. }, .. })
+    moment_input(format, takes_dates, input)?
+}
+
+priv fn moment_input(format: Format, takes_dates: bool, input: str) -> str fails { Error } {
+    if input.starts_with("=") || input.starts_with("'") { return input.clone() }
     if format is .Time && input.contains(":") {
         let seconds = parse_clock(input) ?? fail expected("a time such as 16:30", input)
         return number_text(seconds.to_f64() / DAY_SECONDS.to_f64())
     }
-    let takes_dates = book.sheets[place.tab].rule_at(place.at) is .Some(Rule { check: .Between { measure: .Date, .. }, .. })
     if !(takes_dates || format is .Date | .Datetime) || !looks_like_date(input) { return input.clone() }
     number_text(parse_moment(input) ?? fail expected("a date such as 2028-02-29", input))
 }
