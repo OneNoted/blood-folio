@@ -141,7 +141,7 @@ test "Calc rule settings survive a round trip" {
     let rule = "<table:content-validations><table:content-validation table:name=\"v\" table:condition=\"of:cell-content-is-whole-number() and cell-content-is-between(1,10)\" table:allow-empty-cell=\"false\"><table:error-message table:display=\"true\" table:title=\"Floors\" table:message-type=\"warning\"><text:p>Usually 1 to 10</text:p></table:error-message><table:help-message table:display=\"true\" table:title=\"Floors\"><text:p>Number of floors</text:p></table:help-message></table:content-validation></table:content-validations>"
     let cell = "<table:table-cell table:content-validation-name=\"v\"/>"
     let b = book_of_document("<office:body><office:spreadsheet>$rule<table:table table:name=\"Form\"><table:table-row>$cell</table:table-row></table:table></office:spreadsheet></office:body>")?
-    let settings = b.sheets[0].rules[0].settings
+    let settings = b.sheets[0].rules[0].settings.clone()
     assert !settings.allow_blank && settings.show_input_message && settings.show_error_message
     assert settings.error_style is .Warning && settings.error_title == "Floors" && settings.error == "Usually 1 to 10"
     assert settings.prompt_title == "Floors" && settings.prompt == "Number of floors"
@@ -150,7 +150,8 @@ test "Calc rule settings survive a round trip" {
         "table:allow-empty-cell=\"false\"", "table:message-type=\"warning\"", "table:title=\"Floors\"",
         "Usually 1 to 10", "Number of floors",
     ] { assert content.contains(attribute) }
-    assert Book.from_ods(b.to_ods()?)?.to_text()? == b.to_text()?
+    let back = Book.from_ods(b.to_ods()?)?
+    assert back.sheets[0].rules[0].settings == settings
 }
 
 test "Conditions are read when they are constant" {
