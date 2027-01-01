@@ -44,6 +44,19 @@ test "every file format converts into every other" {
     }
 }
 
+test "Rule settings survive the folio format from an openpyxl file" {
+    provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
+        let bytes = std.sys.Fs.read("tests/fixtures/openpyxl-rules.xlsx")?
+        let book = folio.Book.from_file(.Xlsx, bytes)?
+        let settings = book.sheets[0].rules[0].settings.clone()
+        assert settings.error_style is .Warning && !settings.allow_blank && settings.error_title == "Floors"
+        let text = book.to_text()?
+        assert text.contains("\t{")
+        let copy = folio.Book.from_text(text)?
+        assert copy.sheets[0].rules[0].settings == settings && copy.to_text()? == text
+    }
+}
+
 test "a workbook from Excel keeps its rules and lists what is missing" {
     provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
         let refused = call(["get", "examples/workshops.xlsx", "F9"])?

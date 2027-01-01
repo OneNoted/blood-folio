@@ -28,7 +28,7 @@ test "An Excel file with parts beyond Folio opens with the last results and a li
     let rest = "<mergeCells><mergeCell ref='A1:B1'/></mergeCells><dataValidations><dataValidation type='custom' sqref='A1'><formula1>A1&gt;0</formula1></dataValidation><dataValidation sqref='B1'/></dataValidations><drawing/>"
     let file = excel_file(names, "<sheetData>$cells$more</sheetData>$rest")?
     let (book, losses) = Book.salvage(.Xlsx, file)?
-    assert book.to_text()? == "@name Base Data!$$A$$1\n[Data]\n@validate A1 raw {\"format\":\"excel\",\"kind\":\"custom\",\"operator\":\"\",\"first\":\"A1>0\",\"second\":\"\"}\nA1 4\nB1 =A1*2\nC1 46000\nD1 12\nA2 FOUR\nB2 1\nC2 =Base+1\nD2 #SPILL!\n"
+    assert book.to_text()? == "@name Base Data!$$A$$1\n[Data]\n@validate A1 raw {\"format\":\"excel\",\"kind\":\"custom\",\"operator\":\"\",\"first\":\"A1>0\",\"second\":\"\"}\t{\"allow_blank\":false,\"show_error_message\":false}\nA1 4\nB1 =A1*2\nC1 46000\nD1 12\nA2 FOUR\nB2 1\nC2 =Base+1\nD2 #SPILL!\n"
     let lines = [loss.to_text() for loss in losses]
     for line in [
         "a link to another workbook: left out", "the name 'Rate' for something other than one fixed range: left out"
