@@ -36,10 +36,10 @@ test "Changing a style calculates nothing" {
     assert s.book.view("C1")?.cells[0].style == Style { tone: .Plain, format: .Money }
 }
 
-test "Filling, clearing and typing keep the style of a cell" {
+test "Clearing and typing keep the style of a cell" {
     let b = Book.from_text("A1 4\nB1@header Hello")?
-    let _ = b.run("style B1:C2 decimal\nfill A1 B1:C2\nclear B1:B2\nset B1 5")?
-    assert b.to_text()? == "[Sheet1]\nA1 4\nB1@header.decimal 5\nC1@decimal 4\nB2@decimal: \"\"\nC2@decimal 4\n"
+    let _ = b.run("style B1:C2 decimal\nclear B1:B2\nset B1 5")?
+    assert b.to_text()? == "[Sheet1]\nA1 4\nB1@header.decimal 5\nC1@decimal: \"\"\nB2@decimal: \"\"\nC2@decimal: \"\"\n"
     let _ = b.clear("B1:C2")?
     assert b.used(0) is .Some(Block { right: 3, .. })
     let _ = b.run("style A1:XFD1048576 reset")?

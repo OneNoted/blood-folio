@@ -67,6 +67,16 @@ test "Overlapping paste copies a stable snapshot and shifts relative references"
     assert b.number("C1")? == 220.0
 }
 
+test "Filling and copying carry the style with the cell" {
+    let b = Book.from_text("A1@date 46386\nB1@money 12.5\nA3@header Old\nB3@percent 0.25")?
+    let _ = b.run("fill A1:B1 A2:B2\npaste A1:B1 A5\nfill A2 B3")?
+    assert b.label("A2")? == "2026-12-30" && b.label("B2")? == "$$12.50"
+    assert b.label("A5")? == "2026-12-30" && b.label("B5")? == "$$12.50"
+    assert b.to_text()?.contains("A2@date 46386") && b.to_text()?.contains("B2@money 12.5")
+    assert b.to_text()?.contains("A5@date 46386") && b.to_text()?.contains("B5@money 12.5")
+    assert b.to_text()?.contains("B3@date 46386") && b.label("B3")? == "2026-12-30"
+}
+
 test "Tiling ranges across sheets preserves fixed references and copies blanks" {
     let b = Book.from_text("[Rate]\nA1 =$$D1+Rate!$$D$$1\nD1 5\n[June]\nD2 4\nD3 9\nB3 old")?
     let _ = b.run("fill Rate!A1:B1 June!A2:B3")?

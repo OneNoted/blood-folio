@@ -55,8 +55,8 @@ If a line fails, for example an `expect` that does not hold, Folio names the lin
 | --- | --- |
 | `set B2 =B1*2` | Enter a value or a formula |
 | `clear A2:A5` | Empty cells |
-| `fill B5 D5:F5` | Repeat a cell over a range, moving references |
-| `paste A1:F4 Second!A1` | Copy a range |
+| `fill B5 D5:F5` | Repeat a cell and its style over a range, moving references |
+| `paste A1:F4 Second!A1` | Copy a range and its style |
 | `insert-rows A4:A5`, `delete-rows`, `insert-cols`, `delete-cols` | Change whole rows or columns |
 | `sort A2:G9 -G A` | Sort rows by G from high to low, then by A |
 | `style G14 total.money`, `width A1 24` | Change the looks |
