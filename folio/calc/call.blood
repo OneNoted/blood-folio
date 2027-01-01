@@ -68,7 +68,12 @@ fn Call.each<E>(
 ) fails { Fault, Stop, E } {
     let reads: u64 = 0
     for id in c.arguments[from..to] {
-        match c.scope.reference(id)? {
+        let computed = c.scope.formula.node(id) is .Call { .. }
+        let found = c.scope.reference(id) catch {
+            Fault.Division | Fault.Value | Fault.Reference | Fault.Name | Fault.Number | Fault.Missing | Fault.Null if computed => .None,
+            _ => ?,
+        }
+        match found {
             .Some(given) => {
                 let range = c.scope.book.trimmed(given)
                 reads += range.block.len()

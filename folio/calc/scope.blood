@@ -160,10 +160,20 @@ struct Array {
     width: u64
     height: u64
     items: Vec<Value>
+    rest: Option<Value> = .None
 }
 
 priv fn Array.scalar(value: Value) -> Array {
     Array { width: 1, height: 1, items: [value.clone()] }
+}
+
+fn Array.past(array: Array) -> Value { array.rest.clone() ?? array.items[0].clone() }
+
+priv fn Array.map<E>(array: Array, change: (Value) -> Value fails E) -> Array fails E {
+    let items: Vec<Value> = []
+    for item in array.items { items.push(change(item)?) }
+    let rest: Option<Value> = if array.rest is .Some(value) { .Some(change(value)?) } else { .None }
+    Array { width: array.width, height: array.height, items, rest }
 }
 
 fn Scope.array(s: Scope, id: NodeId) -> Array fails { Fault, Stop } {
@@ -172,24 +182,17 @@ fn Scope.array(s: Scope, id: NodeId) -> Array fails { Fault, Stop } {
         if range.block.len() > MAX_READS { fail .Limit }
         let items: Vec<Value> = []
         for index in 0..range.block.len() { items.push(s.read(range, index)?) }
-        return Array { width: range.block.width(), height: range.block.height(), items }
+        let rest: Option<Value> = if range.block.len() < given.block.len() { .Some(.Blank) } else { .None }
+        return Array { width: given.block.width(), height: given.block.height(), items, rest }
     }
     match s.formula.node(id) {
         .Sign { negative, operand } => {
-            let input = s.array(operand)?
-            let items: Vec<Value> = []
-            for item in input.items {
+            s.array(operand)?.map<Fault>({ item =>
                 let number = item.to_number()?
-                items.push(.Number(if negative { -number } else { number }))
-            }
-            Array { width: input.width, height: input.height, items }
+                .Number(if negative { -number } else { number })
+            })?
         }
-        .Percent(operand) => {
-            let input = s.array(operand)?
-            let items: Vec<Value> = []
-            for item in input.items { items.push(.Number(item.to_number()? / 100.0)) }
-            Array { width: input.width, height: input.height, items }
-        }
+        .Percent(operand) => s.array(operand)?.map<Fault>({ item => .Number(item.to_number()? / 100.0) })?,
         .Binary { operator, left, right } => {
             let first = s.array(left)?
             let second = s.array(right)?
@@ -203,12 +206,14 @@ fn Scope.array(s: Scope, id: NodeId) -> Array fails { Fault, Stop } {
                 fail .Value
             }
             let items: Vec<Value> = []
-            for index in 0..width * height {
+            for index in 0..std.num.max(first.items.len(), second.items.len()) {
                 let a = first.items[if first.items.len() == 1 { 0 } else { index }]
                 let b = second.items[if second.items.len() == 1 { 0 } else { index }]
                 items.push(operator.apply(a, b)?)
             }
-            Array { width, height, items }
+            let trimmed = first.rest.is_some() || second.rest.is_some()
+            let rest: Option<Value> = if trimmed { .Some(operator.apply(first.past(), second.past())?) } else { .None }
+            Array { width, height, items, rest }
         }
         _ => Array.scalar(s.value(id)?),
     }

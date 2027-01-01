@@ -206,6 +206,8 @@ fn Call.pairs(c: Call, first: u64) -> Pairs fails { Fault, Stop } {
     pairs
 }
 
+priv fn factor(value: Value) -> f64 { if value is .Number(number) { number } else { 0.0 } }
+
 fn Call.sum_of_products(c: Call) -> f64 fails { Fault, Stop } {
     let arrays = [c.scope.array(c.arguments[index])? for index in 0..c.arguments.len()]
     for array in arrays {
@@ -214,13 +216,14 @@ fn Call.sum_of_products(c: Call) -> f64 fails { Fault, Stop } {
     let total: f64 = 0.0
     for index in 0..arrays[0].items.len() {
         let term: f64 = 1.0
-        for array in arrays {
-            term *= match array.items[index] {
-                .Number(number) => number,
-                _ => 0.0,
-            }
-        }
+        for array in arrays { term *= factor(array.items[index]) }
         total += term
+    }
+    let omitted = arrays[0].width * arrays[0].height - arrays[0].items.len()
+    if omitted > 0 {
+        let term: f64 = 1.0
+        for array in arrays { term *= factor(array.past()) }
+        total += term * omitted.to_f64()
     }
     total
 }
