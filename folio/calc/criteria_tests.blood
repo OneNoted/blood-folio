@@ -24,8 +24,9 @@ test "COUNTIF tests text wildcards, comparison operators, booleans and blanks" {
 test "Conditions read ISO dates as dates" {
     let b = Book.from_text("A1@date 46023\nA2@date 46200\nA3@date 46386\nB1 100\nB2 200\nB3 400\nC1 =SUMIF(A1:A3,\">=2026-06-01\",B1:B3)\nC2 =COUNTIF(A1:A3,\"2026-12-30\")\nC3 =SUMIF(A1:A3,\">=\"&DATE(2026,6,1),B1:B3)\nC4 =COUNTIF(A1:A3,\"<>2026-12-30\")\nC5 =COUNTIF(A1:A3,\"<2026-06-01\")\nC6 =COUNTIF(A1:A3,\"2026-02-30\")")?
     assert b.to_csv(.Some("C1:C6"))? == "600\r\n1\r\n600\r\n2\r\n1\r\n0\r\n"
-    let mixed = Book.from_text("A1 2026-12-30\nA2@date 46386\nA3 2026-12-31\nB1 =COUNTIF(A1:A3,\"2026-12-30\")\nB2 =COUNTIF(A1:A3,\"<>2026-12-30\")")?
+    let mixed = Book.from_text("A1 2026-12-30\nA2@date 46386\nA3 2026-12-31\nB1 =COUNTIF(A1:A3,\"2026-12-30\")\nB2 =COUNTIF(A1:A3,\"<>2026-12-30\")\nB3 =COUNTIF(A1:A3,\">=2026-12-31\")\nB4 =COUNTIF(A1:A3,\"<2027-01-01\")\nB5 =COUNTIF(A1:A3,\">=46000\")")?
     assert mixed.number("B1")? == 2.0 && mixed.number("B2")? == 1.0
+    assert mixed.number("B3")? == 1.0 && mixed.number("B4")? == 3.0 && mixed.number("B5")? == 1.0
 }
 
 test "COUNTIF errors retain their causes" {

@@ -240,38 +240,36 @@ fn Check.for_cells(check: Check, from: Point, to: Point) -> Check fails { Error 
     let rows = to.row.to_i64() - from.row.to_i64()
     let columns = to.column.to_i64() - from.column.to_i64()
     if rows == 0 && columns == 0 { return check.clone() }
-    if check is .Unchecked(.Excel { first, second, .. }) | .Unchecked(.Excel14 { first, second, .. }) {
-        for source in [first.clone(), second.clone()] { if !source.is_empty() { let _ = Formula.from_str(source)? } }
-    }
-    check.rewritten { area => .Some(area.moved(rows, columns)) }
+    check.rewritten({ area => .Some(area.moved(rows, columns)) })?
 }
 
-fn Check.rewritten(check: Check, change: (Area) -> Option<Option<Area>>) -> Check {
+fn Check.rewritten(check: Check, change: (Area) -> Option<Option<Area>>) -> Check fails { Error } {
     match check {
-        .Unchecked(raw) => .Unchecked(raw.rewritten(change)),
+        .Unchecked(raw) => .Unchecked(raw.rewritten(change)?),
         other => other.clone(),
     }
 }
 
-fn RawRule.rewritten(raw: RawRule, change: (Area) -> Option<Option<Area>>) -> RawRule {
+fn RawRule.rewritten(raw: RawRule, change: (Area) -> Option<Option<Area>>) -> RawRule fails { Error } {
     match raw {
         .Excel { kind, operator, first, second } => .Excel {
             kind: kind.clone()
             operator: operator.clone()
-            first: rewrite_rule_formula(first, change)
-            second: rewrite_rule_formula(second, change)
+            first: rewrite_rule_formula(first, change)?
+            second: rewrite_rule_formula(second, change)?
         }
         .Excel14 { kind, operator, first, second } => .Excel14 {
             kind: kind.clone()
             operator: operator.clone()
-            first: rewrite_rule_formula(first, change)
-            second: rewrite_rule_formula(second, change)
+            first: rewrite_rule_formula(first, change)?
+            second: rewrite_rule_formula(second, change)?
         }
         .Ods { condition } => .Ods { condition: rewrite_ods_condition(condition, change) },
     }
 }
 
-priv fn rewrite_rule_formula(source: str, change: (Area) -> Option<Option<Area>>) -> str {
+priv fn rewrite_rule_formula(source: str, change: (Area) -> Option<Option<Area>>) -> str fails { Error } {
+    if source.is_empty() { return "" }
     match try Formula.from_str(source) {
         .Ok(formula) => formula.rewrite(source) { node =>
             match node {
@@ -283,7 +281,7 @@ priv fn rewrite_rule_formula(source: str, change: (Area) -> Option<Option<Area>>
                 _ => .None,
             }
         },
-        .Err(_) => source.clone(),
+        .Err(_) => fail .RuleFormula(source.clone()),
     }
 }
 

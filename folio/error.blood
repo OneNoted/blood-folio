@@ -21,6 +21,7 @@ pub enum Error {
     RuleOverlaps(str)
     NoRule(str)
     WouldDiscard(str)
+    RuleFormula(str)
     Circular(str)
     NotNumeric { cell: str, got: str }
     GoalOutside
@@ -56,6 +57,7 @@ pub fn Error.message(e: Error) -> str {
         .RuleOverlaps(range) => "another rule already covers $range",
         .NoRule(range) => "there is no rule for $range",
         .WouldDiscard(cell) => "this would push $cell off the grid",
+        .RuleFormula(source) => "Folio cannot read the formula '$source' of a rule, so this could leave the rule on the wrong cells",
         .Circular(cell) => "$cell depends on itself",
         .NotNumeric { cell, got } => "$cell must be a number, got '$got'",
         .GoalOutside => "the goal is not between the results at the two ends",

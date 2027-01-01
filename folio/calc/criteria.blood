@@ -64,6 +64,7 @@ struct Criterion {
     operator: Operator
     target: Value
     pattern: Option<Pattern>
+    is_date: bool = false
 }
 
 fn Criterion.from_value(value: Value) -> Criterion {
@@ -80,7 +81,7 @@ fn Criterion.from_value(value: Value) -> Criterion {
         }
     }
     if serial_date(rest) is .Some(day) {
-        return Criterion { operator, target: .Number(day.to_f64()), pattern: .None }
+        return Criterion { operator, target: .Number(day.to_f64()), pattern: .None, is_date: true }
     }
     match Value.from_input(rest) {
         .Ok(.Number(number)) => Criterion { operator, target: .Number(number), pattern: .None },
@@ -110,6 +111,7 @@ fn Criterion.accepts(criterion: Criterion, item: Result<Value, Fault>) -> bool f
         operator => match (item, criterion.target) {
             (.Ok(.Number(a)), .Number(b)) => operator.holds(compare_numbers(a, b)),
             (.Ok(.Text(a)), .Text(b)) => operator.holds(compare_text(a, b)),
+            (.Ok(.Text(a)), .Number(b)) if criterion.is_date => serial_date(a) is .Some(day) && operator.holds(compare_numbers(day.to_f64(), b)),
             (.Ok(.Logical(a)), .Logical(b)) => operator.holds(if a == b { .Equal } else if b { .Less } else { .Greater }),
             _ => false,
         },
