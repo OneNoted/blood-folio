@@ -1,7 +1,7 @@
 namespace folio
 
 @derive(Copy, Eq)
-enum Token { End, Number, Text, Fault, Word, Open, Close, Comma, Percent, Operator(Operator) }
+enum Token { End, Number, Text, Fault(Fault), Word, Open, Close, Comma, Percent, Operator(Operator) }
 
 @derive(Copy, Eq, std.Name, std.FromName)
 pub enum Operator {
@@ -49,10 +49,13 @@ fn Lexeme.after(source: str, from: u64) -> Lexeme fails { Error } {
         ',' => (.Comma, start + 1),
         '%' => (.Percent, start + 1),
         '"' => (.Text, quote_end(source, start) ?? fail syntax("a closing quote", source.len())),
-        '#' => (.Fault, fault_end(source, start)?),
+        '#' => {
+            let (fault, end) = fault_at(source, start)?
+            (.Fault(fault), end)
+        }
         _ if std.text.is_ascii_digit(first) || first == '.' =>
             if rows_end(source, start) is .Some(end) { (.Word, end) } else { (.Number, number_end(source, start)?) },
-        _ if is_word_start(source, start) || first == '\'' => (.Word, reference_end(source, start)?),
+        _ if is_word_start(source, start) || first == '\'' => reference_lexeme(source, start)?,
         _ => operator_at(source, start)?,
     }
     Lexeme { token, start, end }
@@ -88,13 +91,21 @@ priv fn word_end(source: str, start: u64) -> u64 {
     end
 }
 
-priv fn reference_end(source: str, start: u64) -> u64 fails { Error } {
+priv fn reference_lexeme(source: str, start: u64) -> (Token, u64) fails { Error } {
     let quoted = source.byte(start) == '\''
     let end = if quoted { quote_end(source, start) ?? fail syntax("a closing quote", source.len()) } else { word_end(source, start) }
-    if end < source.len() && source.byte(end) == '!' { end = word_end(source, end + 1) }
-    else if quoted { fail syntax("! after the sheet name", end) }
+    if end < source.len() && source.byte(end) == '!' {
+        let after = end + 1
+        if after < source.len() && source.byte(after) == '#' {
+            let (fault, end) = fault_at(source, after)?
+            return (.Fault(fault), end)
+        }
+        end = word_end(source, after)
+    } else if quoted {
+        fail syntax("! after the sheet name", end)
+    }
     if end < source.len() && source.byte(end) == ':' { end = word_end(source, end + 1) }
-    end
+    (.Word, end)
 }
 
 priv fn digits_end(source: str, start: u64) -> u64 {
@@ -123,10 +134,23 @@ priv fn number_end(source: str, start: u64) -> u64 fails { Error } {
     end
 }
 
-priv fn fault_end(source: str, start: u64) -> u64 fails { Error } {
+priv fn fault_at(source: str, start: u64) -> (Fault, u64) fails { Error } {
     let rest = source[start..]
     for fault in [Fault.Division, .Value, .Reference, .Name, .Number, .Missing, .Null, .Cycle] {
-        if rest.starts_with(fault.name()) { return start + fault.name().len() }
+        if rest.starts_with(fault.name()) {
+            let end = start + fault.name().len()
+            if fault is .Reference { return (fault, reference_suffix_end(source, end)) }
+            return (fault, end)
+        }
     }
     fail syntax("an error value such as #N/A", start)
+}
+
+priv fn reference_suffix_end(source: str, start: u64) -> u64 {
+    if start >= source.len() { return start }
+    let first = source.byte(start)
+    if !std.text.is_ascii_alpha(first) && !std.text.is_ascii_digit(first) && first != '$' { return start }
+    let end = word_end(source, start)
+    let candidate = if end < source.len() && source.byte(end) == ':' { word_end(source, end + 1) } else { end }
+    if (try Area.from_str(source[start..candidate].clone())) is .Ok(_) { candidate } else { start }
 }
