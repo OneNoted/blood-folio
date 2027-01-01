@@ -3,7 +3,7 @@ import {ruleDialog,decorateRules} from "./rules.js"
 import {diagnose} from "./audit.js"
 import {findDialog} from "./find.js"
 import {formulaTools} from "./formulas.js"
-import {ask,openBook,saveBook,download} from "./client.js"
+import {ask,openBook,saveBook,saveLosses,download} from "./client.js"
 import {Grid, $, node, address, cell, letters, parseLocation, point, prefix, selection, windowFor, within, ROWS, HEIGHT} from "./grid.js"
 import {drawIcons} from "./icons.js"
 import {details} from "./details.js"
@@ -340,6 +340,7 @@ async function save(type) {
   if (type==="csv" && !s.used) throw new Error("This sheet is empty")
   const where = type==="csv" ? qualified("A1:"+address(cell(s.used.right,s.used.bottom))) : ""
   download(await saveBook(type,where),$("title").value,type)
+  report({losses:await saveLosses()})
   if (type==="folio") dirty = false
   announce("Downloaded "+type.toUpperCase())
 }

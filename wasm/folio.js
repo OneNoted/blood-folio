@@ -30,6 +30,10 @@ export class Folio {
     return this.#call("folio_save",encoder.encode(kind),encoder.encode(range))
   }
 
+  saveLosses() {
+    return JSON.parse(decoder.decode(this.#call("folio_save_losses")))
+  }
+
   close() {
     this.#engine.folio_close(this.#editor)
   }

@@ -17,7 +17,7 @@ The last command prints 594. Formulas stay formulas on the way.
 | | |
 | --- | --- |
 | Kept | Values, formulas, sheet order, hidden sheets, named ranges, column widths, number, money, percent, date and time formats, the colours of Folio's own cell styles, and rules for inputs |
-| Kept unchecked | Drop-down lists filled from cells, and rules other than "between". Folio writes them back but does not check inputs against them |
+| Kept unchecked | Drop-down lists filled from cells, and rules other than "between". Folio writes them back in their own format but does not check inputs against them; converting to the other format with `--partial` leaves them out and lists them |
 | Lost | Charts, comments, pictures, macros, frozen panes, hidden rows and columns, hyperlinks, autofilters, conditional formatting, other colours and fonts, and print areas |
 | Unknown | Array formulas, merged cells, links to other workbooks, and names for anything but one fixed range |
 
@@ -25,7 +25,7 @@ A number format keeps its kind and takes Folio's look: `dd.mm.yyyy` becomes a da
 
 ## Files that hold more than Folio does
 
-`folio` refuses a file with one of the unknown things, so that a script cannot lose a formula without anybody noticing. With `--partial` before the command it opens the file and says what is different. Merged cells are left out this way, with the text in the first cell. [workshops.xlsx](../examples/workshops.xlsx) was written by LibreOffice:
+`folio` refuses a file with one of the unknown things, so that a script cannot lose a formula without anybody noticing. With `--partial` before the command it opens the file and says what is different. Merged cells are left out this way, with the text in the first cell. Saving in another format with `--partial` also leaves out rules that format cannot hold, and lists them. [workshops.xlsx](../examples/workshops.xlsx) was written by LibreOffice:
 
 ```
 $ folio get examples/workshops.xlsx F9

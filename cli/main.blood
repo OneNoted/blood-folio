@@ -301,21 +301,21 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
             book.to_csv_sheet(sheet, range)?
         }
         .Convert { file, output, sheet, separator, decimal } => {
-            write_book_sheet(read_book_with(file, app.partial, separator, decimal)?, output, sheet)?
+            write_book_sheet(read_book_with(file, app.partial, separator, decimal)?, output, sheet, app.partial)?
             ""
         }
         .Run { file, script, output } => {
             let book = read_book(file, app.partial)?
             let commands = read_text(script)?
             let text = book.run(commands) catch { error => fail Fault.In { file: script.clone(), error } }
-            if output is .Some(path) { write_book(move book, path)? }
+            if output is .Some(path) { write_book(move book, path, app.partial)? }
             text
         }
         .Paste { file, cell, table, output, reading, separator, decimal } => {
             let book = read_book(file, app.partial)?
             let options = table_options(table, separator, decimal)?
             let _ = book.paste_with(cell, read_table_with(table, options)?, reading, options.decimal)?
-            write_book(move book, output)?
+            write_book(move book, output, app.partial)?
             ""
         }
         .Find { file, search, skip } => {
@@ -326,13 +326,13 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
         .Replace { file, search, with, output } => {
             let book = read_book(file, app.partial)?
             let report = book.replace(search.to_engine(), with)?
-            write_book(move book, output)?
+            write_book(move book, output, app.partial)?
             if json { json_line(report) } else { report.to_text() }
         }
         .Translate { file, dictionary, output, range, matching } => {
             let book = read_book(file, app.partial)?
             let report = book.translate(range, read_table(dictionary)?, matching)?
-            write_book(move book, output)?
+            write_book(move book, output, app.partial)?
             if json { json_line(report) } else { report.to_text() }
         }
         .Inspect { file, range } => {

@@ -182,6 +182,29 @@ test "Rules with default settings keep their text" {
     assert b.to_text()? == "[Sheet1]\n@validate A1:A2 integer 1 2\n"
 }
 
+test "Rules another format cannot hold are left out when partial" {
+    let excel = Book.from_text("A1 1")?
+    excel.sheets[0].rules.push(Rule {
+        block: Block { left: 1, top: 1, right: 2, bottom: 1 }
+        check: .Unchecked(.Excel { kind: "list", operator: "", first: "Lists!$$A$$1", second: "" })
+        settings: RuleSettings {}
+    })
+    assert (try excel.to_file(.Ods)) is .Err(.Unsupported(_))
+    let (bytes, losses) = excel.to_file_salvage(.Ods)?
+    assert [loss.to_text() for loss in losses] == ["a rule from an Excel file that Folio cannot check: left out (Sheet1!A1:B1)"]
+    assert Book.from_ods(bytes)?.sheets[0].rules.is_empty()
+    let ods = Book.from_text("A1 1")?
+    ods.sheets[0].rules.push(Rule {
+        block: Block { left: 1, top: 1, right: 2, bottom: 1 }
+        check: .Unchecked(.Ods { condition: "of:cell-content-is-in-list([.A1:.A2])" })
+        settings: RuleSettings {}
+    })
+    assert (try ods.to_file(.Xlsx)) is .Err(.Unsupported(_))
+    let (bytes, losses) = ods.to_file_salvage(.Xlsx)?
+    assert [loss.to_text() for loss in losses] == ["a rule from an OpenDocument file that Folio cannot check: left out (Sheet1!A1:B1)"]
+    assert Book.from_xlsx(bytes)?.sheets[0].rules.is_empty()
+}
+
 test "An insertion cannot silently cut off a rule" {
     let b = Book.from_text("@validate A1:A1048576 integer 0 1")?
     assert (try b.run("insert-rows A9")) is .Err(.In { .. })

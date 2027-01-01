@@ -2,6 +2,7 @@ Package {
     name: "folio.wasm"
     version: "0.20.0"
     caps: []
+    test_caps: [.Fs]
     deps: [Dep { name: "folio", caps: [] }]
     ffi: Ffi { symbols: ["folio_*"] }
 }

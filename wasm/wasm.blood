@@ -13,6 +13,7 @@ struct Opened {
 struct Editor {
     session: folio.Session
     reply: Vec<u8> = []
+    saved_losses: Vec<str> = []
 }
 
 enum Call {
@@ -45,6 +46,7 @@ priv fn Editor.answer(mut editor: Editor, call: Call) -> Vec<u8> fails { folio.E
         .Open { kind, file } => {
             let (book, losses) = folio.Book.salvage(kind_named(kind)?, file)?
             editor.session.open(move book)?
+            editor.saved_losses = []
             let history = editor.session.history()
             std.text.into_bytes(std.json.encode(Opened {
                 revision: history.revision
@@ -54,8 +56,14 @@ priv fn Editor.answer(mut editor: Editor, call: Call) -> Vec<u8> fails { folio.E
             })).into_vec()
         }
         .Save { kind, range } => {
-            if kind == "csv" { return std.text.into_bytes(editor.session.book.to_csv(.Some(range.clone()))?).into_vec() }
-            editor.session.book.to_file(kind_named(kind)?)?
+            if kind == "csv" {
+                editor.saved_losses = []
+                return std.text.into_bytes(editor.session.book.to_csv(.Some(range.clone()))?).into_vec()
+            }
+            let copy = editor.session.book.clone()
+            let (bytes, losses) = copy.to_file_salvage(kind_named(kind)?)?
+            editor.saved_losses = [loss.to_text() for loss in losses]
+            bytes
         }
     }
 }
@@ -87,6 +95,15 @@ pub fn open(handle: u64, kind: [u8], file: [u8]) -> i32 {
 @export("folio_save")
 pub fn save(handle: u64, kind: [u8], range: [u8]) -> i32 {
     with_editor(handle, .Save { kind: text_of(kind), range: text_of(range) })
+}
+
+@export("folio_save_losses")
+pub fn save_losses(handle: u64) -> i32 {
+    std.hot.try_with_box_mut<Editor, i32>(handle) { mut editor =>
+        let losses = editor.saved_losses.clone()
+        editor.reply = std.text.into_bytes(std.json.encode(losses)).into_vec()
+        editor.reply.len().to_i32()
+    } ?? REFUSED
 }
 
 @export("folio_reply")

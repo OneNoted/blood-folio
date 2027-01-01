@@ -32,3 +32,18 @@ test "A refusal is a negative size with a message, and changes nothing" {
     let (known, problem) = said(mut editor, .Open { kind: "doc", file: [] })
     assert !known && problem == "expected folio, xlsx, ods, csv or tsv, got 'doc'"
 }
+
+test "The editor saves an openpyxl workbook to ODS and reports the lost rule" {
+    provide { std.sys.SystemFs } {
+        let file = std.sys.Fs.read("tests/fixtures/openpyxl-rules.xlsx")?
+        let editor = blank()
+        let (opened, reply) = said(mut editor, .Open { kind: "xlsx", file })
+        assert opened && reply.contains("\"losses\":[]")
+        assert editor.run(.Save { kind: "ods", range: "" }) > 0
+        let bytes = editor.reply.clone()
+        assert bytes[0] == 'P' && bytes[1] == 'K'
+        assert editor.saved_losses.len() == 1
+        assert editor.saved_losses[0] == "a rule from an Excel file that Folio cannot check: left out (Form!B1:B5)"
+        assert editor.run(.Save { kind: "xlsx", range: "" }) > 0 && editor.saved_losses.is_empty()
+    }
+}

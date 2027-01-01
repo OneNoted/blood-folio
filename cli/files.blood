@@ -102,15 +102,19 @@ priv fn read_table_with(path: str, options: folio.TableOptions) -> folio.Table n
     folio.Table.from_text(text, options.separator) catch { error => fail Fault.In { file: path.clone(), error } }
 }
 
-priv fn write_book(move book: folio.Book, path: str) needs { std.sys.Fs } fails { Fault, folio.Error, std.sys.IoError } {
-    write_book_sheet(move book, path, .None)?
+priv fn write_book(move book: folio.Book, path: str, partial: bool) needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
+    write_book_sheet(move book, path, .None, partial)?
 }
 
-priv fn write_book_sheet(move book: folio.Book, path: str, sheet: Option<str>) needs { std.sys.Fs } fails { Fault, folio.Error, std.sys.IoError } {
+priv fn write_book_sheet(move book: folio.Book, path: str, sheet: Option<str>, partial: bool) needs { std.sys.Fs, std.sys.Stdio } fails { Fault, folio.Error, std.sys.IoError } {
     let kind = folio.FileKind.of_output_path(path) ?? fail Fault.Usage("$path needs an ending: .folio, .xlsx, .ods or .csv")
     let table = kind is .Csv | .Tsv
     if sheet is .Some(_) && !table { fail Fault.Usage("--sheet needs a .csv or .tsv file to write") }
-    let bytes = if table { book.to_file_sheet(kind, sheet)? } else { book.to_file(kind)? }
+    let bytes = if table { book.to_file_sheet(kind, sheet)? } else if partial {
+        let (bytes, losses) = book.to_file_salvage(kind)?
+        for loss in losses { std.sys.Stdio.eprintln("folio: $path: ${loss.to_text()}") }
+        bytes
+    } else { book.to_file(kind)? }
     if (try std.sys.Fs.stat(path)).is_ok() { replace_file(std.sys.Fs.resolve(path)?, bytes)? } else { write_file(path, bytes, NEW_FILE)? }
 }
 
