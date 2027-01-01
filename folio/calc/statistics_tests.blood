@@ -130,6 +130,15 @@ test "SUMPRODUCT requires congruent rectangles and propagates errors" {
     assert shown("SUMPRODUCT(A1:A5)")? == "#CYCLE!"
 }
 
+test "SUMPRODUCT evaluates comparisons and arithmetic across ranges" {
+    let b = Book.from_text("A1 1\nB1 10\nA2 2\nB2 20\nA3 2\nB3 30\nC1 =SUMPRODUCT((A1:A3=2)*B1:B3)\nC2 =C1*2\nC3 =SUMPRODUCT(--(A1:A3=2))\nC4 =SUMPRODUCT((A1:A3=2)*1,B1:B3*1)")?
+    assert b.to_csv(.Some("C1:C4"))? == "50\r\n100\r\n2\r\n50\r\n"
+    assert b.set("A2", "3")?.stale == 4
+    assert b.number("C1")? == 30.0 && b.number("C2")? == 60.0
+    assert b.number("C3")? == 1.0 && b.number("C4")? == 30.0
+    assert shown("SUMPRODUCT((B1:B3>0)*B1:B2)")? == "#VALUE!"
+}
+
 test "Rounding follows the decimal digits a person sees" {
     assert solved("ROUND(1.005,2)")? == 1.01 && solved("ROUND(2.675,2)")? == 2.68 && solved("ROUND(-1.005,2)")? == -1.01
     assert solved("ROUND(2.5,0)")? == 3.0 && solved("ROUND(-2.5,0)")? == -3.0 && solved("ROUND(1234.5,-2)")? == 1200.0

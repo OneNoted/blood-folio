@@ -156,6 +156,64 @@ fn Scope.range(s: Scope, id: NodeId) -> Range fails { Fault, Stop } {
     s.reference(id)? ?? fail .Value
 }
 
+struct Array {
+    width: u64
+    height: u64
+    items: Vec<Value>
+}
+
+priv fn Array.scalar(value: Value) -> Array {
+    Array { width: 1, height: 1, items: [value.clone()] }
+}
+
+fn Scope.array(s: Scope, id: NodeId) -> Array fails { Fault, Stop } {
+    if s.reference(id)? is .Some(given) {
+        let range = s.book.trimmed(given)
+        if range.block.len() > MAX_READS { fail .Limit }
+        let items: Vec<Value> = []
+        for index in 0..range.block.len() { items.push(s.read(range, index)?) }
+        return Array { width: range.block.width(), height: range.block.height(), items }
+    }
+    match s.formula.node(id) {
+        .Sign { negative, operand } => {
+            let input = s.array(operand)?
+            let items: Vec<Value> = []
+            for item in input.items {
+                let number = item.to_number()?
+                items.push(.Number(if negative { -number } else { number }))
+            }
+            Array { width: input.width, height: input.height, items }
+        }
+        .Percent(operand) => {
+            let input = s.array(operand)?
+            let items: Vec<Value> = []
+            for item in input.items { items.push(.Number(item.to_number()? / 100.0)) }
+            Array { width: input.width, height: input.height, items }
+        }
+        .Binary { operator, left, right } => {
+            let first = s.array(left)?
+            let second = s.array(right)?
+            let (width, height) = if first.width == 1 && first.height == 1 {
+                (second.width, second.height)
+            } else if second.width == 1 && second.height == 1 {
+                (first.width, first.height)
+            } else if first.width == second.width && first.height == second.height {
+                (first.width, first.height)
+            } else {
+                fail .Value
+            }
+            let items: Vec<Value> = []
+            for index in 0..width * height {
+                let a = first.items[if first.items.len() == 1 { 0 } else { index }]
+                let b = second.items[if second.items.len() == 1 { 0 } else { index }]
+                items.push(operator.apply(a, b)?)
+            }
+            Array { width, height, items }
+        }
+        _ => Array.scalar(s.value(id)?),
+    }
+}
+
 fn Scope.peek(s: Scope, range: Range, index: u64) -> Result<Value, Fault> fails { Fault, Stop } {
     let place = range.place(index)
     let result: Result<Value, Fault> = match s.book.cell(place) {

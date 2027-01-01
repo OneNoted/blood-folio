@@ -207,14 +207,19 @@ fn Call.pairs(c: Call, first: u64) -> Pairs fails { Fault, Stop } {
 }
 
 fn Call.sum_of_products(c: Call) -> f64 fails { Fault, Stop } {
-    let ranges = [c.range(index)? for index in 0..c.arguments.len()]
-    for range in ranges {
-        if !range.block.is_same_size(ranges[0].block) { fail Fault.Value }
+    let arrays = [c.scope.array(c.arguments[index])? for index in 0..c.arguments.len()]
+    for array in arrays {
+        if array.width != arrays[0].width || array.height != arrays[0].height { fail Fault.Value }
     }
     let total: f64 = 0.0
-    for index in 0..ranges[0].block.len() {
+    for index in 0..arrays[0].items.len() {
         let term: f64 = 1.0
-        for range in ranges { term *= if c.scope.read(range, index)? is .Number(number) { number } else { 0.0 } }
+        for array in arrays {
+            term *= match array.items[index] {
+                .Number(number) => number,
+                _ => 0.0,
+            }
+        }
         total += term
     }
     total
