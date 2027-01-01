@@ -50,20 +50,53 @@ pub fn Book.paste(mut book: Book, reference: str, table: Table, reading: Reading
             let at = Point { column: start.at.column + x, row: start.at.row + y }
             if at.column > COLUMNS || at.row > ROWS { fail .OffGrid(reference.clone()) }
             let place = Place { tab: start.tab, at }
-            let input = reading.input(table.rows[y][x])
-            cells.push(try { Cell.parse(place, book.read_moment(place, input)?)? } catch { cause => fail cause.within(at.name()) })
+            let (input, format) = reading.input(table.rows[y][x])
+            cells.push(try {
+                let cell = Cell.parse(place, book.read_moment(place, input)?)?
+                if format is .Some(format) && plain_target(book, place) {
+                    cell.style = Style { format }
+                }
+                cell
+            } catch { cause => fail cause.within(at.name()) })
         }
     }
     book.write(move cells)?
 }
 
-priv fn Reading.input(reading: Reading, field: str) -> str {
-    match reading {
-        _ if field.is_empty() => "",
-        .Formulas => field.clone(),
-        .Text => literal_input(field),
-        .Auto => if is_plain_input(field) { field.clone() } else { literal_input(field) },
+priv fn plain_target(book: Book, place: Place) -> bool {
+    match book.cell(place) {
+        .Some(cell) => cell.style.is_default(),
+        .None => true,
     }
+}
+
+priv fn Reading.input(reading: Reading, field: str) -> (str, Option<Format>) {
+    match reading {
+        _ if field.is_empty() => ("", .None),
+        .Formulas => (field.clone(), .None),
+        .Text => (literal_input(field), .None),
+        .Auto => match iso_value(field) {
+            .Some(pair) => (number_text(pair.0), .Some(pair.1)),
+            .None => if is_plain_input(field) { (field.clone(), .None) } else { (literal_input(field), .None) },
+        },
+    }
+}
+
+priv fn iso_value(text: str) -> Option<(f64, Format)> {
+    if text.len() == 10 && text.byte(4) == '-' && text.byte(7) == '-' {
+        let date = Date.from_str(text) ?? return .None
+        let serial = date.to_serial() ?? return .None
+        return .Some((serial.to_f64(), .Date))
+    }
+    if text.len() == 8 && text.byte(2) == ':' && text.byte(5) == ':' {
+        let seconds = parse_clock(text) ?? return .None
+        return .Some((seconds.to_f64() / DAY_SECONDS.to_f64(), .Time))
+    }
+    if text.len() == 19 && text.byte(4) == '-' && text.byte(7) == '-' && (text.byte(10) == ' ' || text.byte(10) == 'T') && text.byte(13) == ':' && text.byte(16) == ':' {
+        let moment = parse_moment(text) ?? return .None
+        return .Some((moment, .Datetime))
+    }
+    .None
 }
 
 priv fn is_plain_input(field: str) -> bool {

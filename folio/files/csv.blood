@@ -11,9 +11,21 @@ fn Book.to_table(mut book: Book, range: Option<str>, separator: u8) -> str fails
     for index in 0..selection.block.len() {
         let place = selection.place(index)
         if place.at.column > selection.block.left { out.push_byte(separator) }
-        csv.write_field(mut out, result_text(book.result(place)), options)
+        csv.write_field(mut out, book.table_text(place), options)
         if place.at.column == selection.block.right { out.push_str("\r\n") }
         if out.len() > MAX_BYTES { fail .Limit { what: "bytes in a table", most: MAX_BYTES } }
     }
     out.into_str() ?? fail .Unreadable("not UTF-8 text")
+}
+
+priv fn Book.table_text(mut book: Book, place: Place) -> str {
+    let format = match book.cell(place) {
+        .Some(cell) => cell.style.format,
+        .None => Format.General,
+    }
+    let result = book.result(place)
+    match format {
+        .Date | .Time | .Datetime => format.label(result),
+        _ => result_text(result),
+    }
 }

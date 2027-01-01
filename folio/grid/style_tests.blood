@@ -88,7 +88,7 @@ test "ISO dates and times become serials in cells that show them" {
     let b = Book.from_text("A1@date: \"\"\nB1@time: \"\"\nC1@datetime =A1+B1")?
     let output = b.run("set A1 2024-02-29\nset B1 12:00\nexpect-label C1 2024-02-29 12:00:00\nlabel C1")?
     assert output == "2024-02-29 12:00:00\n"
-    assert b.to_csv(.Some("A1:C1"))? == "45351,0.5,45351.5\r\n"
+    assert b.to_csv(.Some("A1:C1"))? == "2024-02-29,12:00:00,2024-02-29 12:00:00\r\n"
     let _ = b.set("C1", "2024-02-29 08:15:00")?
     assert b.label("C1")? == "2024-02-29 08:15:00"
 }
