@@ -117,13 +117,9 @@ fn read_stylesheet(text: str, mut intake: Intake) -> Vec<Style> fails { Error } 
                 let fill = std.num.parse_u64(reader.word("fillId")?) ?? 0
                 let id = reader.word("numFmtId")?
                 let format = format_of(id, codes)
-                if format is .General {
-                    match format_code(id, codes) {
-                        .Some(found) if !found.eq_ignore_ascii_case("General") =>
-                            intake.lose(.None, .LeftOut, .Unsupported("the number format '$found'"))?,
-                        .Some(_) => (),
-                        .None => intake.lose(.None, .LeftOut, .Unsupported("the number format $id"))?,
-                    }
+                let code = format_code(id, codes) ?? id.clone()
+                if format is .General && !code.is_empty() && code != "@" && !code.eq_ignore_ascii_case("General") {
+                    intake.note("the number format '$code'")
                 }
                 styles.push(Style {
                     tone: fills.get_cloned(fill) ?? .Plain
@@ -183,8 +179,6 @@ fn format_of(id: str, codes: Map<str, str>) -> Format {
 
 priv fn classify_format(code: str) -> Format {
     if code.is_empty() || code.eq_ignore_ascii_case("general") { return .General }
-    let symbols = ["€", "£", "¥", "₹", "₽", "₩", "₺", "₫", "฿"]
-    if symbols.any({ symbol => code.contains(symbol) }) { return .General }
     let lower = code.ascii_lower_str()
     let quoted = false
     let date = false
@@ -198,7 +192,6 @@ priv fn classify_format(code: str) -> Format {
     let current: u64 = 0
     let colon = false
     let slash = false
-    let unsupported = false
     let at: u64 = 0
     while at < code.len() {
         let b = code.byte(at)
@@ -225,12 +218,7 @@ priv fn classify_format(code: str) -> Format {
             let simple = inner.ascii_lower_str()
             if simple is "h" | "hh" | "m" | "mm" | "s" | "ss" {
                 time = true
-            } else if inner.starts_with("$") {
-                let rest = inner[1..].clone()
-                let dash = rest.find("-") ?? rest.len()
-                let symbol = rest[..dash].clone()
-                if symbol == "$" { money = true } else if !symbol.is_empty() { unsupported = true }
-            }
+            } else if inner.starts_with("$$$$") { money = true }
             at = if close < code.len() { close + 1 } else { code.len() }
             continue
         }
@@ -263,7 +251,6 @@ priv fn classify_format(code: str) -> Format {
         else if b == 'm' || b == 'M' { month = true }
         at += 1
     }
-    if unsupported { return .General }
     if percent { return .Percent }
     if date || time || month {
         if date && time { return .Datetime }
