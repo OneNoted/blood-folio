@@ -46,6 +46,8 @@ pub enum Check {
     Unchecked(RawRule)
 }
 
+@derive(std.Json)
+@std.Json(tag: "format", rename_all: "snake_case")
 pub enum RawRule {
     Excel { kind: str, operator: str, first: str, second: str }
     Excel14 { kind: str, operator: str, first: str, second: str }
@@ -57,6 +59,7 @@ pub enum Measure { Integer, Decimal, Date, Length }
 
 pub fn Check.from_str(text: str) -> Check fails { Error } {
     let (kind, rest) = split_word(text)
+    if kind == "raw" { return .Unchecked(std.json.decode<RawRule>(rest) ?? fail expected("a rule Folio cannot check", rest)) }
     if kind == "list" { return Check.from_choices(rest)? }
     let measure: Measure = Measure.from_name(kind) ?? fail expected("integer, decimal, date, length or list", kind)
     let (low, high) = split_word(rest)
@@ -124,6 +127,13 @@ pub fn Check.to_str(check: Check) -> str {
         .Between { measure: .Date, low, high } => "date ${date_text(low)} ${date_text(high)}",
         .Between { measure, low, high } => "${measure.name()} ${number_text(low)} ${number_text(high)}",
         .Unchecked(raw) => raw.to_str(),
+    }
+}
+
+fn Check.to_native(check: Check) -> str {
+    match check {
+        .Unchecked(raw) => "raw ${std.json.encode<RawRule>(raw)}",
+        other => other.to_str(),
     }
 }
 
