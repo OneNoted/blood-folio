@@ -6,11 +6,11 @@ fn Book.name(book: Book, text: str) -> Option<view Name> from { book } {
 }
 
 priv fn Book.name_index(book: Book, text: str) -> Option<u64> {
-    book.names.find_index { name => name.name.eq_ignore_ascii_case(text) }
+    book.names.find_index { name => std.text.eq_fold(name.name, text) }
 }
 
 priv fn check_name(name: str) fails { Error } {
-    let upper = name.ascii_upper_str()
+    let upper = std.text.upper(name)
     let reads_as_cell = (try Address.from_str(name)).is_ok() || is_r1c1(upper)
     if name.len() > 255 || !is_plain_name(name) || reads_as_cell || upper == "TRUE" || upper == "FALSE" {
         fail .BadName(name.clone())
@@ -51,7 +51,7 @@ fn Book.add_name(mut book: Book, move name: Name) fails { Error } {
 fn Book.users_of(book: Book, name: str) -> Vec<u64> {
     [
         slot for slot in book.in_order() if book.cells[slot].uses { node =>
-            match node { .Name(other) => other.eq_ignore_ascii_case(name), _ => false }
+            match node { .Name(other) => std.text.eq_fold(other, name), _ => false }
         }
     ]
 }
@@ -83,7 +83,7 @@ priv fn Book.refresh_users(mut book: Book, name: str) {
 fn Book.rename_name(mut book: Book, name: str, fresh: str) fails { Error } {
     check_name(fresh)?
     let index = book.name_index(name) ?? fail .UnknownName(name.clone())
-    if !name.eq_ignore_ascii_case(fresh) {
+    if !std.text.eq_fold(name, fresh) {
         if book.name(fresh).is_some() { fail .NameExists(fresh.clone()) }
         if !book.users_of(fresh).is_empty() { fail .NameInFormulas(fresh.clone()) }
     }
@@ -92,7 +92,7 @@ fn Book.rename_name(mut book: Book, name: str, fresh: str) fails { Error } {
         let cell = book.cells[slot]
         let .Some(formula) = cell.formula else { continue }
         let input = formula.rewrite(cell.input) { node =>
-            match node { .Name(other) if other.eq_ignore_ascii_case(name) => .Some(fresh.clone()), _ => .None }
+            match node { .Name(other) if std.text.eq_fold(other, name) => .Some(fresh.clone()), _ => .None }
         }
         let place = book.place_name(cell.place)
         changed.push((slot, Cell.parse(cell.place, input) catch { cause => fail cause.within(place) }))

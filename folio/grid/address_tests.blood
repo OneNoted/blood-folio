@@ -14,6 +14,11 @@ priv fn moved(text: str, rows: i64, columns: i64) -> Option<str> fails { Error }
     }
 }
 
+test "Unquoted sheet references use letters of every alphabet" {
+    for text in ["Șantier!$$B$$2", "Ω!A1:B2", "Я!3:4", "表!A:A"] { assert Area.from_str(text)?.to_str() == text }
+    assert Area.from_str("'Șantier'!A1")?.to_str() == "Șantier!A1"
+}
+
 test "Moving a reference keeps its sheet and its fixed axes" {
     assert moved("'Sam''s budget'!$$F3:H$$10", 3, -2)? == .Some("'Sam''s budget'!$$F6:F$$10")
     assert moved("Rates!$$XFD$$1048576", 1, 1)? == .Some("Rates!$$XFD$$1048576")

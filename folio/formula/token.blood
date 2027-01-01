@@ -52,7 +52,7 @@ fn Lexeme.after(source: str, from: u64) -> Lexeme fails { Error } {
         '#' => (.Fault, fault_end(source, start)?),
         _ if std.text.is_ascii_digit(first) || first == '.' =>
             if rows_end(source, start) is .Some(end) { (.Word, end) } else { (.Number, number_end(source, start)?) },
-        _ if is_word_byte(first) || first == '\'' => (.Word, reference_end(source, start)?),
+        _ if is_word_start(source, start) || first == '\'' => (.Word, reference_end(source, start)?),
         _ => operator_at(source, start)?,
     }
     Lexeme { token, start, end }
@@ -69,11 +69,22 @@ priv fn operator_at(source: str, start: u64) -> (Token, u64) fails { Error } {
     fail syntax("a value or an operator", start)
 }
 
-priv fn is_word_byte(byte: u8) -> bool { std.text.is_ascii_alnum(byte) || byte == '_' || byte == '$' || byte == '.' }
+priv fn is_word_char(c: std.text.Char) -> bool {
+    std.text.is_alphanumeric(c) || c == '_' || c == '$' || c == '.'
+}
+
+priv fn is_word_start(source: str, start: u64) -> bool {
+    let c = std.text.decode_char(source, start).c
+    std.text.is_alphabetic(c) || c == '_' || c == '$' || c == '.'
+}
 
 priv fn word_end(source: str, start: u64) -> u64 {
     let end = start
-    while end < source.len() && is_word_byte(source.byte(end)) { end += 1 }
+    while end < source.len() {
+        let decoded = std.text.decode_char(source, end)
+        if !is_word_char(decoded.c) { break }
+        end += decoded.len
+    }
     end
 }
 

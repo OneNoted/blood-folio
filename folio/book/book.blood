@@ -59,7 +59,7 @@ fn Cell.parse(place: Place, input: str) -> Cell fails { Error } {
 fn Cell.is_kept(cell: Cell) -> bool { !cell.input.is_empty() || !cell.style.is_default() }
 
 fn Book.find_sheet(book: Book, name: str) -> Option<u64> {
-    book.sheets.find_index { sheet => sheet.name.eq_ignore_ascii_case(name) }
+    book.sheets.find_index { sheet => std.text.eq_fold(sheet.name, name) }
 }
 
 fn Book.sheet(book: Book, name: str) -> u64 fails { Error } { book.find_sheet(name) ?? fail .UnknownSheet(name.clone()) }
@@ -76,7 +76,7 @@ pub fn Book.add_sheet(mut book: Book, name: str) fails { Error } {
     book.graph = Graph.new()
     let waiting = [
         cell.place for cell in book.cells if cell.uses { node =>
-            match node { .Range(Area { sheet: .Some(other), .. }) => other.eq_ignore_ascii_case(name), _ => false }
+            match node { .Range(Area { sheet: .Some(other), .. }) => std.text.eq_fold(other, name), _ => false }
         }
     ]
     if !waiting.is_empty() { let _ = book.refresh(waiting) }
