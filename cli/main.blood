@@ -34,6 +34,8 @@ priv enum Command {
         file: str
         @cli.Command(positional: true, help: "Range (default: everything on the first sheet)")
         range: Option<str>
+        @cli.Command(help: "Sheet to print (default: the first)")
+        sheet: Option<str>
     }
     @cli.Command(help: "Convert between folio, xlsx, ods and csv files")
     Convert {
@@ -41,6 +43,8 @@ priv enum Command {
         file: str
         @cli.Command(positional: true, help: "File to write: .folio, .xlsx, .ods or .csv")
         output: str
+        @cli.Command(help: "Sheet to write to CSV or TSV (default: the first)")
+        sheet: Option<str>
     }
     @cli.Command(help: "Run a script of edits, queries and expectations")
     Run {
@@ -108,6 +112,11 @@ priv enum Command {
         file: str
         @cli.Command(positional: true, help: "Name")
         name: Option<str>
+    }
+    @cli.Command(help: "List the sheets and their used ranges")
+    Sheets {
+        @cli.Command(positional: true, help: "Workbook")
+        file: str
     }
     @cli.Command(help: "List the rules for inputs")
     Rules {
@@ -271,12 +280,12 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
             }
             text
         }
-        .Csv { file, range } => {
+        .Csv { file, range, sheet } => {
             let book = read_book(file, app.partial)?
-            book.to_csv(range)?
+            book.to_csv_sheet(sheet, range)?
         }
-        .Convert { file, output } => {
-            write_book(read_book(file, app.partial)?, output)?
+        .Convert { file, output, sheet } => {
+            write_book_sheet(read_book(file, app.partial)?, output, sheet)?
             ""
         }
         .Run { file, script, output } => {
@@ -368,6 +377,10 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
             let users = book.uses(wanted)
             if json { return json_line(users) }
             if users.is_empty() { "no formula uses $wanted\n" } else { "${std.text.join(users, "\n")}\n" }
+        }
+        .Sheets { file } => {
+            let book = read_book(file, app.partial)?
+            if json { json_line(book.sheet_views()) } else { book.sheets_text() }
         }
         .Rules { file } => read_book(file, app.partial)?.rules_text(),
         .Functions { topic } => {

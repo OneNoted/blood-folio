@@ -102,6 +102,25 @@ test "reports are text for people and JSON for programs" {
     }
 }
 
+test "sheets lists used ranges and a chosen sheet can be printed or saved" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("book.folio", "[First]\nA1 1\n[Costs]\nA1 2\nB2 3\n[Empty]\n")?
+        assert call(["sheets", "book.folio"])?.out == "First!A1\nCosts!A1:B2\nEmpty\n"
+        let json = call(["--json", "sheets", "book.folio"])?.out
+        assert json.contains("\"name\":\"Costs\"") && json.contains("\"right\":2")
+        assert call(["csv", "book.folio", "--sheet", "Costs"])?.out == "2,\r\n,3\r\n"
+        assert call(["csv", "book.folio", "A1:B1", "--sheet", "Costs"])?.out == "2,\r\n"
+        assert call(["csv", "book.folio", "1:1"])?.out == "1\r\n"
+        assert call(["csv", "book.folio", "Costs!1:1"])?.out == "2,\r\n"
+        assert call(["convert", "book.folio", "costs.csv", "--sheet", "Costs"])?.code == 0
+        assert std.sys.Fs.read_text("costs.csv")? == "2,\r\n,3\r\n"
+        let missing = call(["csv", "book.folio", "--sheet", "Nowhere"])?
+        assert missing.code == 2 && missing.err == "folio: there is no sheet 'Nowhere'\n"
+        let wrong = call(["convert", "book.folio", "out.xlsx", "--sheet", "Costs"])?
+        assert wrong.code == 2 && wrong.err.contains("--sheet needs a .csv or .tsv file to write")
+    }
+}
+
 test "mistakes name what is wrong and set the exit status" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.write_text("shop.folio", SHOP)?

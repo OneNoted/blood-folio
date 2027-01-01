@@ -1,10 +1,16 @@
 namespace folio
 
-pub fn Book.to_csv(mut book: Book, range: Option<str>) -> str fails { Error } { book.to_table(range, ',')? }
+pub fn Book.to_csv(mut book: Book, range: Option<str>) -> str fails { Error } {
+    book.to_csv_sheet(.None, range)?
+}
 
-fn Book.to_table(mut book: Book, range: Option<str>, separator: u8) -> str fails { Error } {
-    let .Some(chosen) = book.selection(range)? else { return "" }
-    let selection = book.trimmed(chosen)
+pub fn Book.to_csv_sheet(mut book: Book, sheet: Option<str>, range: Option<str>) -> str fails { Error } {
+    book.to_table(sheet, range, ',')?
+}
+
+fn Book.to_table(mut book: Book, sheet: Option<str>, range: Option<str>, separator: u8) -> str fails { Error } {
+    let .Some(chosen) = book.selection_on(sheet, range)? else { return "" }
+    let selection = book.table_trimmed(chosen)
     check_size(selection)?
     let out = std.bytes.Bytes.new()
     let options = csv.Options { delimiter: separator, ..csv.Options.rfc4180() }
@@ -16,6 +22,18 @@ fn Book.to_table(mut book: Book, range: Option<str>, separator: u8) -> str fails
         if out.len() > MAX_BYTES { fail .Limit { what: "bytes in a table", most: MAX_BYTES } }
     }
     out.into_str() ?? fail .Unreadable("not UTF-8 text")
+}
+
+priv fn Book.table_trimmed(book: Book, range: Range) -> Range {
+    let trimmed = book.trimmed(range)
+    if range.block.left == 1 && range.block.right == COLUMNS {
+        let right = match book.used(range.tab) {
+            .Some(used) => std.num.min(trimmed.block.right, used.right),
+            .None => 1,
+        }
+        return Range { tab: range.tab, block: Block { right, ..trimmed.block } }
+    }
+    trimmed
 }
 
 priv fn Book.table_text(mut book: Book, place: Place) -> str {
