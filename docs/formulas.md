@@ -65,7 +65,7 @@ Positions count characters, so Å and an emoji are one each. VALUE reads `12.5` 
 
 ## Statistics and loans
 
-MEDIAN, QUARTILE, STDEV, CORREL, SLOPE and FORECAST work on ranges. In [calibration.folio](../examples/calibration.folio) twelve timed print runs predict the next one.
+MEDIAN, QUARTILE, STDEV, CORREL, SLOPE and FORECAST work on ranges. SUMPRODUCT multiplies matching entries; its arguments may hold comparisons and arithmetic over ranges, as in `=SUMPRODUCT((A1:A9="north")*B1:B9)`. In [calibration.folio](../examples/calibration.folio) twelve timed print runs predict the next one.
 
 PMT, IPMT, PPMT, NPV, IRR, MIRR and RATE handle payments at even intervals. Money you pay is negative. [kiln.folio](../examples/kiln.folio) compares buying a kiln on a loan with paying for each firing.
 
