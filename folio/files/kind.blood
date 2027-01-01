@@ -32,3 +32,47 @@ pub fn Book.to_file_sheet(mut book: Book, kind: FileKind, sheet: Option<str>) ->
         .Tsv => std.text.into_bytes(book.to_table(sheet, .None, '\t')?).into_vec(),
     }
 }
+
+pub fn Book.to_file_salvage(mut book: Book, kind: FileKind) -> (Vec<u8>, Vec<Loss>) fails { Error } {
+    let intake = Intake { mode: .Salvage }
+    match kind {
+        .Xlsx => book.drop_rules_for_xlsx(mut intake)?,
+        .Ods => book.drop_rules_for_ods(mut intake)?,
+        _ => (),
+    }
+    (book.to_file(kind)?, intake.losses)
+}
+
+priv fn Book.drop_rules_for_xlsx(mut book: Book, mut intake: Intake) fails { Error } {
+    for tab in 0..book.sheets.len() {
+        let rules = book.sheets[tab].rules.clone()
+        let kept: Vec<Rule> = []
+        for rule in rules {
+            match rule.check {
+                .Unchecked(.Ods { .. }) => {
+                    let place = "${sheet_prefix(book.sheets[tab].name)}${rule.block.name()}"
+                    let _ = intake.lose(.Some(place), .LeftOut, .Unsupported("a rule from an OpenDocument file that Folio cannot check"))?
+                }
+                _ => kept.push(rule.clone()),
+            }
+        }
+        book.sheets[tab].rules = kept
+    }
+}
+
+priv fn Book.drop_rules_for_ods(mut book: Book, mut intake: Intake) fails { Error } {
+    for tab in 0..book.sheets.len() {
+        let rules = book.sheets[tab].rules.clone()
+        let kept: Vec<Rule> = []
+        for rule in rules {
+            match rule.check {
+                .Unchecked(.Excel { .. }) | .Unchecked(.Excel14 { .. }) => {
+                    let place = "${sheet_prefix(book.sheets[tab].name)}${rule.block.name()}"
+                    let _ = intake.lose(.Some(place), .LeftOut, .Unsupported("a rule from an Excel file that Folio cannot check"))?
+                }
+                _ => kept.push(rule.clone()),
+            }
+        }
+        book.sheets[tab].rules = kept
+    }
+}

@@ -44,16 +44,35 @@ test "every file format converts into every other" {
     }
 }
 
+test "Converting an openpyxl workbook to ODS leaves out a rule ODS cannot hold with --partial" {
+    provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("build")?
+        let target = "build/openpyxl-rules-test.ods"
+        let fixture = "tests/fixtures/openpyxl-rules.xlsx"
+        let refused = call(["convert", fixture.clone(), target.clone()])?
+        assert refused.code == 2 && refused.err.contains("a rule from an Excel file that Folio cannot check")
+        let converted = call(["--partial", "convert", fixture, target.clone()])?
+        assert converted.code == 0 && converted.err.contains("a rule from an Excel file that Folio cannot check: left out (Form!B1:B5)")
+        let rules = call(["rules", target])?
+        assert rules.code == 0 && rules.out == "Form!A1:A5 integer 1 10\n"
+    }
+}
+
 test "Rule settings survive the folio format from an openpyxl file" {
     provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
-        let bytes = std.sys.Fs.read("tests/fixtures/openpyxl-rules.xlsx")?
-        let book = folio.Book.from_file(.Xlsx, bytes)?
-        let settings = book.sheets[0].rules[0].settings.clone()
+        std.sys.Fs.make_dir_all("build")?
+        let fixture = "tests/fixtures/openpyxl-rules.xlsx"
+        let folio_path = "build/openpyxl-rules-test.folio"
+        let output = "build/openpyxl-rules-test-out.xlsx"
+        assert call(["convert", fixture.clone(), folio_path.clone()])?.code == 0
+        assert std.sys.Fs.read_text(folio_path)?.contains("\t{")
+        assert call(["convert", folio_path.clone(), output.clone()])?.code == 0
+        let saved = folio.Book.from_file(.Xlsx, std.sys.Fs.read(output)?)?
+        let settings = saved.sheets[0].rules[0].settings
         assert settings.error_style is .Warning && !settings.allow_blank && settings.error_title == "Floors"
-        let text = book.to_text()?
-        assert text.contains("\t{")
-        let copy = folio.Book.from_text(text)?
-        assert copy.sheets[0].rules[0].settings == settings && copy.to_text()? == text
+        assert settings.show_input_message && settings.prompt == "Number of floors"
+        let book = folio.Book.from_file(.Xlsx, std.sys.Fs.read(fixture)?)?
+        assert book.to_text()? == folio.Book.from_text(std.sys.Fs.read_text(folio_path)?)?.to_text()?
     }
 }
 
