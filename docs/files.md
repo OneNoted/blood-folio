@@ -18,17 +18,15 @@ The last command prints 594. Formulas stay formulas on the way.
 | --- | --- |
 | Kept | Values, formulas, sheet order, hidden sheets, named ranges, column widths, number, money, percent, date and time formats, the colours of Folio's own cell styles, and rules for inputs |
 | Lost | Charts, comments, pictures, macros, frozen panes, hidden rows and columns, hyperlinks, autofilters, conditional formatting, other colours and fonts, and print areas |
-| Unknown | Array formulas, links to other workbooks, names for anything but one fixed range, drop-down lists filled from cells, rules other than "between", and number formats other than a number, percent, money, date or time |
-
-Merged cells come apart, with the text in the first one.
+| Unknown | Array formulas, merged cells, links to other workbooks, names for anything but one fixed range, drop-down lists filled from cells, rules other than "between", and number formats other than a number, percent, money, date or time |
 
 ## Files that hold more than Folio does
 
-`folio` refuses a file with one of the unknown things, so that a script cannot lose a formula without anybody noticing. With `--partial` before the command it opens the file and says what is different. [workshops.xlsx](../examples/workshops.xlsx) was written by LibreOffice:
+`folio` refuses a file with one of the unknown things, so that a script cannot lose a formula without anybody noticing. With `--partial` before the command it opens the file and says what is different. Merged cells are left out this way, with the text in the first cell. [workshops.xlsx](../examples/workshops.xlsx) was written by LibreOffice:
 
 ```
 $ folio get examples/workshops.xlsx F9
-folio: examples/workshops.xlsx: a list of choices taken from cells cannot be represented
+folio: examples/workshops.xlsx: Workshops!A1:F1: merged cells cannot be represented
   --partial opens it all the same and lists what is missing
 $ folio --partial get examples/workshops.xlsx F9 F10
 folio: examples/workshops.xlsx: merging of cells: left out (Workshops!A1:F1)

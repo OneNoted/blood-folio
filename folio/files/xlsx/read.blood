@@ -215,6 +215,7 @@ fn Book.read_sheet(
             }
             "/worksheet/mergeCells/mergeCell" => {
                 let area = "${sheet_prefix(book.sheets[tab].name)}${reader.word("ref")?}"
+                if intake.mode is .Refuse { fail Error.Unsupported("merged cells").within(area) }
                 intake.mention(area, "merging of cells")
             }
             "/worksheet/drawing" => intake.mention(book.sheets[tab].name, "charts and pictures"),
