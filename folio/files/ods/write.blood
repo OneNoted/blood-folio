@@ -112,7 +112,7 @@ priv fn Markup.ods_table(mut m: Markup, book: Book, tab: u64, slots: [u64]) fail
     }
     m.open("table:table", [
         ("table:name", sheet.name.clone())
-        ("table:display", if sheet.visibility is .Visible { "" } else { "false" })
+        ("table:style-name", if sheet.visibility is .Visible { "" } else { "ta1" })
     ])
     m.ods_columns(sheet, corner.column)
     let next: u64 = 0

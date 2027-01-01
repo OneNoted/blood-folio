@@ -40,9 +40,10 @@ fn read_ods(content: str, shared: str, mut intake: Intake) -> Book fails { Error
         match element {
             "table:table" => {
                 let name = reader.word("table:name")?
+                let style = reader.word("table:style-name")?
                 book.add_sheet(name)?
                 let tab = book.sheets.len() - 1
-                if reader.word("table:display")? == "false" { book.sheets[tab].visibility = .Hidden }
+                if styles.hidden_tables.contains(style) { book.sheets[tab].visibility = .Hidden }
                 let table = OdsTable { tab }
                 table.read(mut book, mut reader, styles, mut budget, mut intake) catch { cause => fail cause.within(name) }
             }

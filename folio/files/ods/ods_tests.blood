@@ -101,6 +101,15 @@ test "Styles of blank cells and column widths survive a round trip" {
     assert characters_of("2.54cm") == .Some(12) && characters_of("90pt") == .Some(15) && characters_of("3🚃").is_none()
 }
 
+test "Hidden tables are named by a table style in automatic styles" {
+    let styles = "<office:automatic-styles><style:style style:name=\"ta2\" style:family=\"table\"><style:table-properties table:display=\"false\"/></style:style></office:automatic-styles>"
+    let body = "<office:body><office:spreadsheet><table:table table:name=\"Open\"><table:table-row><table:table-cell office:value-type=\"float\" office:value=\"1\"/></table:table-row></table:table><table:table table:name=\"Hidden\" table:style-name=\"ta2\"><table:table-row><table:table-cell office:value-type=\"float\" office:value=\"2\"/></table:table-row></table:table></office:spreadsheet></office:body>"
+    let b = book_of_document("$styles$body")?
+    assert b.sheets[0].visibility == .Visible && b.sheets[1].visibility == .Hidden
+    let wrong = book_of_document("<office:body><office:spreadsheet><table:table table:name=\"Wrong\" table:display=\"false\"><table:table-row/></table:table></office:spreadsheet></office:body>")?
+    assert wrong.sheets[0].visibility == .Visible
+}
+
 test "Column styles reach single ruled blanks but not a rule over the whole column" {
     let styles = "<office:automatic-styles><style:style style:name=\"ce2\" style:family=\"table-cell\"><style:table-cell-properties fo:background-color=\"#eaf3ff\"/></style:style></office:automatic-styles>"
     let rule = "<table:content-validations><table:content-validation table:name=\"v\" table:condition=\"of:cell-content-text-length-is-between(1,9)\"/></table:content-validations>"

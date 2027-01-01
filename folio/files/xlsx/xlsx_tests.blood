@@ -178,18 +178,25 @@ test "Merged cells are refused without --partial and listed with it" {
     assert intake.losses.len() == 1 && intake.losses[0].what == "merging of cells"
 }
 
-test "Hidden sheets keep their state in Excel and OpenDocument files" {
+test "Hidden sheets survive the Excel to OpenDocument chain" {
     let b = Book.from_text("[Open]\nA1 1\n[Secret]\nA1 2\n[Deep]\nA1 3")?
     b.sheets[1].visibility = .Hidden
     b.sheets[2].visibility = .VeryHidden
-    let xml = Package.open(b.to_xlsx()?)?.part("xl/workbook.xml")?
+    let xlsx = b.to_xlsx()?
+    let xml = Package.open(xlsx)?.part("xl/workbook.xml")?
     assert xml.contains("name=\"Secret\" sheetId=\"2\" state=\"hidden\"")
     assert xml.contains("name=\"Deep\" sheetId=\"3\" state=\"veryHidden\"")
-    let x = Book.from_xlsx(b.to_xlsx()?)?
-    assert x.sheets[1].visibility == .Hidden && x.sheets[2].visibility == .VeryHidden
-    let o = Book.from_ods(b.to_ods()?)?
-    assert o.sheets[1].visibility == .Hidden && o.sheets[2].visibility == .Hidden
-    assert Package.open(b.to_ods()?)?.part("content.xml")?.contains("table:name=\"Secret\" table:display=\"false\"")
+    let from_excel = Book.from_xlsx(xlsx)?
+    assert from_excel.sheets[1].visibility == .Hidden && from_excel.sheets[2].visibility == .VeryHidden
+    let ods = from_excel.to_ods()?
+    let content = Package.open(ods)?.part("content.xml")?
+    assert content.contains("<style:style style:name=\"ta1\" style:family=\"table\"><style:table-properties table:display=\"false\"/></style:style>")
+    assert content.contains("table:name=\"Secret\" table:style-name=\"ta1\"") && content.contains("table:name=\"Deep\" table:style-name=\"ta1\"")
+    assert !content.contains("table:name=\"Secret\" table:display=")
+    let from_ods = Book.from_ods(ods)?
+    assert from_ods.sheets[0].visibility == .Visible && from_ods.sheets[1].visibility == .Hidden && from_ods.sheets[2].visibility == .Hidden
+    let ods_xlsx = Book.from_xlsx(from_ods.to_xlsx()?)?
+    assert ods_xlsx.sheets[1].visibility == .Hidden && ods_xlsx.sheets[2].visibility == .Hidden
 }
 
 test "Unknown number formats become general and dollar formats are known in every spelling" {
