@@ -47,6 +47,20 @@ test "ISO dates and times survive a table both ways" {
     assert text.kind("A1")? == .Text && text.kind("B1")? == .Text
 }
 
+test "Tables with a decimal comma read numbers and keep identifiers" {
+    let table = Table.from_text("1.234,56;1,5;12,5%;007;0001;-2.345,67;1.23;1,5E2; 1,5", ';')?
+    let b = Book.from_table_with(table, .Auto, ',')?
+    assert b.number("A1")? == 1234.56 && b.number("B1")? == 1.5
+    assert b.number("C1")? == 0.125 && b.kind("D1")? == .Text && b.text("D1")? == "007"
+    assert b.kind("E1")? == .Text && b.text("E1")? == "0001"
+    assert b.number("F1")? == -2345.67 && b.kind("G1")? == .Text && b.text("G1")? == "1.23"
+    assert b.number("H1")? == 150.0 && b.kind("I1")? == .Text && b.text("I1")? == " 1,5"
+    let text = Book.from_table_with(table, .Text, ',')?
+    assert text.text("A1")? == "1.234,56" && text.text("B1")? == "1,5"
+    let csv = Book.from_file_with(.Csv, std.bytes.of_str("Name;Price\nBolt;1,5\nBig;1.234,56"), TableOptions { separator: ';', decimal: ',' })?
+    assert csv.text("A2")? == "Bolt" && csv.number("B2")? == 1.5 && csv.number("B3")? == 1234.56
+}
+
 test "Ragged pastes clear explicit empties and leave missing fields intact" {
     let b = Book.from_text("A1 =SUM(Data!A1:B2)\n[Data]\nB1 42\nB2 3")?
     assert b.number("A1")? == 45.0

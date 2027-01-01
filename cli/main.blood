@@ -27,6 +27,10 @@ priv enum Command {
         cells: Vec<str>
         @cli.Command(default: "value", help: "The value, the label as formatted, or the input as typed")
         show: Show
+        @cli.Command(help: "Field separator for a CSV or TSV file, such as ';'")
+        separator: Option<str>
+        @cli.Command(help: "Decimal sign for numbers in a CSV or TSV file, such as ','")
+        decimal: Option<str>
     }
     @cli.Command(help: "Print calculated values as CSV")
     Csv {
@@ -36,6 +40,10 @@ priv enum Command {
         range: Option<str>
         @cli.Command(help: "Sheet to print (default: the first)")
         sheet: Option<str>
+        @cli.Command(help: "Field separator for a CSV or TSV file, such as ';'")
+        separator: Option<str>
+        @cli.Command(help: "Decimal sign for numbers in a CSV or TSV file, such as ','")
+        decimal: Option<str>
     }
     @cli.Command(help: "Convert between folio, xlsx, ods and csv files")
     Convert {
@@ -45,6 +53,10 @@ priv enum Command {
         output: str
         @cli.Command(help: "Sheet to write to CSV or TSV (default: the first)")
         sheet: Option<str>
+        @cli.Command(help: "Field separator for a CSV or TSV input, such as ';'")
+        separator: Option<str>
+        @cli.Command(help: "Decimal sign for numbers in a CSV or TSV input, such as ','")
+        decimal: Option<str>
     }
     @cli.Command(help: "Run a script of edits, queries and expectations")
     Run {
@@ -67,6 +79,10 @@ priv enum Command {
         output: str
         @cli.Command(default: "auto", help: "Recognise numbers, keep all as text, or also accept formulas")
         reading: folio.Reading
+        @cli.Command(help: "Field separator for a CSV or TSV file, such as ';'")
+        separator: Option<str>
+        @cli.Command(help: "Decimal sign for numbers in a CSV or TSV file, such as ','")
+        decimal: Option<str>
     }
     @cli.Command(help: "Replace text in cells")
     Replace {
@@ -266,9 +282,9 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
     let json = app.json
     match app.command {
         .Calc { formula } => "${folio.result_text(folio.calculate(formula)?)}\n",
-        .Get { file, cells, show } => {
+        .Get { file, cells, show, separator, decimal } => {
             if cells.is_empty() { fail .Usage("name at least one cell, such as B2") }
-            let book = read_book(file, app.partial)?
+            let book = read_book_with(file, app.partial, separator, decimal)?
             let text = ""
             for cell in cells {
                 text.push(match show {
@@ -280,12 +296,12 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
             }
             text
         }
-        .Csv { file, range, sheet } => {
-            let book = read_book(file, app.partial)?
+        .Csv { file, range, sheet, separator, decimal } => {
+            let book = read_book_with(file, app.partial, separator, decimal)?
             book.to_csv_sheet(sheet, range)?
         }
-        .Convert { file, output, sheet } => {
-            write_book_sheet(read_book(file, app.partial)?, output, sheet)?
+        .Convert { file, output, sheet, separator, decimal } => {
+            write_book_sheet(read_book_with(file, app.partial, separator, decimal)?, output, sheet)?
             ""
         }
         .Run { file, script, output } => {
@@ -295,9 +311,10 @@ priv fn App.output(app: App) -> str needs { std.sys.Fs, std.sys.Stdio } fails { 
             if output is .Some(path) { write_book(move book, path)? }
             text
         }
-        .Paste { file, cell, table, output, reading } => {
-            let book = read_book(file, app.partial)?
-            let _ = book.paste(cell, read_table(table)?, reading)?
+        .Paste { file, cell, table, output, reading, separator, decimal } => {
+            let book = read_book_with(file, app.partial, separator, decimal)?
+            let options = table_options(table, separator, decimal)?
+            let _ = book.paste_with(cell, read_table_with(table, options)?, reading, options.decimal)?
             write_book(move book, output)?
             ""
         }
